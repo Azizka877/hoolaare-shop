@@ -1,0 +1,19 @@
+# OS / éditeurs
+.DS_Store
+.idea/
+.vscode/
+# Environnements
+.env
+.env.*
+!.env.example
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+# Node
+node_modules/
+.next/
+out/
+# Fichiers DB locaux
+*.sqlite3
+db/
