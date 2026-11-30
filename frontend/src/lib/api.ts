@@ -1,77 +1,22 @@
 "use client";
 
-// Lot 3 — client HTTP de l'API Hoolaare Shop.
+// Lot 4 — client HTTP de l'API Hoolaare Shop.
 // Tokens JWT dans localStorage ; en cas de 401, tentative de refresh
 // puis la requête est rejouée une seule fois.
+// Les URLs vivent dans @/config, les types dans @/types.
 
-const API_BASE = "http://localhost:8000/api/v1";
-const ORIGINE = "http://localhost:8000";
-const CLE_ACCESS = "hoolaare_access";
-const CLE_REFRESH = "hoolaare_refresh";
+import { API_BASE, CLE_ACCESS, CLE_REFRESH, ORIGINE } from "@/config";
+import type {
+  Boutique,
+  Categorie,
+  Produit,
+  ResultatProduits,
+  Utilisateur,
+} from "@/types";
 
-export interface Utilisateur {
-  id: number;
-  username: string;
-  email: string;
-  phone: string;
-  role: string;
-  is_phone_verified: boolean;
-  date_joined: string;
-}
-
-export interface MediaProduit {
-  id: number;
-  file: string;
-  media_type: string;
-  position: number;
-}
-
-export interface Produit {
-  id: number;
-  title: string;
-  slug: string;
-  price: string;
-  etat: string;
-  stock: number;
-  is_available: boolean;
-  statut: string;
-  boutique: string;
-  categorie: string;
-  created_at: string;
-  description?: string;
-  medias?: MediaProduit[];
-}
-
-export interface Categorie {
-  id: number;
-  name: string;
-  slug: string;
-  parent: number | null;
-  icon: string;
-  is_active: boolean;
-}
-
-export interface Boutique {
-  id: number;
-  name: string;
-  slug: string;
-  description: string;
-  phone: string;
-  location: string;
-  logo: string | null;
-  banner: string | null;
-  statut: string;
-  is_active: boolean;
-  vendeur: string;
-  created_at: string;
-}
-
-export interface ResultatProduits {
-  count: number;
-  next: string | null;
-  previous: string | null;
-  results: Produit[];
-}
+// Ré-exports : les pages des lots précédents importent encore
+// `Produit` etc. depuis "@/lib/api" — la compatibilité est gardée.
+export type { Boutique, Categorie, Produit, ResultatProduits, Utilisateur } from "@/types";
 
 export class ErreurApi extends Error {
   statut: number;
@@ -164,6 +109,8 @@ export async function apiJson<T>(
   return (await reponse.json()) as T;
 }
 
+// --- Authentification -----------------------------------------------------
+
 export async function profil(): Promise<Utilisateur> {
   return apiJson<Utilisateur>("/auth/me/");
 }
@@ -218,4 +165,31 @@ export async function verifierOtp(
 
 export function deconnexion(): void {
   effacerTokens();
+}
+
+// --- Catalogue (lot 4) ----------------------------------------------------
+
+export async function listerCategories(): Promise<Categorie[]> {
+  return apiJson<Categorie[]>("/catalog/categories/");
+}
+
+export interface FiltresProduits {
+  recherche?: string;
+  categorie?: string;
+  etat?: string;
+  tri?: string;
+  page?: number;
+}
+
+export async function listerProduits(
+  filtres: FiltresProduits = {}
+): Promise<ResultatProduits> {
+  const params = new URLSearchParams();
+  if (filtres.recherche) params.set("search", filtres.recherche);
+  if (filtres.categorie) params.set("category", filtres.categorie);
+  if (filtres.etat) params.set("etat", filtres.etat);
+  if (filtres.tri) params.set("ordering", filtres.tri);
+  if (filtres.page && filtres.page > 1) params.set("page", String(filtres.page));
+  const suffixe = params.toString() ? "?" + params.toString() : "";
+  return apiJson<ResultatProduits>("/catalog/products/" + suffixe);
 }

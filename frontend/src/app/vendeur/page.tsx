@@ -166,27 +166,27 @@ export default function PageVendeur() {
 
   if (charge) {
     return (
-      <main className="h-page">
+      <div className="h-page">
         <p className="h-mut">Chargement...</p>
-      </main>
+      </div>
     );
   }
 
   if (!utilisateur) {
     return (
-      <main className="h-page">
+      <div className="h-page">
         <h1 className="h-title">Espace vendeur</h1>
         <p className="h-erreur">Connecte-toi d&apos;abord avec un compte vendeur.</p>
         <Link className="h-btn" href="/connexion">
           Se connecter
         </Link>
-      </main>
+      </div>
     );
   }
 
   if (utilisateur.role !== "vendeur") {
     return (
-      <main className="h-page">
+      <div className="h-page">
         <h1 className="h-title">Espace vendeur</h1>
         <p className="h-erreur">
           Ton compte est un compte {utilisateur.role}. Seuls les vendeurs peuvent ouvrir une
@@ -195,23 +195,12 @@ export default function PageVendeur() {
         <Link className="h-btn" href="/inscription">
           Créer un compte vendeur
         </Link>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="h-page">
-      <nav className="h-nav">
-        <Link className="h-brand" href="/">
-          Hoolaare Shop
-        </Link>
-        <div className="h-nav-liens">
-          <Link href="/">Catalogue</Link>
-          <Link href="/connexion">Connexion</Link>
-          <Link href="/vendeur">Espace vendeur</Link>
-        </div>
-      </nav>
-
+    <div className="h-page">
       <h1 className="h-title">Espace vendeur</h1>
       <p className="h-mut">Connecté en tant que {utilisateur.username}.</p>
 
@@ -406,6 +395,6 @@ export default function PageVendeur() {
           )}
         </>
       ) : null}
-    </main>
+    </div>
   );
 }

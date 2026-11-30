@@ -1,26 +1,64 @@
 @import "tailwindcss";
 
+/* ============================================================
+   Design system Hoolaare Shop (CDC §15 : Tailwind, responsive)
+   Palette de marque : marine #1F3A5F · sarcelle #0E7C7B
+   Chaque token génère les utilitaires Tailwind 4 :
+   bg-marine-700, text-sarcelle-600, border-bordure…
+   ============================================================ */
+
+@theme {
+  /* Marine — couleur primaire (en-tête, titres, prix) */
+  --color-marine-50: #f2f5f9;
+  --color-marine-100: #e3eaf3;
+  --color-marine-200: #c5d3e5;
+  --color-marine-300: #95b0cd;
+  --color-marine-400: #5f83ab;
+  --color-marine-500: #406489;
+  --color-marine-600: #2d4d6d;
+  --color-marine-700: #1f3a5f;
+  --color-marine-800: #182e4b;
+  --color-marine-900: #122339;
+  --color-marine-950: #0b1626;
+
+  /* Sarcelle — couleur d'accent (actions, liens, badges) */
+  --color-sarcelle-50: #effaf9;
+  --color-sarcelle-100: #d7f2f0;
+  --color-sarcelle-200: #b0e5e2;
+  --color-sarcelle-300: #7bd1cd;
+  --color-sarcelle-400: #43b3b0;
+  --color-sarcelle-500: #189a97;
+  --color-sarcelle-600: #0e7c7b;
+  --color-sarcelle-700: #0c6463;
+  --color-sarcelle-800: #0b504f;
+  --color-sarcelle-900: #0a4141;
+  --color-sarcelle-950: #052525;
+
+  /* Neutres fonctionnels */
+  --color-fond: #f4f6fa;
+  --color-texte: #1e293b;
+  --color-texte-doux: #64748b;
+  --color-bordure: #e2e8f0;
+
+  /* Typographie (variables fournies par les polices Geist du layout) */
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --background: #f4f6fa;
+  --foreground: #1e293b;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Sélection de texte aux couleurs de marque */
+::selection {
+  background: #0e7c7b;
+  color: #ffffff;
 }

@@ -10,9 +10,11 @@ import {
   profil,
   verifierOtp,
 } from "../../lib/api";
+import { useAuthStore } from "@/stores/authStore";
 import "../hoolaare.css";
 
 export default function PageConnexion() {
+  const definirUtilisateur = useAuthStore((s) => s.definirUtilisateur);
   const [utilisateur, setUtilisateur] = useState<Utilisateur | null>(null);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -25,8 +27,12 @@ export default function PageConnexion() {
 
   useEffect(() => {
     profil()
-      .then((u) => setUtilisateur(u))
+      .then((u) => {
+        setUtilisateur(u);
+        definirUtilisateur(u);
+      })
       .catch(() => setUtilisateur(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function seConnecter(e: FormEvent<HTMLFormElement>) {
@@ -36,6 +42,7 @@ export default function PageConnexion() {
     try {
       const u = await connexion(username, password);
       setUtilisateur(u);
+      definirUtilisateur(u); // l'EnTete se met à jour immédiatement
       setPassword("");
     } catch (err) {
       setErreur(err instanceof Error ? err.message : "Connexion impossible.");
@@ -68,6 +75,7 @@ export default function PageConnexion() {
       const detail = await verifierOtp(utilisateur.username, otpCode);
       const u = await profil();
       setUtilisateur(u);
+      definirUtilisateur(u);
       setOtpMessage(detail);
     } catch (err) {
       setOtpErreur(err instanceof Error ? err.message : "Échec de la vérification.");
@@ -76,25 +84,14 @@ export default function PageConnexion() {
 
   function sortir() {
     deconnexion();
+    definirUtilisateur(null); // l'EnTete repasse en mode visiteur
     setUtilisateur(null);
     setUsername("");
     setPassword("");
   }
 
   return (
-    <main className="h-page">
-      <nav className="h-nav">
-        <Link className="h-brand" href="/">
-          Hoolaare Shop
-        </Link>
-        <div className="h-nav-liens">
-          <Link href="/">Catalogue</Link>
-          <Link href="/connexion">Connexion</Link>
-          <Link href="/inscription">Inscription</Link>
-          <Link href="/vendeur">Espace vendeur</Link>
-        </div>
-      </nav>
-
+    <div className="h-page">
       <h1 className="h-title">Connexion</h1>
       <p className="h-mut">Nom d&apos;utilisateur ou téléphone + mot de passe (compte OTP intégré).</p>
 
@@ -172,6 +169,6 @@ export default function PageConnexion() {
           </p>
         </form>
       )}
-    </main>
+    </div>
   );
 }

@@ -1,0 +1,204 @@
+"use client";
+
+// Lot 4 — en-tête global : marine #1F3A5F, sticky, responsive.
+// Mobile-first : menu hamburger sous 768px, liens inline au-delà.
+// L'état d'authentification vient du store Zustand (aucune recopie).
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
+import { NOM_APPLICATION } from "@/config";
+import { useAuth } from "@/hooks/useAuth";
+import type { RoleUtilisateur } from "@/types";
+
+const LIBELLES_ROLE: Record<string, string> = {
+  acheteur: "Acheteur",
+  vendeur: "Vendeur",
+  admin: "Admin",
+};
+
+function Logo({ compact = false }: { compact?: boolean }) {
+  return (
+    <Link href="/" className="flex items-center gap-2.5">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sarcelle-600 text-white shadow-md shadow-sarcelle-600/30">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-5 w-5"
+          aria-hidden="true"
+        >
+          <path d="M15.75 10.5V6a3.75 3.75 0 1 0-7.5 0v4.5" />
+          <path d="M19.606 8.507l1.36 12.093A1.125 1.125 0 0 1 19.85 21.8H4.15a1.125 1.125 0 0 1-1.117-1.2l1.36-12.093A1.125 1.125 0 0 1 5.51 7.5h12.98c.576 0 1.059.435 1.117 1.007Z" />
+        </svg>
+      </span>
+      {!compact && (
+        <span className="text-lg font-extrabold tracking-tight text-white">
+          Hoolaare
+          <span className="text-sarcelle-400">&nbsp;Shop</span>
+        </span>
+      )}
+    </Link>
+  );
+}
+
+const CLASSES_LIEN = (actif: boolean) =>
+  "rounded-lg px-3 py-1.5 text-sm font-semibold transition " +
+  (actif
+    ? "bg-white/15 text-white"
+    : "text-white/80 hover:bg-white/10 hover:text-white");
+
+export default function EnTete() {
+  const { utilisateur, statut, seDeconnecter } = useAuth();
+  const [menuOuvert, setMenuOuvert] = useState(false);
+  const chemin = usePathname();
+  const router = useRouter();
+
+  const liens: { href: string; libelle: string }[] = [
+    { href: "/", libelle: "Catalogue" },
+  ];
+  if (utilisateur?.role === "vendeur") {
+    liens.push({ href: "/vendeur", libelle: "Espace vendeur" });
+  }
+
+  function deconnecter() {
+    setMenuOuvert(false);
+    seDeconnecter();
+    router.push("/");
+  }
+
+  const estConnecte = statut === "connecte" && utilisateur !== null;
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-marine-950/40 bg-marine-700 shadow-lg shadow-marine-950/20">
+      <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+        <Logo />
+
+        {/* Liens principaux — bureau */}
+        <nav className="hidden items-center gap-1 md:flex" aria-label="Principal">
+          {liens.map((lien) => (
+            <Link key={lien.href} href={lien.href} className={CLASSES_LIEN(chemin === lien.href)}>
+              {lien.libelle}
+            </Link>
+          ))}
+        </nav>
+
+        {/* Zone auth — bureau */}
+        <div className="hidden items-center gap-2 md:flex">
+          {statut === "chargement" ? (
+            <span className="h-8 w-40 animate-pulse rounded-lg bg-white/10" aria-hidden="true" />
+          ) : estConnecte ? (
+            <>
+              <span className="flex items-center gap-2 rounded-lg bg-white/10 py-1 pl-1 pr-3">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-sarcelle-500 text-xs font-bold text-white">
+                  {utilisateur.username.charAt(0).toUpperCase()}
+                </span>
+                <span className="text-sm font-semibold text-white">
+                  {utilisateur.username}
+                </span>
+                <span className="rounded-full bg-marine-900/60 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-sarcelle-300">
+                  {LIBELLES_ROLE[utilisateur.role] ?? utilisateur.role}
+                </span>
+              </span>
+              <button
+                onClick={deconnecter}
+                className="rounded-lg px-3 py-1.5 text-sm font-semibold text-white/80 transition hover:bg-white/10 hover:text-white"
+              >
+                Déconnexion
+              </button>
+            </>
+          ) : (
+            <>
+              <Link
+                href="/connexion"
+                className="rounded-lg px-3 py-1.5 text-sm font-semibold text-white/85 transition hover:bg-white/10 hover:text-white"
+              >
+                Se connecter
+              </Link>
+              <Link
+                href="/inscription"
+                className="rounded-lg bg-sarcelle-600 px-3.5 py-1.5 text-sm font-bold text-white shadow-md shadow-sarcelle-600/30 transition hover:bg-sarcelle-500"
+              >
+                Créer un compte
+              </Link>
+            </>
+          )}
+        </div>
+
+        {/* Bouton hamburger — mobile */}
+        <button
+          onClick={() => setMenuOuvert((o) => !o)}
+          className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition hover:bg-white/10 md:hidden"
+          aria-expanded={menuOuvert}
+          aria-label="Ouvrir le menu"
+        >
+          {menuOuvert ? (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-6 w-6" aria-hidden="true">
+              <path d="M6 6l12 12M6 18L18 6" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-6 w-6" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          )}
+        </button>
+      </div>
+
+      {/* Menu mobile */}
+      {menuOuvert ? (
+        <div className="border-t border-white/10 bg-marine-800 px-4 pb-4 pt-2 md:hidden">
+          <nav className="flex flex-col gap-1" aria-label="Menu mobile">
+            {liens.map((lien) => (
+              <Link
+                key={lien.href}
+                href={lien.href}
+                onClick={() => setMenuOuvert(false)}
+                className={CLASSES_LIEN(chemin === lien.href)}
+              >
+                {lien.libelle}
+              </Link>
+            ))}
+          </nav>
+          <div className="mt-3 flex flex-col gap-2 border-t border-white/10 pt-3">
+            {estConnecte ? (
+              <>
+                <p className="text-sm font-semibold text-white">
+                  {utilisateur.username}{" "}
+                  <span className="ml-1 rounded-full bg-marine-900/60 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-sarcelle-300">
+                    {LIBELLES_ROLE[utilisateur.role as RoleUtilisateur] ?? utilisateur.role}
+                  </span>
+                </p>
+                <button
+                  onClick={deconnecter}
+                  className="rounded-lg bg-white/10 px-3 py-2 text-sm font-semibold text-white transition hover:bg-white/20"
+                >
+                  Déconnexion
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/connexion"
+                  onClick={() => setMenuOuvert(false)}
+                  className="rounded-lg bg-white/10 px-3 py-2 text-sm font-semibold text-white transition hover:bg-white/20"
+                >
+                  Se connecter
+                </Link>
+                <Link
+                  href="/inscription"
+                  onClick={() => setMenuOuvert(false)}
+                  className="rounded-lg bg-sarcelle-600 px-3 py-2 text-sm font-bold text-white transition hover:bg-sarcelle-500"
+                >
+                  Créer un compte
+                </Link>
+              </>
+            )}
+          </div>
+        </div>
+      ) : null}
+    </header>
+  );
+}

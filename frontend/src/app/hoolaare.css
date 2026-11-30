@@ -1,60 +1,37 @@
-/* Hoolaare Shop — styles du Lot 3 (CSS pur, compatible avec ou sans Tailwind) */
+/* ============================================================
+   Hoolaare Shop — styles partagés des pages métier
+   (connexion · inscription · espace vendeur)
+   Lot 4 : palette recalée sur le design system CDC
+   marine #1F3A5F · sarcelle #0E7C7B (l'ancien vert est retiré).
+   Le catalogue (page.tsx) et les composants utilisent désormais
+   les tokens Tailwind de globals.css ; ces classes restent pour
+   les pages pas encore migrées (lots 5 et 6).
+   ============================================================ */
 
+/* --- Conteneur de page --- */
 .h-page {
-  max-width: 1080px;
+  max-width: 1152px;
   margin: 0 auto;
-  padding: 0 16px 48px;
-  font-family: system-ui, -apple-system, sans-serif;
-  color: #1f2937;
+  padding: 24px 16px 56px;
+  color: #1e293b;
 }
 
-.h-nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 0;
-  border-bottom: 2px solid #16a34a;
-  margin-bottom: 24px;
-  flex-wrap: wrap;
-}
-
-.h-brand {
-  font-size: 22px;
-  font-weight: 800;
-  color: #16a34a;
-  text-decoration: none;
-  letter-spacing: 0.5px;
-}
-
-.h-nav-liens {
-  display: flex;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
-.h-nav-liens a {
-  color: #1f2937;
-  text-decoration: none;
-  font-weight: 600;
-}
-
-.h-nav-liens a:hover {
-  color: #16a34a;
-}
-
+/* --- Titres --- */
 .h-title {
   font-size: 26px;
   font-weight: 800;
+  color: #122339;
   margin: 0 0 6px;
+  letter-spacing: -0.02em;
 }
 
 .h-mut {
-  color: #6b7280;
+  color: #64748b;
   font-size: 14px;
   margin: 0 0 20px;
 }
 
+/* --- Rangée flexible --- */
 .h-row {
   display: flex;
   align-items: center;
@@ -63,58 +40,101 @@
   flex-wrap: wrap;
 }
 
-.h-filtres {
+/* --- Formulaire --- */
+.h-form {
   display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 1px 3px rgba(18, 35, 57, 0.08);
+  max-width: 460px;
   margin-bottom: 20px;
 }
 
-.h-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 16px;
-}
-
-.h-card {
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
-  padding: 14px;
+.h-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 }
 
-.h-card img {
-  width: 100%;
-  height: 150px;
-  object-fit: cover;
-  border-radius: 8px;
-  background: #f3f4f6;
+.h-input,
+.h-select,
+.h-textarea {
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font-size: 14px;
+  font-family: inherit;
+  color: #1e293b;
+  background: #ffffff;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.h-prix {
-  font-size: 18px;
-  font-weight: 800;
-  color: #16a34a;
+.h-input:focus,
+.h-select:focus,
+.h-textarea:focus {
+  outline: none;
+  border-color: #0e7c7b;
+  box-shadow: 0 0 0 3px rgba(14, 124, 123, 0.18);
 }
 
+/* --- Boutons --- */
+.h-btn {
+  background: #0e7c7b;
+  color: #ffffff;
+  border: none;
+  border-radius: 10px;
+  padding: 10px 18px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+  width: fit-content;
+  transition: background 0.15s ease;
+}
+
+.h-btn:hover {
+  background: #0c6463;
+}
+
+.h-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.h-btn-sec {
+  background: #ffffff;
+  color: #1f3a5f;
+  border: 1px solid #cbd5e1;
+}
+
+.h-btn-sec:hover {
+  background: #f2f5f9;
+}
+
+/* --- Badges de statut --- */
 .h-badge {
   display: inline-block;
-  padding: 2px 10px;
+  padding: 3px 10px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
-  background: #e5e7eb;
-  color: #374151;
+  background: #e2e8f0;
+  color: #334155;
   width: fit-content;
 }
 
 .h-badge-publie,
 .h-badge-verifiee {
-  background: #dcfce7;
-  color: #166534;
+  background: #d7f2f0;
+  color: #0c6463;
 }
 
 .h-badge-brouillon,
@@ -135,86 +155,31 @@
   color: #9a3412;
 }
 
-.h-form {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
-  padding: 16px;
-  max-width: 460px;
-  margin-bottom: 20px;
+.h-badge-neuf {
+  background: #d7f2f0;
+  color: #0c6463;
 }
 
-.h-label {
-  font-size: 13px;
-  font-weight: 700;
-  color: #374151;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.h-input,
-.h-select,
-.h-textarea {
-  padding: 9px 12px;
-  border: 1px solid #d1d5db;
-  border-radius: 8px;
-  font-size: 14px;
-  font-family: inherit;
-}
-
-.h-btn {
-  background: #16a34a;
-  color: #fff;
-  border: none;
-  border-radius: 8px;
-  padding: 10px 16px;
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  text-decoration: none;
-  display: inline-block;
-  width: fit-content;
-}
-
-.h-btn:hover {
-  background: #15803d;
-}
-
-.h-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.h-btn-sec {
-  background: #f3f4f6;
-  color: #1f2937;
-  border: 1px solid #d1d5db;
-}
-
-.h-btn-sec:hover {
-  background: #e5e7eb;
-}
-
+/* --- Alertes --- */
 .h-erreur {
   background: #fee2e2;
   color: #991b1b;
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 10px 14px;
   font-size: 14px;
+  margin-bottom: 16px;
 }
 
 .h-succes {
-  background: #dcfce7;
-  color: #166534;
-  border-radius: 8px;
+  background: #d7f2f0;
+  color: #0c6463;
+  border-radius: 10px;
   padding: 10px 14px;
   font-size: 14px;
+  margin-bottom: 16px;
 }
 
+/* --- Listes (produits du vendeur…) --- */
 .h-liste {
   display: flex;
   flex-direction: column;
@@ -226,9 +191,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  padding: 12px 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px 16px;
+  box-shadow: 0 1px 2px rgba(18, 35, 57, 0.06);
   flex-wrap: wrap;
 }

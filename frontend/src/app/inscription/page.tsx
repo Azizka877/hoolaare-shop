@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { connexion, inscription, Utilisateur } from "../../lib/api";
+import { useAuthStore } from "@/stores/authStore";
 import "../hoolaare.css";
 
 export default function PageInscription() {
+  const definirUtilisateur = useAuthStore((s) => s.definirUtilisateur);
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -23,6 +25,7 @@ export default function PageInscription() {
       const u = await inscription({ username, password, role, email, phone });
       await connexion(username, password); // connexion automatique après l'inscription
       setUtilisateur(u);
+      definirUtilisateur(u); // l'EnTete se met à jour immédiatement
     } catch (err) {
       setErreur(err instanceof Error ? err.message : "Inscription impossible.");
     } finally {
@@ -31,19 +34,7 @@ export default function PageInscription() {
   }
 
   return (
-    <main className="h-page">
-      <nav className="h-nav">
-        <Link className="h-brand" href="/">
-          Hoolaare Shop
-        </Link>
-        <div className="h-nav-liens">
-          <Link href="/">Catalogue</Link>
-          <Link href="/connexion">Connexion</Link>
-          <Link href="/inscription">Inscription</Link>
-          <Link href="/vendeur">Espace vendeur</Link>
-        </div>
-      </nav>
-
+    <div className="h-page">
       <h1 className="h-title">Inscription</h1>
       <p className="h-mut">
         Choisis ton rôle : acheteur pour commander, vendeur pour ouvrir une boutique.
@@ -130,6 +121,6 @@ export default function PageInscription() {
           </p>
         </form>
       )}
-    </main>
+    </div>
   );
 }
