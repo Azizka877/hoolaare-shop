@@ -1,0 +1,56 @@
+from decimal import Decimal
+
+from rest_framework import serializers
+
+from .models import Category, Product, ProductMedia
+
+
+class CategorieSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Category
+        fields = ("id", "name", "slug", "parent", "icon", "is_active")
+        read_only_fields = fields
+
+
+class MediaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ProductMedia
+        fields = ("id", "file", "media_type", "position", "metadata", "created_at")
+        read_only_fields = ("id", "created_at")
+
+
+class ProduitListSerializer(serializers.ModelSerializer):
+    boutique = serializers.CharField(source="store.name", read_only=True)
+    categorie = serializers.CharField(source="category.name", read_only=True)
+    medias = MediaSerializer(source="media", many=True, read_only=True)
+
+    class Meta:
+        model = Product
+        fields = (
+            "id", "title", "slug", "price", "etat", "stock", "is_available",
+            "statut", "boutique", "categorie", "created_at", "medias",
+        )
+        read_only_fields = fields
+
+
+class ProduitDetailSerializer(ProduitListSerializer):
+    medias = MediaSerializer(source="media", many=True, read_only=True)
+
+    class Meta(ProduitListSerializer.Meta):
+        fields = ProduitListSerializer.Meta.fields + ("description",)
+
+
+class ProduitWriteSerializer(serializers.ModelSerializer):
+    """Entrée de création/modification. La boutique est déduite du vendeur."""
+
+    class Meta:
+        model = Product
+        fields = ("category", "title", "description", "price", "etat", "stock",
+                  "is_available", "statut")
+        extra_kwargs = {
+            "price": {"min_value": Decimal("0.01")},
+            "description": {"required": False, "allow_blank": True, "default": ""},
+            "stock": {"min_value": 0, "default": 0},
+            "is_available": {"default": True},
+            "statut": {"default": "brouillon"},
+        }

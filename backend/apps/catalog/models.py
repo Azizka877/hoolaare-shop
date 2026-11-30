@@ -1,0 +1,107 @@
+from django.db import models
+
+
+class Category(models.Model):
+    """Catégories et sous-catégories (CDC §12)."""
+
+    name = models.CharField(max_length=100, unique=True)
+    slug = models.SlugField(max_length=120, unique=True)
+    parent = models.ForeignKey(
+        "self",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="children",
+    )
+    icon = models.CharField(max_length=50, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Catégorie"
+        verbose_name_plural = "Catégories"
+        ordering = ["name"]
+
+    def __str__(self):
+        if self.parent:
+            return f"{self.parent.name} > {self.name}"
+        return self.name
+
+
+class Product(models.Model):
+    """Produit (CDC §12 : boutique, titre, description, prix, état, catégorie, disponibilité, statut).
+
+    RG-01/03 : le prix affiché provient uniquement du backend (une seule source de
+    vérité) et les données commandées sont figées dans orders.OrderItem — le vendeur
+    ne peut pas les modifier rétroactivement.
+    """
+
+    class Etat(models.TextChoices):
+        NEUF = "neuf", "Neuf"
+        OCCASION = "occasion", "Occasion"
+
+    class Statut(models.TextChoices):
+        BROUILLON = "brouillon", "Brouillon"
+        PUBLIE = "publie", "Publié"
+        ARCHIVE = "archive", "Archivé"
+
+    store = models.ForeignKey(
+        "stores.Store", on_delete=models.CASCADE, related_name="products"
+    )
+    category = models.ForeignKey(
+        Category, on_delete=models.PROTECT, related_name="products"
+    )
+    title = models.CharField("Titre", max_length=150)
+    slug = models.SlugField(max_length=170, blank=True, db_index=True)
+    description = models.TextField(blank=True)
+    price = models.DecimalField("Prix (FCFA)", max_digits=12, decimal_places=2)
+    etat = models.CharField("État", max_length=10, choices=Etat.choices, default=Etat.NEUF)
+    stock = models.PositiveIntegerField("Quantité disponible", default=0)
+    is_available = models.BooleanField("Disponible", default=True)
+    statut = models.CharField(max_length=12, choices=Statut.choices, default=Statut.BROUILLON)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Produit"
+        verbose_name_plural = "Produits"
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(price__gt=0),
+                name="product_prix_positif",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.title} — {self.price} FCFA"
+
+
+class ProductMedia(models.Model):
+    """Images/vidéos du produit, ordre d'affichage et métadonnées (CDC §12)."""
+
+    class TypeMedia(models.TextChoices):
+        IMAGE = "image", "Image"
+        VIDEO = "video", "Vidéo"
+
+    product = models.ForeignKey(
+        Product, on_delete=models.CASCADE, related_name="media"
+    )
+    file = models.FileField(upload_to="produits/%Y/%m/")
+    media_type = models.CharField(
+        "Type de média",
+        max_length=10,
+        choices=TypeMedia.choices,
+        default=TypeMedia.IMAGE,
+    )
+    position = models.PositiveSmallIntegerField("Ordre d'affichage", default=0)
+    metadata = models.JSONField(default=dict, blank=True)  # dimensions, taille, durée…
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Média produit"
+        verbose_name_plural = "Médias produits"
+        ordering = ["position", "id"]
+
+    def __str__(self):
+        return f"{self.product.title} — {self.media_type} #{self.position}"
