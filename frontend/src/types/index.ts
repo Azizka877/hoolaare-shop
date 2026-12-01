@@ -1,6 +1,4 @@
-// Types partagés du domaine Hoolaare Shop.
-// Miroir exact des sérialiseurs DRF (backend/apps/*/serializers.py) —
-// à mettre à jour en même temps que le backend.
+
 
 export interface Utilisateur {
   id: number;
