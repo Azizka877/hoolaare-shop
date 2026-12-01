@@ -2,7 +2,7 @@
 
 // Lot 4 — en-tête global : marine #1F3A5F, sticky, responsive.
 // Mobile-first : menu hamburger sous 768px, liens inline au-delà.
-// L'état d'authentification vient du store Zustand (aucune recopie).
+// L'état d'authentification vient de la requête TanStack ['profil'] (aucune recopie).
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";

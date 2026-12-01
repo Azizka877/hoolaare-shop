@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import EnTete from "@/components/layout/EnTete";
 import PiedDePage from "@/components/layout/PiedDePage";
+import Providers from "@/components/Providers";
 import "./globals.css";
 import "./hoolaare.css";
 
@@ -31,9 +32,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-fond text-texte">
-        <EnTete />
-        <div className="flex-1">{children}</div>
-        <PiedDePage />
+        <Providers>
+          <EnTete />
+          <div className="flex-1">{children}</div>
+          <PiedDePage />
+        </Providers>
       </body>
     </html>
   );

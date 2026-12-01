@@ -5,7 +5,7 @@
    marine #1F3A5F · sarcelle #0E7C7B (l'ancien vert est retiré).
    Le catalogue (page.tsx) et les composants utilisent désormais
    les tokens Tailwind de globals.css ; ces classes restent pour
-   les pages pas encore migrées (lots 5 et 6).
+   la page espace vendeur (migration lot 6).
    ============================================================ */
 
 /* --- Conteneur de page --- */
