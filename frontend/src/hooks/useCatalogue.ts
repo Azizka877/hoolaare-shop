@@ -1,12 +1,5 @@
 "use client";
 
-// Lot 4b — catalogue public avec TanStack Query.
-// Filtres et page = état d'interface (useState) ; données = état serveur
-// en cache (['categories'], ['produits', filtres, page]).
-// keepPreviousData garde la liste précédente affichée pendant le
-// chargement de la page ou du filtre suivant — plus de flash vide.
-// La forme de retour est identique au lot 4 : la page catalogue ne
-// connaît ni TanStack ni le réseau.
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";

@@ -4,7 +4,6 @@ import EnTete from "@/components/layout/EnTete";
 import PiedDePage from "@/components/layout/PiedDePage";
 import Providers from "@/components/Providers";
 import "./globals.css";
-import "./hoolaare.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -34,7 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col bg-fond text-texte">
         <Providers>
           <EnTete />
-          <div className="flex-1">{children}</div>
+          <main className="flex-1">{children}</main>
           <PiedDePage />
         </Providers>
       </body>

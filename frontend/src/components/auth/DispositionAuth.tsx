@@ -1,9 +1,6 @@
 "use client";
 
-// Lot 5 — disposition partagée des pages d'authentification.
-// Carte double colonne : panneau de marque marine (gauche, compact sur
-// mobile) + zone de formulaire (droite). Les pages passent leur titre
-// et leur formulaire en children — aucune logique réseau ici.
+
 
 import Link from "next/link";
 import { NOM_APPLICATION, SLOGAN } from "@/config";

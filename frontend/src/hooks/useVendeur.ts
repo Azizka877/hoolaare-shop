@@ -1,0 +1,129 @@
+"use client";
+
+// Lot 6 — espace vendeur avec TanStack Query.
+// La boutique ['boutique'] et les produits du vendeur ['mes-produits']
+// sont de l'état serveur ; les mutations mettent le cache à jour
+// (création/modification de boutique) ou invalident la liste (produits).
+// useState reste réservé à l'interface : champs de formulaire, panneaux.
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ajouterMediaProduit,
+  archiverProduit,
+  changerStatutProduit,
+  creerBoutique,
+  creerProduit,
+  listerCategories,
+  maBoutique,
+  mesProduits,
+  modifierBoutique,
+} from "@/lib/api";
+import type { DonneesBoutique, DonneesProduit } from "@/lib/api";
+
+/** Clés de cache de l'espace vendeur — exportées pour les pages. */
+export const CLE_BOUTIQUE = ["boutique"] as const;
+export const CLE_MES_PRODUITS = ["mes-produits"] as const;
+
+/** La boutique du vendeur connecté ; null tant qu'il n'en a pas créée. */
+export function useMaBoutique() {
+  return useQuery({
+    queryKey: CLE_BOUTIQUE,
+    queryFn: maBoutique,
+    staleTime: 2 * 60_000,
+    retry: false,
+  });
+}
+
+/** Catégories du formulaire produit — même clé que le catalogue public :
+ * le cache est partagé, aucune requête supplémentaire si déjà visité. */
+export function useCategories() {
+  return useQuery({
+    queryKey: ["categories"],
+    queryFn: listerCategories,
+    staleTime: 10 * 60_000,
+  });
+}
+
+/** Tous les produits du vendeur, brouillons inclus (tableau de bord). */
+export function useMesProduits() {
+  return useQuery({
+    queryKey: CLE_MES_PRODUITS,
+    queryFn: mesProduits,
+    retry: false,
+  });
+}
+
+/** Création : la boutique renvoyée remplace immédiatement le cache —
+ * la page bascule du formulaire au tableau de bord sans rechargement. */
+export function useCreerBoutique() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (donnees: DonneesBoutique) => creerBoutique(donnees),
+    onSuccess: (boutique) => {
+      client.setQueryData(CLE_BOUTIQUE, boutique);
+    },
+  });
+}
+
+/** Modification des informations boutique (PATCH /stores/mine/). */
+export function useModifierBoutique() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (donnees: DonneesBoutique) => modifierBoutique(donnees),
+    onSuccess: (boutique) => {
+      client.setQueryData(CLE_BOUTIQUE, boutique);
+    },
+  });
+}
+
+interface DonneesNouveauProduit {
+  donnees: DonneesProduit;
+  photos: File[];
+}
+
+/** Création du produit puis upload séquentiel des photos
+ * (POST /catalog/products/<id>/media/) ; la liste est invalidée quoi
+ * qu'il arrive — un échec d'upload laisse le produit visible en liste. */
+export function useCreerProduit() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ donnees, photos }: DonneesNouveauProduit) => {
+      const produit = await creerProduit(donnees);
+      for (let position = 0; position < photos.length; position++) {
+        await ajouterMediaProduit(produit.id, photos[position], position);
+      }
+      return produit;
+    },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: CLE_MES_PRODUITS });
+    },
+  });
+}
+
+/** Changement de statut : publier un brouillon, dépublier un produit… */
+export function useChangerStatutProduit() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      statut,
+    }: {
+      id: number;
+      statut: "brouillon" | "publie" | "archive";
+    }) => changerStatutProduit(id, statut),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: CLE_MES_PRODUITS });
+    },
+  });
+}
+
+/** Archivage (soft delete côté backend : jamais de perte de trace). */
+export function useArchiverProduit() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => archiverProduit(id),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: CLE_MES_PRODUITS });
+    },
+  });
+}

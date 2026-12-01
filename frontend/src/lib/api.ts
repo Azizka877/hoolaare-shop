@@ -193,3 +193,115 @@ export async function listerProduits(
   const suffixe = params.toString() ? "?" + params.toString() : "";
   return apiJson<ResultatProduits>("/catalog/products/" + suffixe);
 }
+
+// --- Espace vendeur (lot 6) -----------------------------------------------
+
+export interface DonneesBoutique {
+  name: string;
+  description?: string;
+  phone?: string;
+  location?: string;
+  logo?: File | null;
+  banner?: File | null;
+}
+
+function formDataBoutique(donnees: DonneesBoutique): FormData {
+  const corps = new FormData();
+  corps.append("name", donnees.name);
+  if (donnees.description) corps.append("description", donnees.description);
+  if (donnees.phone) corps.append("phone", donnees.phone);
+  if (donnees.location) corps.append("location", donnees.location);
+  if (donnees.logo) corps.append("logo", donnees.logo);
+  if (donnees.banner) corps.append("banner", donnees.banner);
+  return corps;
+}
+
+/** La boutique du vendeur connecté ; null s'il n'en a pas encore (404)
+ * ou s'il n'est pas connecté (401/403). Une panne réseau reste une erreur. */
+export async function maBoutique(): Promise<Boutique | null> {
+  try {
+    return await apiJson<Boutique>("/stores/mine/");
+  } catch (erreur) {
+    if (
+      erreur instanceof ErreurApi &&
+      [401, 403, 404].includes(erreur.statut)
+    ) {
+      return null;
+    }
+    throw erreur;
+  }
+}
+
+/** Création (multipart pour le logo et la bannière, CDC §7). */
+export async function creerBoutique(
+  donnees: DonneesBoutique
+): Promise<Boutique> {
+  return apiJson<Boutique>("/stores/", {
+    method: "POST",
+    body: formDataBoutique(donnees),
+  });
+}
+
+/** Modification partielle des informations de sa boutique. */
+export async function modifierBoutique(
+  donnees: DonneesBoutique
+): Promise<Boutique> {
+  return apiJson<Boutique>("/stores/mine/", {
+    method: "PATCH",
+    body: formDataBoutique(donnees),
+  });
+}
+
+/** Tous les produits du vendeur (brouillons inclus) — liste brute. */
+export async function mesProduits(): Promise<Produit[]> {
+  return apiJson<Produit[]>("/catalog/products/mine/");
+}
+
+export interface DonneesProduit {
+  category: number;
+  title: string;
+  price: string;
+  description?: string;
+  etat: "neuf" | "occasion";
+  stock: number;
+  statut: "brouillon" | "publie";
+}
+
+export async function creerProduit(donnees: DonneesProduit): Promise<Produit> {
+  return apiJson<Produit>("/catalog/products/", {
+    method: "POST",
+    body: JSON.stringify(donnees),
+  });
+}
+
+/** Publication, remise en brouillon… (PATCH réservé au propriétaire). */
+export async function changerStatutProduit(
+  id: number,
+  statut: "brouillon" | "publie" | "archive"
+): Promise<Produit> {
+  return apiJson<Produit>("/catalog/products/" + id + "/", {
+    method: "PATCH",
+    body: JSON.stringify({ statut }),
+  });
+}
+
+/** Archivage : le backend fait un soft delete (trace conservée, CDC §8). */
+export async function archiverProduit(id: number): Promise<void> {
+  await apiJson<void>("/catalog/products/" + id + "/", { method: "DELETE" });
+}
+
+/** Ajout d'une photo à la fiche produit (CDC §7 : photos obligatoires). */
+export async function ajouterMediaProduit(
+  produitId: number,
+  fichier: File,
+  position: number
+): Promise<void> {
+  const corps = new FormData();
+  corps.append("file", fichier);
+  corps.append("media_type", "image");
+  corps.append("position", String(position));
+  await apiJson("/catalog/products/" + produitId + "/media/", {
+    method: "POST",
+    body: corps,
+  });
+}

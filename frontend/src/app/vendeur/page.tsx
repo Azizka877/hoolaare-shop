@@ -1,399 +1,244 @@
 "use client";
 
+// Lot 6 — espace vendeur redessiné : TanStack Query pour l'état serveur
+// (['profil'], ['boutique'], ['mes-produits']), useState pour l'interface.
+// Trois états : invitation à se connecter, création de boutique (aucune
+// boutique), tableau de bord (boutique + produits).
+// Les classes h-* du lot 3 et la nav dupliquée sont retirées : l'EnTete
+// du layout suffit et hoolaare.css est supprimé.
+
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
-import {
-  apiJson,
-  Boutique,
-  Categorie,
-  Produit,
-  profil,
-  Utilisateur,
-} from "../../lib/api";
-import "../hoolaare.css";
+import { useState } from "react";
+import { useProfil } from "@/hooks/useAuth";
+import { useMaBoutique, useMesProduits } from "@/hooks/useVendeur";
+import PanneauBoutique from "@/components/vendeur/PanneauBoutique";
+import FormulaireBoutique from "@/components/vendeur/FormulaireBoutique";
+import FormulaireProduit from "@/components/vendeur/FormulaireProduit";
+import ListeMesProduits from "@/components/vendeur/ListeMesProduits";
+import { BanniereErreur } from "@/components/auth/Champ";
 
-function prixFCFA(valeur: string): string {
-  return Number(valeur).toLocaleString("fr-FR") + " FCFA";
-}
-
-function libelleStatut(statut: string): string {
-  const libelles: Record<string, string> = {
-    en_attente: "En attente",
-    verifiee: "Vérifiée",
-    rejetee: "Rejetée",
-    suspendue: "Suspendue",
-    brouillon: "Brouillon",
-    publie: "Publié",
-    archive: "Archivé",
-  };
-  return libelles[statut] || statut;
-}
+const POINTS_CONFIANCE = [
+  {
+    titre: "Vitrine gratuite",
+    detail:
+      "Nom, description, localité, logo et bannière — prêt en une minute.",
+  },
+  {
+    titre: "Vérification par l'équipe",
+    detail:
+      "Un administrateur valide ta boutique avant l'insigne « Vérifiée ».",
+  },
+  {
+    titre: "Paiement sous séquestre",
+    detail:
+      "Les fonds de l'acheteur restent protégés jusqu'à la livraison.",
+  },
+];
 
 export default function PageVendeur() {
-  const [charge, setCharge] = useState(true);
-  const [utilisateur, setUtilisateur] = useState<Utilisateur | null>(null);
-  const [boutique, setBoutique] = useState<Boutique | null>(null);
-  const [boutiqueChargee, setBoutiqueChargee] = useState(false);
-  const [categories, setCategories] = useState<Categorie[]>([]);
-  const [produits, setProduits] = useState<Produit[]>([]);
+  const profilQ = useProfil();
+  const boutiqueQ = useMaBoutique();
+  const produitsQ = useMesProduits();
+  const [editionBoutique, setEditionBoutique] = useState(false);
 
-  const [nom, setNom] = useState("");
-  const [description, setDescription] = useState("");
-  const [tel, setTel] = useState("");
-  const [lieu, setLieu] = useState("");
-
-  const [titre, setTitre] = useState("");
-  const [prix, setPrix] = useState("");
-  const [categorieId, setCategorieId] = useState("");
-  const [etat, setEtat] = useState("neuf");
-  const [stock, setStock] = useState("1");
-  const [statutProduit, setStatutProduit] = useState("publie");
-  const [descriptif, setDescriptif] = useState("");
-
-  const [erreur, setErreur] = useState("");
-  const [message, setMessage] = useState("");
-  const [occupe, setOccupe] = useState(false);
-
-  async function rechargerProduits() {
-    try {
-      const liste = await apiJson<Produit[]>("/catalog/products/mine/");
-      setProduits(liste);
-    } catch {
-      setProduits([]);
-    }
-  }
-
-  useEffect(() => {
-    profil()
-      .then(async (u) => {
-        setUtilisateur(u);
-        setCharge(false);
-        if (u.role !== "vendeur") return;
-        try {
-          const b = await apiJson<Boutique>("/stores/mine/");
-          setBoutique(b);
-        } catch {
-          setBoutique(null);
-        } finally {
-          setBoutiqueChargee(true);
-        }
-        try {
-          const cats = await apiJson<Categorie[]>("/catalog/categories/");
-          setCategories(cats);
-        } catch {
-          setCategories([]);
-        }
-        await rechargerProduits();
-      })
-      .catch(() => {
-        setUtilisateur(null);
-        setCharge(false);
-      });
-  }, []);
-
-  async function creerBoutique(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setOccupe(true);
-    setErreur("");
-    setMessage("");
-    try {
-      const b = await apiJson<Boutique>("/stores/", {
-        method: "POST",
-        body: JSON.stringify({
-          name: nom,
-          description: description,
-          phone: tel,
-          location: lieu,
-        }),
-      });
-      setBoutique(b);
-      setMessage("Boutique créée ! Elle est en attente de vérification par l'administrateur.");
-    } catch (err) {
-      setErreur(err instanceof Error ? err.message : "Échec de la création.");
-    } finally {
-      setOccupe(false);
-    }
-  }
-
-  async function creerProduit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setOccupe(true);
-    setErreur("");
-    setMessage("");
-    try {
-      await apiJson<Produit>("/catalog/products/", {
-        method: "POST",
-        body: JSON.stringify({
-          category: Number(categorieId),
-          title: titre,
-          price: prix,
-          description: descriptif,
-          etat: etat,
-          stock: Number(stock),
-          statut: statutProduit,
-        }),
-      });
-      setMessage("Produit créé !");
-      setTitre("");
-      setPrix("");
-      setDescriptif("");
-      await rechargerProduits();
-    } catch (err) {
-      setErreur(err instanceof Error ? err.message : "Échec de la création.");
-    } finally {
-      setOccupe(false);
-    }
-  }
-
-  async function changerStatut(p: Produit, nouveau: string) {
-    setErreur("");
-    setMessage("");
-    try {
-      await apiJson<Produit>("/catalog/products/" + p.id + "/", {
-        method: "PATCH",
-        body: JSON.stringify({ statut: nouveau }),
-      });
-      setMessage(
-        nouveau === "publie"
-          ? "« " + p.title + " » est maintenant publié au catalogue."
-          : "« " + p.title + " » est maintenant " + nouveau + "."
-      );
-      await rechargerProduits();
-    } catch (err) {
-      setErreur(err instanceof Error ? err.message : "Échec de la modification.");
-    }
-  }
-
-  if (charge) {
-    return (
-      <div className="h-page">
-        <p className="h-mut">Chargement...</p>
-      </div>
-    );
-  }
-
-  if (!utilisateur) {
-    return (
-      <div className="h-page">
-        <h1 className="h-title">Espace vendeur</h1>
-        <p className="h-erreur">Connecte-toi d&apos;abord avec un compte vendeur.</p>
-        <Link className="h-btn" href="/connexion">
-          Se connecter
-        </Link>
-      </div>
-    );
-  }
-
-  if (utilisateur.role !== "vendeur") {
-    return (
-      <div className="h-page">
-        <h1 className="h-title">Espace vendeur</h1>
-        <p className="h-erreur">
-          Ton compte est un compte {utilisateur.role}. Seuls les vendeurs peuvent ouvrir une
-          boutique — crée un compte vendeur sur la page Inscription.
-        </p>
-        <Link className="h-btn" href="/inscription">
-          Créer un compte vendeur
-        </Link>
-      </div>
-    );
-  }
+  const utilisateur = profilQ.data ?? null;
+  const boutique = boutiqueQ.data ?? null;
+  const estVendeur = utilisateur?.role === "vendeur";
+  const chargement =
+    profilQ.isPending || (estVendeur && boutiqueQ.isPending);
 
   return (
-    <div className="h-page">
-      <h1 className="h-title">Espace vendeur</h1>
-      <p className="h-mut">Connecté en tant que {utilisateur.username}.</p>
+    <div className="mx-auto w-full max-w-6xl px-4 py-8">
+      <p className="text-xs font-extrabold uppercase tracking-widest text-sarcelle-600">
+        Espace vendeur
+      </p>
+      <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-marine-900 sm:text-3xl">
+        {boutique ? boutique.name : "Ma boutique Hoolaare"}
+      </h1>
+      <p className="mt-1 text-sm text-texte-doux">
+        Ta vitrine, tes produits, tes publications — tout au même endroit.
+      </p>
 
-      {erreur ? <p className="h-erreur">{erreur}</p> : null}
-      {message ? <p className="h-succes">{message}</p> : null}
-
-      {!boutiqueChargee ? <p className="h-mut">Chargement de ta boutique...</p> : null}
-
-      {boutiqueChargee && !boutique ? (
-        <>
-          <h2 className="h-title">Créer ma boutique</h2>
-          <p className="h-mut">Un vendeur possède une seule boutique (une seule fois).</p>
-          <form className="h-form" onSubmit={creerBoutique}>
-            <label className="h-label">
-              Nom de la boutique *
-              <input
-                className="h-input"
-                value={nom}
-                onChange={(e) => setNom(e.target.value)}
-                required
-              />
-            </label>
-            <label className="h-label">
-              Description
-              <textarea
-                className="h-textarea"
-                rows={3}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </label>
-            <label className="h-label">
-              Téléphone
-              <input
-                className="h-input"
-                value={tel}
-                onChange={(e) => setTel(e.target.value)}
-              />
-            </label>
-            <label className="h-label">
-              Localisation (ex. Dakar, Médina)
-              <input
-                className="h-input"
-                value={lieu}
-                onChange={(e) => setLieu(e.target.value)}
-              />
-            </label>
-            <button className="h-btn" type="submit" disabled={occupe}>
-              {occupe ? "Création..." : "Créer ma boutique"}
-            </button>
-          </form>
-        </>
+      {/* Chargement : squelettes aux couleurs de la marque */}
+      {chargement ? (
+        <div className="mt-8 space-y-4" aria-hidden="true">
+          <div className="h-40 animate-pulse rounded-3xl bg-marine-50" />
+          <div className="h-24 animate-pulse rounded-2xl bg-marine-50" />
+        </div>
       ) : null}
 
-      {boutique ? (
-        <>
-          <div className="h-ligne" style={{ marginBottom: 20 }}>
-            <div>
-              <strong>{boutique.name}</strong>{" "}
-              <span className={"h-badge h-badge-" + boutique.statut}>
-                {libelleStatut(boutique.statut)}
-              </span>
-              <p className="h-mut" style={{ margin: "4px 0 0" }}>
-                /{boutique.slug} — {boutique.location}
-              </p>
-            </div>
-            <Link className="h-btn h-btn-sec" href="/">
-              Voir le catalogue public
+      {/* 1. Visiteur : invitation à se connecter */}
+      {!chargement && !utilisateur ? (
+        <div className="mt-8 rounded-3xl border border-bordure bg-white p-10 text-center shadow-xl shadow-marine-900/5">
+          <h2 className="text-lg font-extrabold text-marine-900">
+            Connecte-toi avec un compte vendeur
+          </h2>
+          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-texte-doux">
+            L&apos;espace vendeur est réservé aux comptes « vendeur ».
+            Connecte-toi, ou crée un compte vendeur en une minute.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link
+              href="/connexion"
+              className="rounded-xl bg-sarcelle-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-sarcelle-600/25 transition hover:bg-sarcelle-700"
+            >
+              Se connecter
+            </Link>
+            <Link
+              href="/inscription"
+              className="rounded-xl border border-bordure bg-white px-5 py-2.5 text-sm font-bold text-marine-700 transition hover:bg-marine-50"
+            >
+              Créer un compte vendeur
             </Link>
           </div>
+        </div>
+      ) : null}
 
-          <h2 className="h-title">Ajouter un produit</h2>
-          <form className="h-form" onSubmit={creerProduit}>
-            <label className="h-label">
-              Catégorie *
-              <select
-                className="h-select"
-                value={categorieId}
-                onChange={(e) => setCategorieId(e.target.value)}
-                required
-              >
-                <option value="">— Choisir —</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={String(c.id)}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="h-label">
-              Titre *
-              <input
-                className="h-input"
-                value={titre}
-                onChange={(e) => setTitre(e.target.value)}
-                required
-              />
-            </label>
-            <label className="h-label">
-              Prix en FCFA * (supérieur à 0)
-              <input
-                className="h-input"
-                type="number"
-                min="1"
-                step="0.01"
-                value={prix}
-                onChange={(e) => setPrix(e.target.value)}
-                required
-              />
-            </label>
-            <label className="h-label">
-              État
-              <select className="h-select" value={etat} onChange={(e) => setEtat(e.target.value)}>
-                <option value="neuf">Neuf</option>
-                <option value="occasion">Occasion</option>
-              </select>
-            </label>
-            <label className="h-label">
-              Stock
-              <input
-                className="h-input"
-                type="number"
-                min="0"
-                value={stock}
-                onChange={(e) => setStock(e.target.value)}
-              />
-            </label>
-            <label className="h-label">
-              Publication
-              <select
-                className="h-select"
-                value={statutProduit}
-                onChange={(e) => setStatutProduit(e.target.value)}
-              >
-                <option value="publie">Publier tout de suite</option>
-                <option value="brouillon">Garder en brouillon</option>
-              </select>
-            </label>
-            <label className="h-label">
-              Description
-              <textarea
-                className="h-textarea"
-                rows={3}
-                value={descriptif}
-                onChange={(e) => setDescriptif(e.target.value)}
-              />
-            </label>
-            <button className="h-btn" type="submit" disabled={occupe}>
-              {occupe ? "Enregistrement..." : "Ajouter le produit"}
-            </button>
-          </form>
+      {/* 2. Acheteur ou admin : explication claire */}
+      {!chargement && utilisateur && utilisateur.role !== "vendeur" ? (
+        <div className="mt-8 rounded-3xl border border-bordure bg-white p-10 text-center shadow-xl shadow-marine-900/5">
+          <h2 className="text-lg font-extrabold text-marine-900">
+            Ton compte est un compte {utilisateur.role}
+          </h2>
+          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-texte-doux">
+            Seuls les vendeurs peuvent ouvrir une boutique. La création
+            d&apos;un compte vendeur prend une minute — tu pourras toujours
+            revenir au catalogue avec ton compte actuel.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link
+              href="/inscription"
+              className="rounded-xl bg-sarcelle-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-sarcelle-600/25 transition hover:bg-sarcelle-700"
+            >
+              Créer un compte vendeur
+            </Link>
+            <Link
+              href="/"
+              className="rounded-xl border border-bordure bg-white px-5 py-2.5 text-sm font-bold text-marine-700 transition hover:bg-marine-50"
+            >
+              Retour au catalogue
+            </Link>
+          </div>
+        </div>
+      ) : null}
 
-          <h2 className="h-title">Mes produits ({produits.length})</h2>
-          {produits.length === 0 ? (
-            <p className="h-mut">Aucun produit — ajoute ton premier article ci-dessus.</p>
-          ) : (
-            <div className="h-liste">
-              {produits.map((p) => (
-                <div className="h-ligne" key={p.id}>
-                  <div>
-                    <strong>{p.title}</strong>{" "}
-                    <span className={"h-badge h-badge-" + p.statut}>
-                      {libelleStatut(p.statut)}
+      {/* 3. Vendeur */}
+      {!chargement && estVendeur && boutique ? (
+        <div className="mt-8 space-y-6">
+          {boutiqueQ.isError ? (
+            <BanniereErreur message="Impossible de charger ta boutique (backend allumé ?)." />
+          ) : null}
+
+          <PanneauBoutique
+            boutique={boutique}
+            onModifier={() => setEditionBoutique(true)}
+          />
+
+          {editionBoutique ? (
+            <section className="rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5 sm:p-8">
+              <h2 className="text-lg font-extrabold text-marine-900">
+                Modifier ma boutique
+              </h2>
+              <FormulaireBoutique
+                boutique={boutique}
+                annuler={() => setEditionBoutique(false)}
+              />
+            </section>
+          ) : null}
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[7fr_5fr]">
+            <section className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-extrabold text-marine-900">
+                  Mes produits
+                </h2>
+                <span className="rounded-full bg-marine-50 px-3 py-1 text-xs font-bold text-marine-700">
+                  {produitsQ.data?.length ?? 0}
+                </span>
+              </div>
+              {produitsQ.isError ? (
+                <BanniereErreur message="Impossible de charger tes produits (backend allumé ?)." />
+              ) : null}
+              {produitsQ.isPending ? (
+                <div
+                  className="h-24 animate-pulse rounded-2xl bg-marine-50"
+                  aria-hidden="true"
+                />
+              ) : (
+                <ListeMesProduits produits={produitsQ.data ?? []} />
+              )}
+            </section>
+
+            <section className="rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
+              <h2 className="text-lg font-extrabold text-marine-900">
+                Nouveau produit
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-texte-doux">
+                Prix en FCFA, état, stock et photos — il est visible au
+                catalogue dès sa publication.
+              </p>
+              <FormulaireProduit />
+            </section>
+          </div>
+        </div>
+      ) : null}
+
+      {/* 3 bis. Vendeur sans boutique : création */}
+      {!chargement && estVendeur && !boutique ? (
+        <div className="mt-8 overflow-hidden rounded-3xl border border-bordure bg-white shadow-xl shadow-marine-900/5 lg:grid lg:grid-cols-[5fr_6fr]">
+          <aside className="relative overflow-hidden bg-marine-700 p-7 sm:p-10">
+            <div
+              className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-sarcelle-500/20 blur-2xl"
+              aria-hidden="true"
+            />
+            <div className="relative">
+              <p className="text-xl font-extrabold leading-snug text-white sm:text-2xl">
+                Ouvre ta vitrine.
+                <br />
+                Vends en confiance.
+              </p>
+              <ul className="mt-8 space-y-4">
+                {POINTS_CONFIANCE.map((point) => (
+                  <li key={point.titre} className="flex gap-3">
+                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sarcelle-500/25 text-sarcelle-300">
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2.4}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="h-3.5 w-3.5"
+                        aria-hidden="true"
+                      >
+                        <path d="M4.5 12.75l6 6 9-13.5" />
+                      </svg>
                     </span>
-                    <p className="h-mut" style={{ margin: "4px 0 0" }}>
-                      {prixFCFA(p.price)} — stock {p.stock} — {p.categorie}
-                    </p>
-                  </div>
-                  <div className="h-row" style={{ gap: 8 }}>
-                    {p.statut === "brouillon" ? (
-                      <button
-                        type="button"
-                        className="h-btn"
-                        onClick={() => changerStatut(p, "publie")}
-                      >
-                        Publier
-                      </button>
-                    ) : null}
-                    {p.statut !== "archive" ? (
-                      <button
-                        type="button"
-                        className="h-btn h-btn-sec"
-                        onClick={() => changerStatut(p, "archive")}
-                      >
-                        Archiver
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              ))}
+                    <div>
+                      <p className="text-sm font-bold text-white">
+                        {point.titre}
+                      </p>
+                      <p className="mt-0.5 text-sm leading-snug text-marine-100/90">
+                        {point.detail}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </div>
-          )}
-        </>
+          </aside>
+
+          <div className="p-6 sm:p-10">
+            <h2 className="text-xl font-extrabold tracking-tight text-marine-900">
+              Créer ma boutique
+            </h2>
+            <p className="mt-1.5 text-sm leading-snug text-texte-doux">
+              Une seule boutique par vendeur — choisis bien son nom : il
+              devient son adresse publique.
+            </p>
+            <FormulaireBoutique boutique={null} />
+          </div>
+        </div>
       ) : null}
     </div>
   );
