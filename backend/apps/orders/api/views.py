@@ -1,0 +1,134 @@
+"""Vues API de l'app orders — routes fines, décisions dans services.py.
+
+Toutes les vues exigent un compte connecté (JWT). Le panier est celui
+du demandeur, les commandes celles de l'acheteur : aucune route ne
+ laisse filtrer un identifiant étranger.
+"""
+
+from django.core.exceptions import ValidationError
+from rest_framework import generics, status
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.catalog.models import Product
+
+from .. import services
+from ..models import Order
+from ..serializers import (
+    CommandeSerializer,
+    PanierSerializer,
+    PasserCommandeSerializer,
+)
+
+
+def _reponse_panier(utilisateur, detail=None, statut=status.HTTP_200_OK):
+    """Le panier à jour après chaque opération — le front remplace tout
+    le cache ['panier'] avec cette réponse, aucune requête de plus."""
+    panier = services.obtenir_panier(utilisateur)
+    corps = PanierSerializer(panier).data
+    if detail:
+        corps["detail"] = detail
+    return Response(corps, status=statut)
+
+
+class PanierView(APIView):
+    """GET /api/v1/orders/panier/ — le panier du compte connecté."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return _reponse_panier(request.user)
+
+
+class ArticlesPanierView(APIView):
+    """POST /api/v1/orders/panier/articles/ — ajoute (ou cumule) un produit."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        produit_id = request.data.get("produit_id")
+        quantite = request.data.get("quantite", 1)
+        try:
+            produit = Product.objects.get(pk=produit_id)
+        except (Product.DoesNotExist, ValueError, TypeError):
+            return Response(
+                {"detail": "Produit introuvable."}, status=status.HTTP_404_NOT_FOUND
+            )
+        try:
+            services.ajouter_article(request.user, produit, quantite=quantite)
+        except ValidationError as erreur:
+            return Response({"detail": "; ".join(erreur.messages)}, status=400)
+        return _reponse_panier(
+            request.user,
+            "Produit ajouté au panier.",
+            statut=status.HTTP_201_CREATED,
+        )
+
+
+class ArticlePanierDetailView(APIView):
+    """PATCH /api/v1/orders/panier/articles/<id>/ — change la quantité.
+    DELETE /api/v1/orders/panier/articles/<id>/ — retire la ligne."""
+
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, pk):
+        try:
+            quantite = int(request.data.get("quantite"))
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "Quantité invalide."}, status=status.HTTP_400_BAD_REQUEST
+            )
+        try:
+            services.modifier_quantite(request.user, pk, quantite)
+        except ValidationError as erreur:
+            return Response({"detail": "; ".join(erreur.messages)}, status=400)
+        return _reponse_panier(request.user)
+
+    def delete(self, request, pk):
+        services.supprimer_article(request.user, pk)
+        return _reponse_panier(request.user)
+
+
+class CommandeListCreateView(generics.ListCreateAPIView):
+    """GET /api/v1/orders/commandes/ — mes commandes, la plus récente d'abord.
+    POST /api/v1/orders/commandes/ — transforme le panier en commande."""
+
+    serializer_class = CommandeSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return (
+            Order.objects.filter(buyer=self.request.user)
+            .prefetch_related("lignes")
+            .order_by("-created_at")
+        )
+
+    def get_serializer_class(self):
+        if self.request.method == "POST":
+            return PasserCommandeSerializer
+        return CommandeSerializer
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            commande = services.passer_commande(
+                request.user, **serializer.validated_data
+            )
+        except ValidationError as erreur:
+            return Response({"detail": "; ".join(erreur.messages)}, status=400)
+        sortie = CommandeSerializer(commande, context=self.get_serializer_context())
+        return Response(sortie.data, status=status.HTTP_201_CREATED)
+
+
+class CommandeDetailView(generics.RetrieveAPIView):
+    """GET /api/v1/orders/commandes/<id>/ — le détail d'UNE de mes commandes."""
+
+    serializer_class = CommandeSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Order.objects.filter(buyer=self.request.user).prefetch_related(
+            "lignes"
+        )

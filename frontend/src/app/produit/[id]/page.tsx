@@ -1,0 +1,307 @@
+/* eslint-disable @next/next/no-img-element */
+"use client";
+
+// Lot 7 — fiche produit publique (CDC §6 : photos, description, état,
+// prix, quantité disponible, boutique). Le prix et le stock viennent
+// TOUJOURS du backend (RG-01) ; l'ajout au panier passe par la mutation
+// useAjouterAuPanier, le panier à jour remplace le cache ['panier'] et
+// le badge de l'en-tête se met à jour sans rechargement.
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
+import { apiJson, ErreurApi, urlMedia } from "@/lib/api";
+import { formatFCFA } from "@/lib/format";
+import { messageErreur, useAjouterAuPanier } from "@/hooks/usePanier";
+import type { Produit } from "@/types";
+
+async function chargerProduit(id: string): Promise<Produit | null> {
+  try {
+    return await apiJson<Produit>("/catalog/products/" + id + "/");
+  } catch (erreur) {
+    if (erreur instanceof ErreurApi && erreur.statut === 404) return null;
+    throw erreur;
+  }
+}
+
+// Next 16 (cacheComponents) : useParams exige une frontière Suspense
+// pour le prerender — le contenu réel est dans ContenuFiche.
+export default function PageFicheProduit() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto w-full max-w-5xl px-4 py-10" aria-hidden="true">
+          <div className="h-96 animate-pulse rounded-3xl bg-marine-50" />
+        </div>
+      }
+    >
+      <ContenuFiche />
+    </Suspense>
+  );
+}
+
+function ContenuFiche() {
+  const parametres = useParams<{ id: string }>();
+  const id = parametres?.id ?? "";
+  const [quantite, setQuantite] = useState(1);
+
+  const produitQ = useQuery({
+    queryKey: ["produit", id],
+    queryFn: () => chargerProduit(id),
+    enabled: id !== "",
+  });
+  const produit = produitQ.data ?? null;
+
+  const ajoutQ = useAjouterAuPanier();
+  const ajoute = ajoutQ.isSuccess && ajoutQ.data?.detail !== undefined;
+  const epuise = produit ? !produit.is_available || produit.stock === 0 : false;
+
+  function ajouter() {
+    if (!produit) return;
+    ajoutQ.mutate({ produitId: produit.id, quantite: quantite });
+  }
+
+  const medias = (produit?.medias ?? []).filter((m) => m.media_type === "image");
+  const imagePrincipale = medias.length > 0 ? urlMedia(medias[0].file) : null;
+
+  if (produitQ.isPending) {
+    return (
+      <div className="mx-auto w-full max-w-5xl px-4 py-10" aria-hidden="true">
+        <div className="h-96 animate-pulse rounded-3xl bg-marine-50" />
+      </div>
+    );
+  }
+
+  if (produitQ.isError) {
+    return (
+      <div className="mx-auto w-full max-w-5xl px-4 py-10">
+        <BanniereErreur message={messageErreur(produitQ.error)} />
+        <Link
+          href="/"
+          className="mt-4 inline-block text-sm font-bold text-sarcelle-700 underline"
+        >
+          Retour au catalogue
+        </Link>
+      </div>
+    );
+  }
+
+  if (!produit) {
+    return (
+      <div className="mx-auto w-full max-w-5xl px-4 py-16 text-center">
+        <h1 className="text-2xl font-extrabold text-marine-900">
+          Produit introuvable
+        </h1>
+        <p className="mt-2 text-sm text-texte-doux">
+          Cette annonce a peut-être été retirée ou archivée par son vendeur.
+        </p>
+        <Link
+          href="/"
+          className="mt-6 inline-block rounded-xl bg-sarcelle-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-sarcelle-600/25 transition hover:bg-sarcelle-700"
+        >
+          Retour au catalogue
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6">
+      {/* Fil d'Ariane */}
+      <nav
+        className="mb-5 flex items-center gap-2 text-xs font-semibold text-texte-doux"
+        aria-label="Fil d'Ariane"
+      >
+        <Link href="/" className="transition hover:text-sarcelle-700">
+          Catalogue
+        </Link>
+        <span aria-hidden="true">/</span>
+        <span className="text-marine-700">{produit.categorie}</span>
+        <span aria-hidden="true">/</span>
+        <span className="truncate text-marine-900">{produit.title}</span>
+      </nav>
+
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[6fr_5fr]">
+        {/* Photo principale + vignettes */}
+        <div className="space-y-3">
+          <div className="overflow-hidden rounded-3xl border border-bordure bg-marine-50 shadow-sm">
+            {imagePrincipale ? (
+              <img
+                src={imagePrincipale}
+                alt={produit.title}
+                className="aspect-[4/3] w-full object-cover"
+              />
+            ) : (
+              <div className="flex aspect-[4/3] w-full items-center justify-center bg-gradient-to-br from-marine-100 via-marine-50 to-sarcelle-50">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.5}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-16 w-16 text-marine-300"
+                  aria-hidden="true"
+                >
+                  <path d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 21h16.5A1.5 1.5 0 0021.75 19.5V4.5A1.5 1.5 0 0020.25 3H3.75A1.5 1.5 0 002.25 4.5v15A1.5 1.5 0 003.75 21z" />
+                </svg>
+              </div>
+            )}
+          </div>
+          {medias.length > 1 ? (
+            <div className="flex gap-3 overflow-x-auto pb-1">
+              {medias.map((m) => (
+                <img
+                  key={m.id}
+                  src={urlMedia(m.file) ?? ""}
+                  alt={"Photo de " + produit.title}
+                  className="h-20 w-20 shrink-0 rounded-xl border border-bordure object-cover"
+                />
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        {/* Colonne achat */}
+        <div className="flex flex-col gap-5">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-marine-50 px-2.5 py-1 text-xs font-bold text-marine-700">
+                {produit.etat === "neuf" ? "Neuf" : "Occasion"}
+              </span>
+              {epuise ? (
+                <span className="rounded-full bg-marine-900/85 px-2.5 py-1 text-xs font-bold text-white">
+                  Épuisé
+                </span>
+              ) : null}
+            </div>
+            <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight text-marine-900 sm:text-3xl">
+              {produit.title}
+            </h1>
+            <p className="mt-1.5 flex items-center gap-1.5 text-sm text-texte-doux">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-4 w-4 shrink-0 text-sarcelle-600"
+                aria-hidden="true"
+              >
+                <path d="M13.5 21v-7.5a.75.75 0 01.75-.75h3a.75.75 0 01.75.75V21m-4.5 0H2.36m11.14 0H18m0 0h3.64m-1.39 0V9.349m-16.5 11.65V9.35m0 0a3.001 3.001 0 003.75-.615A3.001 3.001 0 009.75 9.75c.896 0 1.7-.393 2.25-1.016a3.001 3.001 0 002.25 1.016c.896 0 1.7-.393 2.25-1.016a3.001 3.001 0 003.75.614m-16.5 0a3.004 3.004 0 01-.621-4.72L4.318 3.44A1.5 1.5 0 015.378 3h13.243a1.5 1.5 0 011.06.44l1.19 1.189a3 3 0 01-.621 4.72" />
+              </svg>
+              Vendu par la boutique{" "}
+              <span className="font-bold text-marine-800">{produit.boutique}</span>
+            </p>
+            <p className="mt-4 text-3xl font-extrabold text-marine-700">
+              {formatFCFA(produit.price)}
+            </p>
+            <p className="mt-1 text-xs font-semibold text-texte-doux">
+              {!epuise
+                ? produit.stock + " disponible(s) — réservé dès la commande"
+                : "Momentanément indisponible"}
+            </p>
+          </div>
+
+          {produit.description ? (
+            <div className="rounded-2xl border border-bordure bg-white p-5 shadow-sm">
+              <h2 className="text-sm font-extrabold uppercase tracking-wide text-marine-900">
+                Description
+              </h2>
+              <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-texte">
+                {produit.description}
+              </p>
+            </div>
+          ) : null}
+
+          {/* Sélecteur de quantité + ajout au panier */}
+          <div className="rounded-2xl border border-bordure bg-white p-5 shadow-lg shadow-marine-900/5">
+            {!epuise ? (
+              <>
+                <div className="flex items-center gap-4">
+                  <span className="text-sm font-bold text-marine-900">Quantité</span>
+                  <div className="flex items-center rounded-xl border border-bordure">
+                    <button
+                      type="button"
+                      onClick={() => setQuantite((q) => Math.max(1, q - 1))}
+                      disabled={quantite <= 1}
+                      className="h-10 w-10 rounded-l-xl text-lg font-bold text-marine-700 transition hover:bg-marine-50 disabled:opacity-40"
+                      aria-label="Diminuer la quantité"
+                    >
+                      −
+                    </button>
+                    <span
+                      className="w-10 text-center text-sm font-extrabold text-marine-900"
+                      aria-live="polite"
+                    >
+                      {quantite}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setQuantite((q) => Math.min(produit.stock, q + 1))
+                      }
+                      disabled={quantite >= produit.stock}
+                      className="h-10 w-10 rounded-r-xl text-lg font-bold text-marine-700 transition hover:bg-marine-50 disabled:opacity-40"
+                      aria-label="Augmenter la quantité"
+                    >
+                      +
+                    </button>
+                  </div>
+                  <span className="ml-auto text-sm font-bold text-marine-700">
+                    Total : {formatFCFA(Number(produit.price) * quantite)}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={ajouter}
+                  disabled={ajoutQ.isPending}
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-sarcelle-600 px-5 py-3 text-sm font-bold text-white shadow-md shadow-sarcelle-600/30 transition hover:bg-sarcelle-700 disabled:opacity-60"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-5 w-5"
+                    aria-hidden="true"
+                  >
+                    <path d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" />
+                  </svg>
+                  {ajoutQ.isPending ? "Ajout en cours…" : "Ajouter au panier"}
+                </button>
+                {ajoute ? (
+                  <div className="mt-3">
+                    <BanniereSucces message="Ajouté au panier — le badge de l'en-tête l'affiche." />
+                    <Link
+                      href="/panier"
+                      className="mt-2 inline-block text-sm font-bold text-sarcelle-700 underline"
+                    >
+                      Voir mon panier
+                    </Link>
+                  </div>
+                ) : null}
+                {ajoutQ.isError ? (
+                  <div className="mt-3">
+                    <BanniereErreur message={messageErreur(ajoutQ.error)} />
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <p className="text-sm font-semibold text-texte-doux">
+                Ce produit est épuisé ou indisponible. Reviens bientôt — ou
+                explore le reste du catalogue.
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

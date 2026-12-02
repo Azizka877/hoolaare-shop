@@ -12,6 +12,7 @@ urlpatterns = [
     path("api/v1/auth/", include("apps.accounts.api.urls")),
     path("api/v1/stores/", include("apps.stores.api.urls")),
     path("api/v1/catalog/", include("apps.catalog.api.urls")),
+    path("api/v1/orders/", include("apps.orders.api.urls")),
 
     # OpenAPI / Swagger
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),

@@ -1,9 +1,12 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-// Lot 4 — carte produit du catalogue : image, badge état, prix FCFA
-// (via formatFCFA, une seule source de vérité), boutique et catégorie.
+// Carte produit du catalogue : image, badge état, prix FCFA (via
+// formatFCFA, une seule source de vérité), boutique et catégorie.
+// Lot 7 — toute la carte est un lien vers la fiche /produit/[id],
+// point d'entrée du parcours d'achat.
 
+import Link from "next/link";
 import { urlMedia } from "@/lib/api";
 import { formatFCFA } from "@/lib/format";
 import type { MediaProduit, Produit } from "@/types";
@@ -19,7 +22,11 @@ export default function CarteProduit({ produit }: { produit: Produit }) {
   const epuise = !produit.is_available || produit.stock === 0;
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-2xl border border-bordure bg-white shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-xl hover:shadow-marine-900/10">
+    <Link
+      href={"/produit/" + produit.id}
+      className="group flex flex-col overflow-hidden rounded-2xl border border-bordure bg-white shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-xl hover:shadow-marine-900/10"
+      aria-label={"Voir la fiche de " + produit.title}
+    >
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-marine-50">
         {image ? (
           <img
@@ -82,6 +89,6 @@ export default function CarteProduit({ produit }: { produit: Produit }) {
           <span className="truncate">{produit.boutique}</span>
         </p>
       </div>
-    </article>
+    </Link>
   );
 }

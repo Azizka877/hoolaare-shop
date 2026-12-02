@@ -1,0 +1,27 @@
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path("panier/", views.PanierView.as_view(), name="panier"),
+    path(
+        "panier/articles/",
+        views.ArticlesPanierView.as_view(),
+        name="panier-articles",
+    ),
+    path(
+        "panier/articles/<int:pk>/",
+        views.ArticlePanierDetailView.as_view(),
+        name="panier-article-detail",
+    ),
+    path(
+        "commandes/",
+        views.CommandeListCreateView.as_view(),
+        name="commandes",
+    ),
+    path(
+        "commandes/<int:pk>/",
+        views.CommandeDetailView.as_view(),
+        name="commande-detail",
+    ),
+]

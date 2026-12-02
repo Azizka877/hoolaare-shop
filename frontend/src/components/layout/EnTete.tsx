@@ -1,14 +1,18 @@
 "use client";
 
-// Lot 4 — en-tête global : marine #1F3A5F, sticky, responsive.
+// En-tête global : marine #1F3A5F, sticky, responsive.
 // Mobile-first : menu hamburger sous 768px, liens inline au-delà.
 // L'état d'authentification vient de la requête TanStack ['profil'] (aucune recopie).
+// Lot 7 — icône panier avec badge (nb d'articles, requête ['panier'])
+// et lien « Mes commandes » pour les comptes connectés ; la ligne
+// useState du lot 4 est réparée au passage.
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { NOM_APPLICATION } from "@/config";
 import { useAuth } from "@/hooks/useAuth";
+import { usePanier } from "@/hooks/usePanier";
 import type { RoleUtilisateur } from "@/types";
 
 const LIBELLES_ROLE: Record<string, string> = {
@@ -53,13 +57,20 @@ const CLASSES_LIEN = (actif: boolean) =>
 
 export default function EnTete() {
   const { utilisateur, statut, seDeconnecter } = useAuth();
+  const panierQ = usePanier();
+  const nbArticles = panierQ.data?.nb_articles ?? 0;
   const [menuOuvert, setMenuOuvert] = useState(false);
   const chemin = usePathname();
   const router = useRouter();
 
+  const estConnecte = statut === "connecte" && utilisateur !== null;
+
   const liens: { href: string; libelle: string }[] = [
     { href: "/", libelle: "Catalogue" },
   ];
+  if (estConnecte) {
+    liens.push({ href: "/commandes", libelle: "Mes commandes" });
+  }
   if (utilisateur?.role === "vendeur") {
     liens.push({ href: "/vendeur", libelle: "Espace vendeur" });
   }
@@ -70,7 +81,11 @@ export default function EnTete() {
     router.push("/");
   }
 
-  const estConnecte = statut === "connecte" && utilisateur !== null;
+  const badgePanier = (n: number) => (
+    <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-sarcelle-600 px-1 text-[10px] font-extrabold leading-none text-white">
+      {n > 99 ? "99+" : n}
+    </span>
+  );
 
   return (
     <header className="sticky top-0 z-40 border-b border-marine-950/40 bg-marine-700 shadow-lg shadow-marine-950/20">
@@ -92,6 +107,26 @@ export default function EnTete() {
             <span className="h-8 w-40 animate-pulse rounded-lg bg-white/10" aria-hidden="true" />
           ) : estConnecte ? (
             <>
+              {/* Panier avec badge (lot 7) */}
+              <Link
+                href="/panier"
+                className="relative flex h-10 w-10 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
+                aria-label={"Mon panier, " + nbArticles + " article" + (nbArticles > 1 ? "s" : "")}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-5 w-5"
+                  aria-hidden="true"
+                >
+                  <path d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" />
+                </svg>
+                {nbArticles > 0 ? badgePanier(nbArticles) : null}
+              </Link>
               <span className="flex items-center gap-2 rounded-lg bg-white/10 py-1 pl-1 pr-3">
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-sarcelle-500 text-xs font-bold text-white">
                   {utilisateur.username.charAt(0).toUpperCase()}
@@ -128,23 +163,46 @@ export default function EnTete() {
           )}
         </div>
 
-        {/* Bouton hamburger — mobile */}
-        <button
-          onClick={() => setMenuOuvert((o) => !o)}
-          className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition hover:bg-white/10 md:hidden"
-          aria-expanded={menuOuvert}
-          aria-label="Ouvrir le menu"
-        >
-          {menuOuvert ? (
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-6 w-6" aria-hidden="true">
-              <path d="M6 6l12 12M6 18L18 6" />
-            </svg>
-          ) : (
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-6 w-6" aria-hidden="true">
-              <path d="M4 7h16M4 12h16M4 17h16" />
-            </svg>
-          )}
-        </button>
+        {/* Panier compact + hamburger — mobile */}
+        <div className="flex items-center gap-1 md:hidden">
+          {estConnecte ? (
+            <Link
+              href="/panier"
+              className="relative flex h-10 w-10 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
+              aria-label={"Mon panier, " + nbArticles + " article" + (nbArticles > 1 ? "s" : "")}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-5 w-5"
+                aria-hidden="true"
+              >
+                <path d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" />
+              </svg>
+              {nbArticles > 0 ? badgePanier(nbArticles) : null}
+            </Link>
+          ) : null}
+          <button
+            onClick={() => setMenuOuvert((o) => !o)}
+            className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
+            aria-expanded={menuOuvert}
+            aria-label="Ouvrir le menu"
+          >
+            {menuOuvert ? (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-6 w-6" aria-hidden="true">
+                <path d="M6 6l12 12M6 18L18 6" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-6 w-6" aria-hidden="true">
+                <path d="M4 7h16M4 12h16M4 17h16" />
+              </svg>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Menu mobile */}
@@ -161,6 +219,15 @@ export default function EnTete() {
                 {lien.libelle}
               </Link>
             ))}
+            {estConnecte ? (
+              <Link
+                href="/panier"
+                onClick={() => setMenuOuvert(false)}
+                className={CLASSES_LIEN(chemin === "/panier")}
+              >
+                Mon panier {nbArticles > 0 ? "(" + nbArticles + ")" : ""}
+              </Link>
+            ) : null}
           </nav>
           <div className="mt-3 flex flex-col gap-2 border-t border-white/10 pt-3">
             {estConnecte ? (

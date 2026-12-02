@@ -1,6 +1,6 @@
 "use client";
 
-// Lot 4 — client HTTP de l'API Hoolaare Shop.
+// Client HTTP de l'API Hoolaare Shop (lots 4, 6 et 7).
 // Tokens JWT dans localStorage ; en cas de 401, tentative de refresh
 // puis la requête est rejouée une seule fois.
 // Les URLs vivent dans @/config, les types dans @/types.
@@ -9,6 +9,8 @@ import { API_BASE, CLE_ACCESS, CLE_REFRESH, ORIGINE } from "@/config";
 import type {
   Boutique,
   Categorie,
+  Commande,
+  Panier,
   Produit,
   ResultatProduits,
   Utilisateur,
@@ -16,7 +18,15 @@ import type {
 
 // Ré-exports : les pages des lots précédents importent encore
 // `Produit` etc. depuis "@/lib/api" — la compatibilité est gardée.
-export type { Boutique, Categorie, Produit, ResultatProduits, Utilisateur } from "@/types";
+export type {
+  Boutique,
+  Categorie,
+  Commande,
+  Panier,
+  Produit,
+  ResultatProduits,
+  Utilisateur,
+} from "@/types";
 
 export class ErreurApi extends Error {
   statut: number;
@@ -304,4 +314,63 @@ export async function ajouterMediaProduit(
     method: "POST",
     body: corps,
   });
+}
+
+// --- Panier et commandes (lot 7, CDC §6) ----------------------------------
+
+/** Le panier du compte connecté ; null si visiteur (aucun appel réseau). */
+export async function monPanier(): Promise<Panier | null> {
+  if (!obtenirAccess()) return null;
+  return apiJson<Panier>("/orders/panier/");
+}
+
+/** Ajoute (ou cumule) un produit ; le backend renvoie le panier à jour. */
+export async function ajouterAuPanier(
+  produitId: number,
+  quantite = 1
+): Promise<Panier> {
+  return apiJson<Panier>("/orders/panier/articles/", {
+    method: "POST",
+    body: JSON.stringify({ produit_id: produitId, quantite: quantite }),
+  });
+}
+
+/** Change la quantité d'une ligne (renvoie le panier à jour). */
+export async function changerQuantitePanier(
+  articleId: number,
+  quantite: number
+): Promise<Panier> {
+  return apiJson<Panier>("/orders/panier/articles/" + articleId + "/", {
+    method: "PATCH",
+    body: JSON.stringify({ quantite: quantite }),
+  });
+}
+
+/** Retire une ligne du panier (renvoie le panier à jour). */
+export async function retirerArticlePanier(articleId: number): Promise<Panier> {
+  return apiJson<Panier>("/orders/panier/articles/" + articleId + "/", {
+    method: "DELETE",
+  });
+}
+
+export interface DonneesCommande {
+  adresse: string;
+  telephone: string;
+  note?: string;
+}
+
+/** RG-01 : le contenu de la commande vient du panier côté backend —
+ * le front n'envoie que la livraison souhaitée (adresse, téléphone). */
+export async function passerCommande(
+  donnees: DonneesCommande
+): Promise<Commande> {
+  return apiJson<Commande>("/orders/commandes/", {
+    method: "POST",
+    body: JSON.stringify(donnees),
+  });
+}
+
+/** Mes commandes, la plus récente d'abord. */
+export async function mesCommandes(): Promise<Commande[]> {
+  return apiJson<Commande[]>("/orders/commandes/");
 }

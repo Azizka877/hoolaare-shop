@@ -1,0 +1,345 @@
+/* eslint-disable @next/next/no-img-element */
+"use client";
+
+// Lot 7 — panier et passage de commande (CDC §6 : récapitulatif du prix
+// et total ; §5.1 : adresse de livraison choisie à la commande).
+// Toutes les opérations renvoient le panier à jour par le backend :
+// le cache ['panier'] est remplacé, jamais recalculé côté client.
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { BanniereErreur, Champ } from "@/components/auth/Champ";
+import { useProfil } from "@/hooks/useAuth";
+import {
+  messageErreur,
+  useChangerQuantitePanier,
+  usePanier,
+  usePasserCommande,
+  useRetirerArticlePanier,
+} from "@/hooks/usePanier";
+import { urlMedia } from "@/lib/api";
+import { formatFCFA } from "@/lib/format";
+
+export default function PagePanier() {
+  const router = useRouter();
+  const profilQ = useProfil();
+  const panierQ = usePanier();
+  const quantiteQ = useChangerQuantitePanier();
+  const retraitQ = useRetirerArticlePanier();
+  const commandeQ = usePasserCommande();
+
+  const [adresse, setAdresse] = useState("");
+  const [telephone, setTelephone] = useState("");
+  const [note, setNote] = useState("");
+  const [erreurForm, setErreurForm] = useState("");
+
+  const panier = panierQ.data ?? null;
+  const articles = panier?.articles ?? [];
+  const connecte = profilQ.data !== null;
+  const occupe = quantiteQ.isPending || retraitQ.isPending || commandeQ.isPending;
+
+  function valider(): string {
+    if (articles.length === 0) return "Ton panier est vide.";
+    if (adresse.trim().length < 5)
+      return "Indique une adresse de livraison complète.";
+    if (telephone.trim().length < 6)
+      return "Indique un téléphone de contact valide.";
+    return "";
+  }
+
+  function commander(e: React.FormEvent) {
+    e.preventDefault();
+    const erreur = valider();
+    setErreurForm(erreur);
+    if (erreur) return;
+    commandeQ.mutate(
+      { adresse: adresse.trim(), telephone: telephone.trim(), note: note.trim() },
+      {
+        onSuccess: (commande) => {
+          router.push(
+            "/commandes?nouvelle=" + encodeURIComponent(commande.reference)
+          );
+        },
+      }
+    );
+  }
+
+  if (panierQ.isPending || profilQ.isPending) {
+    return (
+      <div className="mx-auto w-full max-w-5xl px-4 py-10" aria-hidden="true">
+        <div className="h-64 animate-pulse rounded-3xl bg-marine-50" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6">
+      <p className="text-xs font-extrabold uppercase tracking-widest text-sarcelle-600">
+        Espace acheteur
+      </p>
+      <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-marine-900 sm:text-3xl">
+        Mon panier
+      </h1>
+      {panier && panier.nb_articles > 0 ? (
+        <p className="mt-1 text-sm text-texte-doux">
+          {panier.nb_articles} article{panier.nb_articles > 1 ? "s" : ""} —{" "}
+          {formatFCFA(panier.total)}
+        </p>
+      ) : null}
+
+      {panierQ.isError ? (
+        <div className="mt-6">
+          <BanniereErreur message="Impossible de charger ton panier (backend allumé ?)." />
+        </div>
+      ) : null}
+
+      {/* Visiteur : invitation à se connecter */}
+      {!connecte ? (
+        <div className="mt-8 rounded-3xl border border-bordure bg-white p-10 text-center shadow-xl shadow-marine-900/5">
+          <h2 className="text-lg font-extrabold text-marine-900">
+            Connecte-toi pour voir ton panier
+          </h2>
+          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-texte-doux">
+            Le panier est rattaché à ton compte : tu le retrouves sur tous
+            tes appareils, et ton stock est réservé à la commande.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link
+              href="/connexion"
+              className="rounded-xl bg-sarcelle-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-sarcelle-600/25 transition hover:bg-sarcelle-700"
+            >
+              Se connecter
+            </Link>
+            <Link
+              href="/"
+              className="rounded-xl border border-bordure bg-white px-5 py-2.5 text-sm font-bold text-marine-700 transition hover:bg-marine-50"
+            >
+              Continuer mes achats
+            </Link>
+          </div>
+        </div>
+      ) : articles.length === 0 ? (
+        /* Panier vide */
+        <div className="mt-8 rounded-3xl border border-bordure bg-white p-10 text-center shadow-xl shadow-marine-900/5">
+          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-marine-50">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.6}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-8 w-8 text-marine-400"
+              aria-hidden="true"
+            >
+              <path d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" />
+            </svg>
+          </span>
+          <h2 className="mt-4 text-lg font-extrabold text-marine-900">
+            Ton panier est vide
+          </h2>
+          <p className="mt-2 text-sm text-texte-doux">
+            Parcours le catalogue et ajoute ce qui te plaît — le paiement est
+            protégé jusqu&apos;à la livraison.
+          </p>
+          <Link
+            href="/"
+            className="mt-6 inline-block rounded-xl bg-sarcelle-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-sarcelle-600/25 transition hover:bg-sarcelle-700"
+          >
+            Découvrir le catalogue
+          </Link>
+        </div>
+      ) : (
+        <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[7fr_5fr]">
+          {/* Articles */}
+          <ul className="space-y-4">
+            {quantiteQ.isError ? (
+              <li>
+                <BanniereErreur message={messageErreur(quantiteQ.error)} />
+              </li>
+            ) : null}
+            {retraitQ.isError ? (
+              <li>
+                <BanniereErreur message={messageErreur(retraitQ.error)} />
+              </li>
+            ) : null}
+            {articles.map((article) => (
+              <li
+                key={article.id}
+                className="flex gap-4 rounded-2xl border border-bordure bg-white p-4 shadow-sm"
+              >
+                <div className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-marine-50">
+                  {article.image ? (
+                    <img
+                      src={urlMedia(article.image) ?? ""}
+                      alt={article.titre}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center">
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={1.5}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="h-7 w-7 text-marine-300"
+                        aria-hidden="true"
+                      >
+                        <path d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 21h16.5A1.5 1.5 0 0021.75 19.5V4.5A1.5 1.5 0 0020.25 3H3.75A1.5 1.5 0 002.25 4.5v15A1.5 1.5 0 003.75 21z" />
+                      </svg>
+                    </div>
+                  )}
+                </div>
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <Link
+                        href={"/produit/" + article.produit_id}
+                        className="line-clamp-2 text-sm font-bold text-marine-900 hover:text-sarcelle-700"
+                      >
+                        {article.titre}
+                      </Link>
+                      <p className="mt-0.5 text-xs text-texte-doux">
+                        {article.boutique} ·{" "}
+                        {formatFCFA(article.prix_unitaire)} l&apos;unité
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => retraitQ.mutate(article.id)}
+                      disabled={occupe}
+                      className="shrink-0 rounded-lg px-2 py-1 text-xs font-bold text-red-700 transition hover:bg-red-50 disabled:opacity-50"
+                      aria-label={"Retirer " + article.titre + " du panier"}
+                    >
+                      Retirer
+                    </button>
+                  </div>
+                  <div className="mt-auto flex items-center justify-between pt-2">
+                    <div className="flex items-center rounded-lg border border-bordure">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          quantiteQ.mutate({
+                            articleId: article.id,
+                            quantite: article.quantite - 1,
+                          })
+                        }
+                        disabled={occupe || article.quantite <= 1}
+                        className="h-8 w-8 rounded-l-lg font-bold text-marine-700 transition hover:bg-marine-50 disabled:opacity-40"
+                        aria-label="Diminuer la quantité"
+                      >
+                        −
+                      </button>
+                      <span className="w-8 text-center text-sm font-extrabold text-marine-900">
+                        {article.quantite}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          quantiteQ.mutate({
+                            articleId: article.id,
+                            quantite: article.quantite + 1,
+                          })
+                        }
+                        disabled={
+                          occupe ||
+                          article.quantite >= article.stock_disponible
+                        }
+                        className="h-8 w-8 rounded-r-lg font-bold text-marine-700 transition hover:bg-marine-50 disabled:opacity-40"
+                        aria-label="Augmenter la quantité"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <span className="text-sm font-extrabold text-marine-800">
+                      {formatFCFA(article.sous_total)}
+                    </span>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          {/* Récapitulatif + commande */}
+          <form
+            onSubmit={commander}
+            className="h-fit space-y-4 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5"
+          >
+            <h2 className="text-lg font-extrabold text-marine-900">
+              Passer la commande
+            </h2>
+            <div className="space-y-1.5 rounded-xl bg-marine-50 px-4 py-3 text-sm">
+              <div className="flex justify-between">
+                <span className="text-texte-doux">Articles</span>
+                <span className="font-bold text-marine-900">
+                  {panier?.nb_articles ?? 0}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-texte-doux">Total</span>
+                <span className="font-extrabold text-marine-900">
+                  {formatFCFA(panier?.total ?? 0)}
+                </span>
+              </div>
+              <p className="pt-1 text-[11px] leading-snug text-texte-doux">
+                Paiement protégé : les fonds restent bloqués jusqu&apos;à la
+                livraison confirmée (lot 8).
+              </p>
+            </div>
+
+            <Champ
+              label="Adresse de livraison"
+              placeholder="Quartier, rue, repère — ex : Sacré-Cœur 3, Dakar"
+              value={adresse}
+              onChange={(e) => setAdresse(e.target.value)}
+              autoComplete="street-address"
+            />
+            <Champ
+              label="Téléphone de contact"
+              placeholder="+221 77 000 00 00"
+              value={telephone}
+              onChange={(e) => setTelephone(e.target.value)}
+              autoComplete="tel"
+              type="tel"
+            />
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-bold text-marine-900">
+                Note pour le vendeur{" "}
+                <span className="font-medium text-texte-doux">(facultatif)</span>
+              </span>
+              <textarea
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                rows={2}
+                placeholder="Livrer après 18h, appeler avant…"
+                className="w-full rounded-xl border border-bordure bg-white px-4 py-2.5 text-sm text-marine-900 transition placeholder:text-texte-doux/60 focus:border-sarcelle-600 focus:outline-none focus:ring-4 focus:ring-sarcelle-600/15"
+              />
+            </label>
+
+            {erreurForm ? <BanniereErreur message={erreurForm} /> : null}
+            {commandeQ.isError ? (
+              <BanniereErreur message={messageErreur(commandeQ.error)} />
+            ) : null}
+
+            <button
+              type="submit"
+              disabled={commandeQ.isPending}
+              className="w-full rounded-xl bg-marine-700 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-marine-900/20 transition hover:bg-marine-800 disabled:opacity-60"
+            >
+              {commandeQ.isPending
+                ? "Création de la commande…"
+                : "Confirmer la commande"}
+            </button>
+            <p className="text-center text-[11px] leading-snug text-texte-doux">
+              Le stock est réservé dès la confirmation ; tu pourras payer
+              ensuite via le prestataire protégé.
+            </p>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
