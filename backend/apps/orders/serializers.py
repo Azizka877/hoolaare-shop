@@ -9,6 +9,7 @@ lignes : ce qui a été vendu, pas ce que la fiche est devenue.
 from rest_framework import serializers
 
 from apps.catalog.models import ProductMedia
+from apps.core.validation import nettoyer_texte, normaliser_telephone
 
 from .models import Cart, CartItem, Order, OrderItem
 
@@ -103,6 +104,10 @@ class CommandeSerializer(serializers.ModelSerializer):
     statut_affiche = serializers.CharField(
         source="get_statut_display", read_only=True
     )
+    # Lot 8 : le paiement EN COURS de la commande (ou None) — la page
+    # /paiement/<reference> reprend une tentative existante au lieu d'en
+    # créer une deuxième (idempotence RG-06 côté utilisateur).
+    paiement_actif = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
@@ -117,15 +122,58 @@ class CommandeSerializer(serializers.ModelSerializer):
             "total",
             "created_at",
             "lignes",
+            "paiement_actif",
         )
         read_only_fields = fields
 
+    def get_paiement_actif(self, commande):
+        paiement = (
+            commande.paiements.exclude(
+                statut__in=("echouee", "annulee", "confirmee")
+            )
+            .order_by("-created_at")
+            .first()
+        )
+        if paiement is None:
+            return None
+        return {
+            "id": paiement.id,
+            "statut": paiement.statut,
+            "canal": paiement.canal,
+            "mode": paiement.mode,
+            "url_facture": paiement.url_facture,
+        }
+
 
 class PasserCommandeSerializer(serializers.Serializer):
-    """Entrée du POST /commandes/ — le contenu vient du panier, jamais du client."""
+    """Entrée du POST /commandes/ — le contenu vient du panier, jamais du client.
+
+    Lot 8 (CDC §14 : validation stricte) : les textes libres sont
+    sanitisés (anti-XSS stocké, cf. apps/core/validation.py) et le
+    téléphone est normalisé avant d'atteindre la commande.
+    """
 
     adresse = serializers.CharField(min_length=5, max_length=500)
     telephone = serializers.CharField(min_length=6, max_length=20)
     note = serializers.CharField(
         max_length=1000, required=False, allow_blank=True, default=""
     )
+
+    def validate_adresse(self, valeur):
+        propre = nettoyer_texte(valeur, longueur_max=500)
+        if len(propre) < 5:
+            raise serializers.ValidationError(
+                "Indique une adresse de livraison complète."
+            )
+        return propre
+
+    def validate_telephone(self, valeur):
+        propre = normaliser_telephone(valeur)
+        if len(propre.replace(" ", "").replace("-", "")) < 6:
+            raise serializers.ValidationError(
+                "Indique un téléphone de contact valide."
+            )
+        return propre
+
+    def validate_note(self, valeur):
+        return nettoyer_texte(valeur, longueur_max=1000)

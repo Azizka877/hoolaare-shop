@@ -132,3 +132,22 @@ class CommandeDetailView(generics.RetrieveAPIView):
         return Order.objects.filter(buyer=self.request.user).prefetch_related(
             "lignes"
         )
+
+
+class CommandeParReferenceView(generics.RetrieveAPIView):
+    """GET /api/v1/orders/commandes/reference/<ref>/ — UNE de MES commandes.
+
+    Lot 8 : la page /paiement/<reference> du front charge la commande
+    par référence (lisible dans l'URL) — l'accès reste strictement
+    personnel (buyer=self.request.user), jamais public.
+    """
+
+    serializer_class = CommandeSerializer
+    permission_classes = [IsAuthenticated]
+    lookup_field = "reference"
+    lookup_url_kwarg = "reference"
+
+    def get_queryset(self):
+        return Order.objects.filter(buyer=self.request.user).prefetch_related(
+            "lignes"
+        )

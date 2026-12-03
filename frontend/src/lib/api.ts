@@ -10,6 +10,7 @@ import type {
   Boutique,
   Categorie,
   Commande,
+  Paiement,
   Panier,
   Produit,
   ResultatProduits,
@@ -22,6 +23,7 @@ export type {
   Boutique,
   Categorie,
   Commande,
+  Paiement,
   Panier,
   Produit,
   ResultatProduits,
@@ -373,4 +375,45 @@ export async function passerCommande(
 /** Mes commandes, la plus récente d'abord. */
 export async function mesCommandes(): Promise<Commande[]> {
   return apiJson<Commande[]>("/orders/commandes/");
+}
+
+// --- Paiement protégé (lot 8, CDC §6 + RG-02) ------------------------------
+
+export type CanalPaiement = "wave" | "orange_money" | "auto";
+
+/** Une commande du compte connecté, par référence (page /paiement/<ref>). */
+export async function commandeParReference(reference: string): Promise<Commande> {
+  return apiJson<Commande>(
+    "/orders/commandes/reference/" + encodeURIComponent(reference) + "/"
+  );
+}
+
+/** Crée (ou reprend) le paiement d'une commande ; montant relu côté backend.
+ * En mode simulation l'URL est interne, sinon c'est la page PayDunya. */
+export async function initierPaiement(
+  commandeId: number,
+  canal: CanalPaiement
+): Promise<Paiement> {
+  return apiJson<Paiement>("/payments/initier/", {
+    method: "POST",
+    body: JSON.stringify({ commande: commandeId, canal: canal }),
+  });
+}
+
+/** Statut d'UN paiement — le backend re-lit le prestataire serveur-à-
+ * serveur avant de répondre (RG-02 : jamais le seul retour navigateur). */
+export async function statutPaiement(paiementId: number): Promise<Paiement> {
+  return apiJson<Paiement>("/payments/" + paiementId + "/");
+}
+
+/** Sandbox local uniquement (mode simulation) : confirme ou fait échouer
+ * un paiement sans prestataire réel — verrouillé côté backend. */
+export async function simulerPaiement(
+  paiementId: number,
+  resultat: "succes" | "echec"
+): Promise<Paiement> {
+  return apiJson<Paiement>("/payments/" + paiementId + "/simulation/", {
+    method: "POST",
+    body: JSON.stringify({ resultat: resultat }),
+  });
 }

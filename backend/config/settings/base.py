@@ -18,6 +18,8 @@ INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
+    # Correction lot 8 : « messages » était absent (MessageMiddleware et
+    # le contexte admin l'utilisent) → admin.E406 bloquait manage.py.
     "django.contrib.messages",
     "django.contrib.staticfiles",
     # Tiers
@@ -81,8 +83,30 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
+    # CDC §14 : « contrôle d'accès par rôle » — par défaut tout est
+    # fermé ; chaque vue publique déclare explicitement AllowAny.
+    "DEFAULT_PERMISSION_CLASSES": (
+        "rest_framework.permissions.IsAuthenticated",
+    ),
     "DEFAULT_FILTER_BACKENDS": ("django_filters.rest_framework.DjangoFilterBackend",),
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # CDC §14 : « limitation des tentatives, protection contre les abus ».
+    # Deux écrêts globaux (par IP anonyme, par utilisateur connecté) et un
+    # écran par périmètre (throttle_scope) pour les routes sensibles.
+    "DEFAULT_THROTTLE_CLASSES": (
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+        "rest_framework.throttling.ScopedRateThrottle",
+    ),
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "60/min",        # visiteurs : écran global anti-scraping
+        "user": "120/min",       # comptes connectés : confort normal
+        "connexion": "8/min",    # brute force sur /auth/token/
+        "otp": "5/min",          # émission + vérification OTP
+        "inscription": "10/min", # création de comptes en série
+        "paiement": "20/min",    # initiation + polling de paiement
+        "ipn": "60/min",         # callbacks du prestataire
+    },
 }
 
 SPECTACULAR_SETTINGS = {
@@ -100,3 +124,42 @@ USE_TZ = True
 STATIC_URL = "static/"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# --- Sécurité transversale (lot 8, CDC §13.1 + §14) -------------------------
+
+# Les réponses API n'ont rien à faire dans une iframe ni un cadre tiers.
+X_FRAME_OPTIONS = "DENY"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+# Les fichiers uploadés ne doivent pas être interprétés comme scripts.
+FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024          # 5 Mo par fichier
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024         # 10 Mo par requête
+# Empêcher le téléchargement de secrets par un identifiant forgé : les
+# erreurs serveur ne renvoient jamais la stack en production.
+APPEND_SLASH = True
+
+# --- Paiement (lot 8) — PayDunya, CDC §13.1 -------------------------------
+# Tout vient de variables d'environnement : AUCUNE clé dans le code.
+# MODE :
+#   "simulation" → sandbox local sans compte PayDunya (QA),
+#   "test"       → sandbox PayDunya (clés test, https://paydunya.com),
+#   "live"       → production (clés live, à activer après validation CDC §14).
+PAYDUNYA = {
+    "MODE": os.environ.get("PAYDUNYA_MODE", "simulation"),
+    "MASTER_KEY": os.environ.get("PAYDUNYA_MASTER_KEY", ""),
+    "PRIVATE_KEY": os.environ.get("PAYDUNYA_PRIVATE_KEY", ""),
+    "PUBLIC_KEY": os.environ.get("PAYDUNYA_PUBLIC_KEY", ""),
+    "TOKEN": os.environ.get("PAYDUNYA_TOKEN", ""),
+    "API_BASE": os.environ.get("PAYDUNYA_API_BASE", "https://app.paydunya.com"),
+    "STORE_NAME": os.environ.get("PAYDUNYA_STORE_NAME", "Hoolaare Shop"),
+    "TIMEOUT": int(os.environ.get("PAYDUNYA_TIMEOUT", "15")),
+}
+
+# URL publique du frontend : utilisée pour les URLs de retour/annulation
+# du prestataire (le retour navigateur N'A JAMAIS autorité sur le statut,
+# RG-02 — il ne fait qu'afficher).
+SITE_URL = os.environ.get("SITE_URL", "http://localhost:3000")
+
+# URL publique du backend : utilisée pour l'endpoint IPN transmis au
+# prestataire. En développement, un tunnel (ngrok…) peut la remplacer.
+API_PUBLIQUE = os.environ.get("API_PUBLIQUE", "http://localhost:8000/api/v1")

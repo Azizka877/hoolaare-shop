@@ -1,14 +1,15 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-// Lot 7 — fiche produit publique (CDC §6 : photos, description, état,
-// prix, quantité disponible, boutique). Le prix et le stock viennent
-// TOUJOURS du backend (RG-01) ; l'ajout au panier passe par la mutation
-// useAjouterAuPanier, le panier à jour remplace le cache ['panier'] et
-// le badge de l'en-tête se met à jour sans rechargement.
+// Lot 7 + lot 8 — fiche produit publique (CDC §6 : photos, description,
+// caractéristiques, état, prix, quantité disponible, boutique, conditions
+// de livraison et retours). Le prix et le stock viennent TOUJOURS du
+// backend (RG-01). Deux appels à l'action : « Ajouter au panier » (le
+// panier se remplit) et « Acheter maintenant » (panier puis panier —
+// étape 1 du parcours), suivi de l'étape 2 : paiement protégé.
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
@@ -44,8 +45,10 @@ export default function PageFicheProduit() {
 
 function ContenuFiche() {
   const parametres = useParams<{ id: string }>();
+  const router = useRouter();
   const id = parametres?.id ?? "";
   const [quantite, setQuantite] = useState(1);
+  const [achatDirect, setAchatDirect] = useState(false);
 
   const produitQ = useQuery({
     queryKey: ["produit", id],
@@ -58,9 +61,19 @@ function ContenuFiche() {
   const ajoute = ajoutQ.isSuccess && ajoutQ.data?.detail !== undefined;
   const epuise = produit ? !produit.is_available || produit.stock === 0 : false;
 
-  function ajouter() {
+  function ajouter(acheterMaintenant = false) {
     if (!produit) return;
-    ajoutQ.mutate({ produitId: produit.id, quantite: quantite });
+    setAchatDirect(acheterMaintenant);
+    ajoutQ.mutate(
+      { produitId: produit.id, quantite: quantite },
+      {
+        onSuccess: () => {
+          // « Acheter maintenant » : on saute directement à l'étape 1
+          // du parcours (panier) pour confirmer puis payer (étape 2).
+          if (acheterMaintenant) router.push("/panier");
+        },
+      }
+    );
   }
 
   const medias = (produit?.medias ?? []).filter((m) => m.media_type === "image");
@@ -217,6 +230,70 @@ function ContenuFiche() {
             </div>
           ) : null}
 
+          {/* Lot 8 — caractéristiques détaillées (CDC §6) */}
+          <div className="rounded-2xl border border-bordure bg-white p-5 shadow-sm">
+            <h2 className="text-sm font-extrabold uppercase tracking-wide text-marine-900">
+              Caractéristiques
+            </h2>
+            <dl className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="flex justify-between gap-3 rounded-xl bg-marine-50 px-4 py-2.5">
+                <dt className="text-xs font-semibold text-texte-doux">État</dt>
+                <dd className="text-xs font-extrabold text-marine-900">
+                  {produit.etat === "neuf" ? "Neuf" : "Occasion"}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3 rounded-xl bg-marine-50 px-4 py-2.5">
+                <dt className="text-xs font-semibold text-texte-doux">Catégorie</dt>
+                <dd className="text-xs font-extrabold text-marine-900">
+                  {produit.categorie}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3 rounded-xl bg-marine-50 px-4 py-2.5">
+                <dt className="text-xs font-semibold text-texte-doux">Boutique</dt>
+                <dd className="truncate text-xs font-extrabold text-marine-900">
+                  {produit.boutique}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3 rounded-xl bg-marine-50 px-4 py-2.5">
+                <dt className="text-xs font-semibold text-texte-doux">Disponibles</dt>
+                <dd className="text-xs font-extrabold text-marine-900">
+                  {produit.stock} en stock
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          {/* Lot 8 — protection et livraison (CDC §5.1, §6) */}
+          <div className="rounded-2xl border border-sarcelle-200 bg-sarcelle-50 p-5">
+            <h2 className="text-sm font-extrabold text-marine-900">
+              Achat protégé Hoolaare Shop
+            </h2>
+            <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-texte">
+              <li className="flex gap-2">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sarcelle-700" aria-hidden="true">
+                  <path d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75M3.75 21h16.5A1.5 1.5 0 0021.75 19.5v-9A1.5 1.5 0 0020.25 9H3.75A1.5 1.5 0 002.25 10.5v9A1.5 1.5 0 003.75 21z" />
+                </svg>
+                Tu paies via Wave ou Orange Money sur la page sécurisée du
+                prestataire ; tes identifiants ne passent jamais par ce site.
+              </li>
+              <li className="flex gap-2">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sarcelle-700" aria-hidden="true">
+                  <path d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                Fonds bloqués jusqu&apos;à la livraison ; tu vérifies le colis
+                pendant une fenêtre d&apos;inspection avant le versement au
+                vendeur.
+              </li>
+              <li className="flex gap-2">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sarcelle-700" aria-hidden="true">
+                  <path d="M2.25 12.76c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.076-4.076a1.526 1.526 0 011.037-.443 48.282 48.282 0 005.68-.494c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z" />
+                </svg>
+                Désaccord ? Tu ouvres un litige avec photos — les fonds restent
+                indisponibles au vendeur pendant l&apos;examen.
+              </li>
+            </ul>
+          </div>
+
           {/* Sélecteur de quantité + ajout au panier */}
           <div className="rounded-2xl border border-bordure bg-white p-5 shadow-lg shadow-marine-900/5">
             {!epuise ? (
@@ -256,27 +333,53 @@ function ContenuFiche() {
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={ajouter}
-                  disabled={ajoutQ.isPending}
-                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-sarcelle-600 px-5 py-3 text-sm font-bold text-white shadow-md shadow-sarcelle-600/30 transition hover:bg-sarcelle-700 disabled:opacity-60"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={1.8}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="h-5 w-5"
-                    aria-hidden="true"
+                <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => ajouter(false)}
+                    disabled={ajoutQ.isPending}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-sarcelle-600 bg-white px-5 py-3 text-sm font-extrabold text-sarcelle-700 transition hover:bg-sarcelle-50 disabled:opacity-60"
                   >
-                    <path d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" />
-                  </svg>
-                  {ajoutQ.isPending ? "Ajout en cours…" : "Ajouter au panier"}
-                </button>
-                {ajoute ? (
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={1.8}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-5 w-5"
+                      aria-hidden="true"
+                    >
+                      <path d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" />
+                    </svg>
+                    {ajoutQ.isPending && !achatDirect
+                      ? "Ajout en cours…"
+                      : "Ajouter au panier"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => ajouter(true)}
+                    disabled={ajoutQ.isPending}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-marine-700 px-5 py-3 text-sm font-extrabold text-white shadow-lg shadow-marine-900/20 transition hover:bg-marine-800 disabled:opacity-60"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={1.8}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-5 w-5"
+                      aria-hidden="true"
+                    >
+                      <path d="M2.25 8.25h19.5M2.25 8.25l1.5 10.5h16.5l1.5-10.5M9 11.25l.75 4.5m4.5-4.5l-.75 4.5" />
+                    </svg>
+                    {ajoutQ.isPending && achatDirect
+                      ? "Vers mon panier…"
+                      : "Acheter maintenant"}
+                  </button>
+                </div>
+                {ajoute && !achatDirect ? (
                   <div className="mt-3">
                     <BanniereSucces message="Ajouté au panier — le badge de l'en-tête l'affiche." />
                     <Link

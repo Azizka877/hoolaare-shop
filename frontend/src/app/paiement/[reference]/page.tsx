@@ -1,0 +1,420 @@
+"use client";
+
+import Link from "next/link";
+import { useParams, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
+import { useProfil } from "@/hooks/useAuth";
+import {
+  CLE_COMMANDE_REF,
+  useCommandeParReference,
+  useInitierPaiement,
+  usePaiement,
+} from "@/hooks/usePaiement";
+import { formatFCFA } from "@/lib/format";
+import type { CanalPaiement } from "@/lib/api";
+
+
+export default function PagePaiement() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto w-full max-w-4xl px-4 py-10" aria-hidden="true">
+          <div className="h-96 animate-pulse rounded-3xl bg-marine-50" />
+        </div>
+      }
+    >
+      <ContenuPaiement />
+    </Suspense>
+  );
+}
+
+
+const CANAUX: {
+  valeur: CanalPaiement;
+  nom: string;
+  detail: string;
+  coche: string;
+}[] = [
+  {
+    valeur: "wave",
+    nom: "Wave",
+    detail: "Application Wave — scan ou validation dans l'app",
+    coche: "border-sky-500 bg-sky-50",
+  },
+  {
+    valeur: "orange_money",
+    nom: "Orange Money",
+    detail: "Code USSD ou application Orange Money",
+    coche: "border-orange-500 bg-orange-50",
+  },
+  {
+    valeur: "auto",
+    nom: "Choisir sur la page de paiement",
+    detail: "Wave, Orange Money, Free Money et cartes sur PayDunya",
+    coche: "border-marine-600 bg-marine-50",
+  },
+];
+
+function ContenuPaiement() {
+  const parametres = useParams<{ reference: string }>();
+  const recherche = useSearchParams();
+  const reference = parametres?.reference ?? "";
+  const retour = recherche?.get("retour");
+
+  const client = useQueryClient();
+  const profilQ = useProfil();
+  const commandeQ = useCommandeParReference(reference);
+  const initierQ = useInitierPaiement();
+  const [canal, setCanal] = useState<CanalPaiement>("wave");
+
+  const commande = commandeQ.data ?? null;
+  const connecte = profilQ.data !== null;
+
+  // Retour depuis PayDunya : on relaie la confirmation au serveur
+  // (polling ; le backend relit la facture avant chaque réponse, RG-02).
+  const paiementId = retour === "1" ? commande?.paiement_actif?.id ?? null : null;
+  const paiementQ = usePaiement(paiementId);
+  const statutLu = paiementQ.data?.statut ?? null;
+  const statutFait = statutLu === "confirmee" || commande?.statut === "payee";
+
+  // Le serveur a confirmé : rafraîchir la commande (UNE fois par bascule).
+  useEffect(() => {
+    if (statutFait) {
+      void client.invalidateQueries({ queryKey: CLE_COMMANDE_REF(reference) });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statutFait, reference]);
+
+  if (commandeQ.isPending || profilQ.isPending) {
+    return (
+      <div className="mx-auto w-full max-w-4xl px-4 py-10" aria-hidden="true">
+        <div className="h-96 animate-pulse rounded-3xl bg-marine-50" />
+      </div>
+    );
+  }
+
+  if (commandeQ.isError || !commande) {
+    return (
+      <div className="mx-auto w-full max-w-4xl px-4 py-16 sm:px-6">
+        <h1 className="text-2xl font-extrabold text-marine-900">
+          Commande introuvable
+        </h1>
+        <p className="mt-2 text-sm text-texte-doux">
+          Cette référence n&apos;existe pas ou appartient à un autre compte.
+        </p>
+        <Link
+          href="/commandes"
+          className="mt-6 inline-block rounded-xl bg-sarcelle-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-sarcelle-600/25 transition hover:bg-sarcelle-700"
+        >
+          Voir mes commandes
+        </Link>
+      </div>
+    );
+  }
+
+  // --- Bandeau retour navigateur (jamais autoritaire, RG-02) ------------
+  const bandeauRetour =
+    retour === "1" ? (
+      <div className="mt-6">
+        {statutFait ? (
+          <BanniereSucces message="Paiement confirmé côté serveur — fonds protégés jusqu'à la livraison. Le vendeur est notifié." />
+        ) : statutLu === "echouee" || statutLu === "annulee" ? (
+          <BanniereErreur message="Le paiement n'a pas abouti (échec ou annulation). Tu peux réessayer ci-dessous — ton stock reste réservé." />
+        ) : (
+          <div className="flex items-center gap-3 rounded-xl border border-marine-100 bg-marine-50 px-4 py-3 text-sm font-semibold text-marine-800">
+            <span
+              className="h-4 w-4 animate-spin rounded-full border-2 border-marine-300 border-t-marine-700"
+              aria-hidden="true"
+            />
+            Retour du prestataire — vérification serveur en cours…
+          </div>
+        )}
+      </div>
+    ) : retour === "0" ? (
+      <div className="mt-6">
+        <BanniereErreur message="Paiement annulé sur la page du prestataire. Aucun montant n'a été débité — réessaie quand tu veux." />
+      </div>
+    ) : null;
+
+  return (
+    <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
+      <p className="text-xs font-extrabold uppercase tracking-widest text-sarcelle-600">
+        Étape 2 sur 2 — paiement protégé
+      </p>
+      <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-marine-900 sm:text-3xl">
+        Payer la commande {commande.reference}
+      </h1>
+      <p className="mt-1 text-sm text-texte-doux">
+        Les fonds restent bloqués jusqu&apos;à la livraison confirmée
+        (fenêtre d&apos;inspection) — c&apos;est la promesse Hoolaare Shop.
+      </p>
+
+      {bandeauRetour}
+
+      {/* Déjà traitée ? */}
+      {commande.statut !== "en_attente_paiement" ? (
+        commande.statut === "payee" ? (
+          <div className="mt-8 rounded-3xl border border-sarcelle-200 bg-sarcelle-50 p-8 text-center shadow-xl shadow-sarcelle-600/10">
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-sarcelle-600">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2.2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-7 w-7 text-white"
+                aria-hidden="true"
+              >
+                <path d="M4.5 12.75l6 6 9-13.5" />
+              </svg>
+            </span>
+            <h2 className="mt-4 text-lg font-extrabold text-marine-900">
+              Commande payée — fonds protégés
+            </h2>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-texte-doux">
+              {formatFCFA(commande.total)} encaissés via le prestataire et
+              cantonnés. Le vendeur prépare ta commande ; l&apos;argent ne
+              lui est versé qu&apos;après ta confirmation de réception.
+            </p>
+            <Link
+              href="/commandes"
+              className="mt-6 inline-block rounded-xl bg-marine-700 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-marine-900/20 transition hover:bg-marine-800"
+            >
+              Suivre ma commande
+            </Link>
+          </div>
+        ) : (
+          <div className="mt-8 rounded-3xl border border-bordure bg-white p-8 text-center shadow-xl shadow-marine-900/5">
+            <h2 className="text-lg font-extrabold text-marine-900">
+              Cette commande n&apos;attend plus de paiement
+            </h2>
+            <p className="mt-2 text-sm text-texte-doux">
+              Statut actuel : {commande.statut_affiche}.
+            </p>
+            <Link
+              href="/commandes"
+              className="mt-6 inline-block rounded-xl bg-marine-700 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-marine-900/20 transition hover:bg-marine-800"
+            >
+              Retour à mes commandes
+            </Link>
+          </div>
+        )
+      ) : !connecte ? (
+        /* Visiteur : le panier est rattaché au compte */
+        <div className="mt-8 rounded-3xl border border-bordure bg-white p-10 text-center shadow-xl shadow-marine-900/5">
+          <h2 className="text-lg font-extrabold text-marine-900">
+            Connecte-toi pour payer
+          </h2>
+          <Link
+            href="/connexion"
+            className="mt-6 inline-block rounded-xl bg-sarcelle-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-sarcelle-600/25 transition hover:bg-sarcelle-700"
+          >
+            Se connecter
+          </Link>
+        </div>
+      ) : commande.paiement_actif ? (
+        /* Paiement déjà initié : reprise, pas de double création (RG-06) */
+        <div className="mt-8 rounded-3xl border border-bordure bg-white p-8 shadow-xl shadow-marine-900/5">
+          <h2 className="text-lg font-extrabold text-marine-900">
+            Un paiement est déjà en cours
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-texte-doux">
+            Ta tentative de paiement est ouverte ({commande.paiement_actif.canal === "wave" ? "Wave" : commande.paiement_actif.canal === "orange_money" ? "Orange Money" : "canal libre"}).
+            Reprends-la sur la page sécurisée du prestataire — la
+            confirmation est faite côté serveur, jamais dans le navigateur.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <a
+              href={commande.paiement_actif.url_facture}
+              onClick={(e) => {
+                // URL interne (simulation) : navigation Next normal ;
+                // URL externe (PayDunya) : navigation directe.
+                if (commande.paiement_actif?.url_facture.startsWith("/")) {
+                  e.preventDefault();
+                  window.location.assign(commande.paiement_actif.url_facture);
+                }
+              }}
+              className="rounded-xl bg-marine-700 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-marine-900/20 transition hover:bg-marine-800"
+            >
+              Reprendre le paiement
+            </a>
+            <Link
+              href="/commandes"
+              className="rounded-xl border border-bordure bg-white px-5 py-3 text-sm font-bold text-marine-700 transition hover:bg-marine-50"
+            >
+              Plus tard
+            </Link>
+          </div>
+        </div>
+      ) : (
+        /* Choix du canal + CTA principal — LE bouton « Payer » attendu */
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            initierQ.mutate(
+              { commandeId: commande.id, canal: canal },
+              {
+                onSuccess: (paiement) => {
+                  // simulation → page interne ; test/live → page PayDunya.
+                  window.location.assign(paiement.url_facture);
+                },
+              }
+            );
+          }}
+          className="mt-8 space-y-5 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5 sm:p-8"
+        >
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-lg font-extrabold text-marine-900">
+              Choisis ton moyen de paiement
+            </h2>
+            <span className="text-2xl font-extrabold text-marine-700">
+              {formatFCFA(commande.total)}
+            </span>
+          </div>
+
+          <div className="space-y-3" role="radiogroup" aria-label="Moyen de paiement">
+            {CANAUX.map((c) => (
+              <label
+                key={c.valeur}
+                className={
+                  "flex cursor-pointer items-center gap-4 rounded-2xl border px-4 py-3.5 transition " +
+                  (canal === c.valeur
+                    ? c.coche + " shadow-sm"
+                    : "border-bordure bg-white")
+                }
+              >
+                <input
+                  type="radio"
+                  name="canal"
+                  value={c.valeur}
+                  checked={canal === c.valeur}
+                  onChange={() => setCanal(c.valeur)}
+                  className="h-4 w-4 accent-marine-700"
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-extrabold text-marine-900">
+                    {c.nom}
+                  </span>
+                  <span className="block text-xs text-texte-doux">
+                    {c.detail}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+
+          {initierQ.isError ? (
+            <BanniereErreur
+              message={
+                initierQ.error instanceof Error
+                  ? initierQ.error.message
+                  : "Impossible d'initier le paiement."
+              }
+            />
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={initierQ.isPending}
+            className="w-full rounded-xl bg-marine-700 px-5 py-4 text-base font-extrabold text-white shadow-lg shadow-marine-900/20 transition hover:bg-marine-800 disabled:opacity-60"
+          >
+            {initierQ.isPending
+              ? "Ouverture de la page sécurisée…"
+              : "Payer " + formatFCFA(commande.total) + " en sécurité"}
+          </button>
+
+          <ul className="space-y-1.5 text-[11px] leading-snug text-texte-doux">
+            <li className="flex gap-2">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sarcelle-600"
+                aria-hidden="true"
+              >
+                <path d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75M3.75 21h16.5A1.5 1.5 0 0021.75 19.5v-9A1.5 1.5 0 0020.25 9H3.75A1.5 1.5 0 002.25 10.5v9A1.5 1.5 0 003.75 21z" />
+              </svg>
+              Tu paies sur la page sécurisée du prestataire — Hoolaare Shop
+              ne voit jamais tes identifiants de portefeuille.
+            </li>
+            <li className="flex gap-2">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sarcelle-600"
+                aria-hidden="true"
+              >
+                <path d="M4.5 12.75l6 6 9-13.5" />
+              </svg>
+              Confirmation par le serveur uniquement : le retour navigateur
+              ne suffit jamais à valider un paiement.
+            </li>
+            <li className="flex gap-2">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sarcelle-600"
+                aria-hidden="true"
+              >
+                <path d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              Le stock reste réservé tant que la commande est en attente de
+              paiement.
+            </li>
+          </ul>
+        </form>
+      )}
+
+      {/* Récapitulatif de la commande (instantanés RG-01) */}
+      <div className="mt-8 rounded-3xl border border-bordure bg-white p-6 shadow-sm">
+        <h2 className="text-sm font-extrabold uppercase tracking-wide text-marine-900">
+          Récapitulatif — {commande.lignes.length} article
+          {commande.lignes.length > 1 ? "s" : ""}
+        </h2>
+        <ul className="mt-3 divide-y divide-bordure">
+          {commande.lignes.map((ligne) => (
+            <li
+              key={ligne.id}
+              className="flex items-start justify-between gap-4 py-2.5"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-marine-900">
+                  {ligne.titre}
+                </p>
+                <p className="mt-0.5 text-xs text-texte-doux">
+                  {ligne.quantite} × {formatFCFA(ligne.prix_unitaire)}
+                </p>
+              </div>
+              <span className="shrink-0 text-sm font-extrabold text-marine-800">
+                {formatFCFA(ligne.sous_total)}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-3 flex justify-between border-t border-bordure pt-3 text-sm">
+          <span className="font-bold text-marine-900">Total à payer</span>
+          <span className="font-extrabold text-marine-700">
+            {formatFCFA(commande.total)}
+          </span>
+        </div>
+        <p className="mt-3 text-xs leading-relaxed text-texte-doux">
+          Livraison : {commande.adresse} · {commande.telephone}
+        </p>
+      </div>
+    </div>
+  );
+}

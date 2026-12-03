@@ -1,10 +1,5 @@
-/* eslint-disable @next/next/no-img-element */
 "use client";
 
-// Carte produit du catalogue : image, badge état, prix FCFA (via
-// formatFCFA, une seule source de vérité), boutique et catégorie.
-// Lot 7 — toute la carte est un lien vers la fiche /produit/[id],
-// point d'entrée du parcours d'achat.
 
 import Link from "next/link";
 import { urlMedia } from "@/lib/api";

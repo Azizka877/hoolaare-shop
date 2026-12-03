@@ -113,6 +113,40 @@ export interface Commande {
   total: number;
   created_at: string;
   lignes: LigneCommande[];
+  /** Lot 8 : le paiement en cours de cette commande (ou null). */
+  paiement_actif?: PaiementActif | null;
+}
+
+/** Lot 8 — paiement protégé (CDC §6 : « Paiement protégé via prestataire »).
+ * Le montant affiché vient de la commande (RG-01) ; les statuts suivent
+ * le CDC §11 : initiée / en attente / confirmée — fonds protégés /
+ * échouée / annulée. */
+export interface Paiement {
+  id: number;
+  reference: string;
+  commande: number;
+  commande_reference: string;
+  montant: number;
+  devise: string;
+  canal: string;
+  canal_affiche: string;
+  prestataire: string;
+  mode: string;
+  statut: string;
+  statut_affiche: string;
+  statut_prestataire: string;
+  url_facture: string;
+  recu_url: string;
+  created_at: string;
+}
+
+/** Paiement en cours attaché à une commande (CommandeSerializer). */
+export interface PaiementActif {
+  id: number;
+  statut: string;
+  canal: string;
+  mode: string;
+  url_facture: string;
 }
 
 // Valeurs littérales utilisées par les filtres et les badges.

@@ -24,4 +24,9 @@ urlpatterns = [
         views.CommandeDetailView.as_view(),
         name="commande-detail",
     ),
+    path(
+        "commandes/reference/<str:reference>/",
+        views.CommandeParReferenceView.as_view(),
+        name="commande-par-reference",
+    ),
 ]

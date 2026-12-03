@@ -57,9 +57,9 @@ export default function PagePanier() {
       { adresse: adresse.trim(), telephone: telephone.trim(), note: note.trim() },
       {
         onSuccess: (commande) => {
-          router.push(
-            "/commandes?nouvelle=" + encodeURIComponent(commande.reference)
-          );
+          // Lot 8 : étape 2 du parcours — la commande créée attend son
+          // paiement protégé (RG-08 : commande ≠ paiement).
+          router.push("/paiement/" + encodeURIComponent(commande.reference));
         },
       }
     );
@@ -268,6 +268,9 @@ export default function PagePanier() {
             onSubmit={commander}
             className="h-fit space-y-4 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5"
           >
+            <p className="text-xs font-extrabold uppercase tracking-widest text-sarcelle-600">
+              Étape 1 sur 2 — commande
+            </p>
             <h2 className="text-lg font-extrabold text-marine-900">
               Passer la commande
             </h2>
@@ -286,7 +289,7 @@ export default function PagePanier() {
               </div>
               <p className="pt-1 text-[11px] leading-snug text-texte-doux">
                 Paiement protégé : les fonds restent bloqués jusqu&apos;à la
-                livraison confirmée (lot 8).
+                livraison confirmée (étape 2).
               </p>
             </div>
 
@@ -327,15 +330,15 @@ export default function PagePanier() {
             <button
               type="submit"
               disabled={commandeQ.isPending}
-              className="w-full rounded-xl bg-marine-700 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-marine-900/20 transition hover:bg-marine-800 disabled:opacity-60"
+              className="w-full rounded-xl bg-marine-700 px-5 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-marine-900/20 transition hover:bg-marine-800 disabled:opacity-60"
             >
               {commandeQ.isPending
                 ? "Création de la commande…"
-                : "Confirmer la commande"}
+                : "Confirmer la commande et payer"}
             </button>
             <p className="text-center text-[11px] leading-snug text-texte-doux">
-              Le stock est réservé dès la confirmation ; tu pourras payer
-              ensuite via le prestataire protégé.
+              Le stock est réservé dès la confirmation ; l&apos;étape suivante
+              t&apos;ouvre la page de paiement protégé (Wave, Orange Money…).
             </p>
           </form>
         </div>

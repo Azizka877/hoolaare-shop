@@ -1,11 +1,13 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-// Lot 7 — mes commandes (CDC §6 : historique des commandes). Chaque
-// carte affiche l'instantané RG-01 des lignes : ce qui a été vendu au
-// moment de l'achat, même si la fiche produit a changé depuis (RG-03).
-// La bannière « nouvelle » est activée par /commandes?nouvelle=REF —
-// redirection depuis le panier après une commande réussie.
+// Lot 7 + lot 8 — mes commandes (CDC §6 : historique + paiement protégé).
+// Chaque carte affiche l'instantané RG-01 des lignes : ce qui a été vendu
+// au moment de l'achat, même si la fiche produit a changé depuis (RG-03).
+// Lot 8 : bannière « payée » activée par /commandes?payee=REF (retour de
+// la page de paiement) et bouton « Payer » sur les commandes en attente
+// (RG-08 : une commande en_attente_paiement doit toujours pouvoir être
+// payée, même après un échec ou une fermeture de navigateur).
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -47,7 +49,7 @@ export default function PageCommandes() {
 
 function ContenuCommandes() {
   const parametres = useSearchParams();
-  const nouvelleReference = parametres?.get("nouvelle");
+  const payeeReference = parametres?.get("payee");
   const profilQ = useProfil();
   const commandesQ = useCommandes();
 
@@ -74,13 +76,13 @@ function ContenuCommandes() {
         Suivi des commandes, de la réservation du stock à la livraison.
       </p>
 
-      {/* Confirmation après une commande passée depuis le panier */}
-      {nouvelleReference ? (
+      {/* Confirmation après un paiement réussi (retour de /paiement) */}
+      {payeeReference ? (
         <div className="mt-6">
           <BanniereSucces
             message={
-              "Commande " + nouvelleReference + " créée ! Ton stock est réservé " +
-              "— le paiement protégé arrive au lot 8. Retrouve-la ci-dessous."
+              "Commande " + payeeReference + " payée — fonds protégés ! " +
+              "Le vendeur est notifié et prépare ta commande. Retrouve-la ci-dessous."
             }
           />
         </div>
@@ -189,6 +191,25 @@ function ContenuCommandes() {
                     {commande.adresse} · {commande.telephone}
                     {commande.note ? " · Note : " + commande.note : ""}
                   </p>
+                  {/* Lot 8 : une commande en attente peut TOUJOURS être payée
+                  (après un échec, une annulation ou une fermeture de page). */}
+                  {commande.statut === "en_attente_paiement" ? (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-marine-50 px-4 py-3">
+                      <p className="text-xs font-semibold text-marine-800">
+                        Stock réservé — il reste à payer{" "}
+                        <span className="font-extrabold">
+                          {formatFCFA(commande.total)}
+                        </span>{" "}
+                        pour lancer la livraison.
+                      </p>
+                      <Link
+                        href={"/paiement/" + encodeURIComponent(commande.reference)}
+                        className="rounded-lg bg-marine-700 px-4 py-2 text-xs font-extrabold text-white shadow-md shadow-marine-900/20 transition hover:bg-marine-800"
+                      >
+                        Payer {formatFCFA(commande.total)}
+                      </Link>
+                    </div>
+                  ) : null}
                 </div>
               </li>
             );
