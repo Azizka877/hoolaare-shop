@@ -106,6 +106,8 @@ REST_FRAMEWORK = {
         "inscription": "10/min", # création de comptes en série
         "paiement": "20/min",    # initiation + polling de paiement
         "ipn": "60/min",         # callbacks du prestataire
+        "livraison": "60/min",   # consultation + transitions de livraison
+        "otp_remise": "10/min",  # vérification + régénération du code de remise
     },
 }
 
@@ -163,3 +165,17 @@ SITE_URL = os.environ.get("SITE_URL", "http://localhost:3000")
 # URL publique du backend : utilisée pour l'endpoint IPN transmis au
 # prestataire. En développement, un tunnel (ngrok…) peut la remplacer.
 API_PUBLIQUE = os.environ.get("API_PUBLIQUE", "http://localhost:8000/api/v1")
+
+# --- Livraison (lot 9) — OTP de remise, fenêtre d'inspection, CDC §8 ------
+# Réglages de sécurité surchargeables par variables d'environnement.
+# OTP_TENTATIVES_MAX + OTP_VERROU_MINUTES : anti brute force — au-delà
+# de N codes erronés, la vérification est bloquée N minutes (compteur
+# en base, journalisé dans EvenementSuivi : une attaque laisse une trace).
+LIVRAISONS = {
+    "FENETRE_INSPECTION_HEURES": int(
+        os.environ.get("LIVRAISONS_FENETRE_HEURES", "48")
+    ),
+    "OTP_TENTATIVES_MAX": int(os.environ.get("LIVRAISONS_OTP_TENTATIVES", "5")),
+    "OTP_VERROU_MINUTES": int(os.environ.get("LIVRAISONS_OTP_VERROU_MINUTES", "15")),
+    "OTP_VALIDITE_HEURES": int(os.environ.get("LIVRAISONS_OTP_VALIDITE_HEURES", "24")),
+}

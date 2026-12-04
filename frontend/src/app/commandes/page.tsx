@@ -210,6 +210,18 @@ function ContenuCommandes() {
                       </Link>
                     </div>
                   ) : null}
+                  {/* Lot 9 : suivi de livraison dès la commande payée —
+                  expédition, code de remise, fenêtre d'inspection. */}
+                  {commande.statut !== "en_attente_paiement" ? (
+                    <div className="mt-3 flex justify-end">
+                      <Link
+                        href={"/commandes/" + encodeURIComponent(commande.reference)}
+                        className="rounded-lg border border-bordure bg-white px-4 py-2 text-xs font-extrabold text-marine-700 transition hover:bg-marine-50"
+                      >
+                        Suivre la livraison →
+                      </Link>
+                    </div>
+                  ) : null}
                 </div>
               </li>
             );

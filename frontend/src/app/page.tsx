@@ -5,6 +5,7 @@
 // bannière d'erreur et pagination. Aucun état réseau ici : tout
 // vient du hook useCatalogue.
 
+import Link from "next/link";
 import CarteProduit from "@/components/produits/CarteProduit";
 import { useCatalogue } from "@/hooks/useCatalogue";
 
@@ -45,33 +46,10 @@ export default function PageCatalogue() {
 
   return (
     <>
-      {/* --- Hero : recherche principale --- */}
-      <section className="bg-gradient-to-br from-marine-900 via-marine-700 to-marine-600 text-white">
-        <div className="mx-auto w-full max-w-6xl px-4 pb-14 pt-10 sm:px-6 sm:pb-16 sm:pt-14">
-          <p className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-sarcelle-300">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="h-3.5 w-3.5"
-              aria-hidden="true"
-            >
-              <path d="M4.5 12.75l6 6 9-13.5" />
-            </svg>
-            Paiement sous séquestre · Vendeurs vérifiés
-          </p>
-          <h1 className="mt-4 max-w-2xl text-3xl font-extrabold tracking-tight sm:text-4xl">
-            Ce que vous cherchez est déjà{" "}
-            <span className="text-sarcelle-300">ici</span>.
-          </h1>
-          <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/80 sm:text-base">
-            Parcourez les produits publiés par les boutiques de la plateforme —
-            neuf ou occasion, au juste prix, en francs CFA.
-          </p>
-          <div className="relative mt-6 max-w-xl">
+      {/* --- Hero confiance (lot 9b, maquettes) : la promesse avant le catalogue --- */}
+      <section className="border-b border-bordure bg-gradient-to-b from-white via-white to-sarcelle-50/70">
+        <div className="mx-auto w-full max-w-6xl px-4 pb-10 pt-6 sm:px-6 sm:pb-14 sm:pt-10">
+          <div className="relative max-w-xl">
             <svg
               viewBox="0 0 24 24"
               fill="none"
@@ -90,8 +68,60 @@ export default function PageCatalogue() {
               onChange={(e) => setRecherche(e.target.value)}
               placeholder="Rechercher un produit…"
               aria-label="Rechercher un produit"
-              className="w-full rounded-xl border-0 bg-white py-3.5 pl-11 pr-4 text-sm text-marine-900 shadow-xl shadow-marine-950/30 placeholder:text-texte-doux focus:outline-none focus:ring-2 focus:ring-sarcelle-500"
+              className="w-full rounded-xl border border-bordure bg-white py-3.5 pl-11 pr-4 text-sm text-marine-900 shadow-md shadow-marine-900/5 placeholder:text-texte-doux focus:outline-none focus:ring-2 focus:ring-sarcelle-500"
             />
+          </div>
+          <p className="mt-6 inline-flex items-center gap-1.5 rounded-full border border-sarcelle-200 bg-sarcelle-50 px-3 py-1 text-xs font-semibold text-sarcelle-700">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-3.5 w-3.5"
+              aria-hidden="true"
+            >
+              <path d="M4.5 12.75l6 6 9-13.5" />
+            </svg>
+            La marketplace de confiance au Sénégal
+          </p>
+          <h1 className="mt-4 max-w-2xl text-3xl font-extrabold tracking-tight text-marine-900 sm:text-4xl">
+            Achetez et vendez{" "}
+            <span className="text-sarcelle-600">en toute confiance.</span>
+          </h1>
+          <p className="mt-3 max-w-xl text-sm leading-relaxed text-texte-doux sm:text-base">
+            Paiement protégé, preuve de préparation, code de remise à la
+            livraison et fenêtre d&apos;inspection : votre argent
+            n&apos;est versé au vendeur qu&apos;après votre validation. Et le
+            vendeur est protégé contre les refus abusifs.
+          </p>
+          {/* CTA (maquettes) : vers le catalogue, et l'espace vendeur */}
+          <div className="mt-6 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:gap-5">
+            <a
+              href="#catalogue"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-sarcelle-600 px-6 py-3 text-sm font-extrabold text-white shadow-lg shadow-sarcelle-600/30 transition hover:bg-sarcelle-700"
+            >
+              Découvrir les produits
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-4 w-4"
+                aria-hidden="true"
+              >
+                <path d="M19.5 13.5L12 21m0 0l-7.5-7.5M12 21V3" />
+              </svg>
+            </a>
+            <Link
+              href="/inscription"
+              className="inline-flex items-center justify-center text-sm font-bold text-marine-700 underline decoration-sarcelle-400 decoration-2 underline-offset-4 transition hover:text-sarcelle-700"
+            >
+              Devenir vendeur
+            </Link>
           </div>
         </div>
       </section>
@@ -146,7 +176,10 @@ export default function PageCatalogue() {
       </section>
 
       {/* --- Résultats --- */}
-      <main className="mx-auto w-full max-w-6xl px-4 pb-16 pt-8 sm:px-6">
+      <main
+        id="catalogue"
+        className="mx-auto w-full max-w-6xl scroll-mt-24 px-4 pb-16 pt-8 sm:px-6"
+      >
         {erreur ? (
           <p className="mb-6 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
             {erreur}

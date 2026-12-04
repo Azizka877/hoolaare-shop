@@ -155,3 +155,73 @@ export type EtatProduit = "neuf" | "occasion";
 
 // Tri transmis au paramètre `ordering` de DRF (OrderingFilter).
 export type TriProduits = "" | "price" | "-price";
+
+// --- Livraison protégée (lot 9, CDC §8 : expédition, OTP, inspection) ------
+
+/** Événement de suivi (CDC §8 : date, acteur, preuve — journal RG-06). */
+export interface EvenementSuivi {
+  type: string;
+  type_affiche: string;
+  acteur: string | null;
+  preuve: Record<string, unknown>;
+  created_at: string;
+}
+
+/** Reversement des fonds protégés au vendeur (CDC §12 : Payout, RG-04/05). */
+export interface Reversement {
+  reference: string;
+  montant: number;
+  devise: string;
+  prestataire: string;
+  mode: string;
+  statut: string;
+  statut_affiche: string;
+  created_at: string;
+}
+
+/** Livraison d'une commande (RG-08 : statut DISTINCT commande/paiement).
+ * L'OTP n'y figure JAMAIS : seulement son état (aucun / émis / vérifié) —
+ * le code est renvoyé une seule fois par la route de régénération. */
+export interface Livraison {
+  reference: string;
+  commande_reference: string;
+  commande_statut: string;
+  mode: string;
+  nom_transporteur: string;
+  vendeur: string;
+  statut: string;
+  statut_affiche: string;
+  otp_statut: "aucun" | "emis" | "verifie";
+  otp_emis_le: string | null;
+  otp_expire_le: string | null;
+  otp_verrouille_le: string | null;
+  fenetre_heures: number;
+  fenetre_expire_le: string | null;
+  fenetre_restante_secondes: number | null;
+  inspection_confirmee_le: string | null;
+  statut_reversement: string;
+  statut_reversement_affiche: string;
+  evenements: EvenementSuivi[];
+  reversement: Reversement | null;
+  created_at: string;
+}
+
+/** Code de remise — renvoyé UNE fois par POST …/otp/regenerer/ (acheteur). */
+export interface CodeRemise {
+  reference: string;
+  code: string;
+  expire_le: string | null;
+}
+
+/** Commande payée du vendeur, pas encore expédiée (file de travail
+ * espace vendeur — l'adresse est exposée au seul vendeur concerné). */
+export interface CommandeAExpedier {
+  reference: string;
+  statut_affiche: string;
+  total: number;
+  adresse: string;
+  telephone: string;
+  note: string;
+  created_at: string;
+  lignes: { titre: string; quantite: number; prix_unitaire: number }[];
+}

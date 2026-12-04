@@ -179,11 +179,13 @@ function ContenuPaiement() {
               cantonnés. Le vendeur prépare ta commande ; l&apos;argent ne
               lui est versé qu&apos;après ta confirmation de réception.
             </p>
+            {/* Lot 9 : le suivi de livraison affichera le code de remise
+            puis la fenêtre d'inspection (CDC §8). */}
             <Link
-              href="/commandes"
+              href={"/commandes/" + encodeURIComponent(commande.reference)}
               className="mt-6 inline-block rounded-xl bg-marine-700 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-marine-900/20 transition hover:bg-marine-800"
             >
-              Suivre ma commande
+              Suivre ma livraison
             </Link>
           </div>
         ) : (

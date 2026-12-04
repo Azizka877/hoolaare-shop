@@ -88,7 +88,30 @@ export default function EnTete() {
   );
 
   return (
-    <header className="sticky top-0 z-40 border-b border-marine-950/40 bg-marine-700 shadow-lg shadow-marine-950/20">
+    <>
+      {/* Lot 9b — bandeau de confiance (maquettes) : rappel permanent que
+          les fonds ne partent qu'après la validation de l'acheteur. */}
+      <div className="bg-marine-900 text-white">
+        <div className="mx-auto flex w-full max-w-6xl items-center gap-2.5 px-4 py-2 sm:px-6">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-4 w-4 shrink-0 text-sarcelle-300"
+            aria-hidden="true"
+          >
+            <path d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
+          </svg>
+          <p className="text-[11px] font-semibold leading-snug text-white/90 sm:text-xs">
+            Paiement protégé : vos fonds ne sont versés au vendeur
+            qu&apos;après votre validation.
+          </p>
+        </div>
+      </div>
+      <header className="sticky top-0 z-40 border-b border-marine-950/40 bg-marine-700 shadow-lg shadow-marine-950/20">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <Logo />
 
@@ -267,5 +290,6 @@ export default function EnTete() {
         </div>
       ) : null}
     </header>
+    </>
   );
 }

@@ -9,7 +9,10 @@ import { API_BASE, CLE_ACCESS, CLE_REFRESH, ORIGINE } from "@/config";
 import type {
   Boutique,
   Categorie,
+  CodeRemise,
   Commande,
+  CommandeAExpedier,
+  Livraison,
   Paiement,
   Panier,
   Produit,
@@ -22,7 +25,10 @@ import type {
 export type {
   Boutique,
   Categorie,
+  CodeRemise,
   Commande,
+  CommandeAExpedier,
+  Livraison,
   Paiement,
   Panier,
   Produit,
@@ -416,4 +422,92 @@ export async function simulerPaiement(
     method: "POST",
     body: JSON.stringify({ resultat: resultat }),
   });
+}
+
+// --- Livraison protégée (lot 9, CDC §8 + RG-07/08) -------------------------
+
+/** La livraison d'une commande par sa référence (acheteur OU vendeur).
+ * 400 si la commande n'est pas encore expédiée — null si 404 (étranger). */
+export async function livraisonCommande(
+  reference: string
+): Promise<Livraison> {
+  return apiJson<Livraison>(
+    "/shipments/commande/" + encodeURIComponent(reference) + "/"
+  );
+}
+
+/** Les livraisons portées par le vendeur connecté (espace vendeur). */
+export async function mesLivraisons(): Promise<Livraison[]> {
+  return apiJson<Livraison[]>("/shipments/vendeur/");
+}
+
+/** VENDEUR : commandes payées de ses boutiques, pas encore expédiées —
+ * avec l'adresse de remise (exposée au seul vendeur concerné). */
+export async function commandesAExpedier(): Promise<CommandeAExpedier[]> {
+  return apiJson<CommandeAExpedier[]>("/shipments/a-expedier/");
+}
+
+/** VENDEUR : prend en charge une commande payée (naît la livraison +
+ * le premier code de remise, visible par l'ACHETEUR seul). Idempotent. */
+export async function expedierLivraison(reference: string): Promise<Livraison> {
+  return apiJson<Livraison>(
+    "/shipments/commande/" + encodeURIComponent(reference) + "/expedier/",
+    { method: "POST" }
+  );
+}
+
+export type EtapeLivraison =
+  | "en_transit"
+  | "arrivee"
+  | "presentee"
+  | "echec"
+  | "refusee"
+  | "retour_expediteur";
+
+/** VENDEUR : fait avancer la livraison le long de la chaîne CDC §11.
+ * « Livrée » n'est PAS possible ici : elle exige le code de remise. */
+export async function transitionLivraison(
+  reference: string,
+  statut: EtapeLivraison
+): Promise<Livraison> {
+  return apiJson<Livraison>(
+    "/shipments/commande/" + encodeURIComponent(reference) + "/transition/",
+    { method: "POST", body: JSON.stringify({ statut: statut }) }
+  );
+}
+
+/** VENDEUR : vérifie le code de remise communiqué par l'acheteur —
+ * seule route qui peut marquer le colis « livré » (RG-07). */
+export async function verifierCodeRemise(
+  reference: string,
+  code: string
+): Promise<Livraison> {
+  return apiJson<Livraison>(
+    "/shipments/commande/" + encodeURIComponent(reference) + "/otp/verifier/",
+    { method: "POST", body: JSON.stringify({ code: code }) }
+  );
+}
+
+/** ACHETEUR : (re)génère son code de remise — renvoyé UNE fois, comme un
+ * SMS ; l'ancien code est invalidé et le verrou anti brute force levé. */
+export async function regenererCodeRemise(
+  reference: string
+): Promise<CodeRemise> {
+  return apiJson<CodeRemise>(
+    "/shipments/commande/" + encodeURIComponent(reference) + "/otp/regenerer/",
+    { method: "POST" }
+  );
+}
+
+/** ACHETEUR : confirme la conformité pendant la fenêtre d'inspection →
+ * le reversement des fonds est demandé immédiatement (CDC §5.1). */
+export async function confirmerInspection(
+  reference: string
+): Promise<Livraison> {
+  return apiJson<Livraison>(
+    "/shipments/commande/" +
+      encodeURIComponent(reference) +
+      "/inspection/confirmer/",
+    { method: "POST" }
+  );
 }
