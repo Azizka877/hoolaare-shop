@@ -1,6 +1,8 @@
 "use client";
 
-
+// Lot 5 — champ de formulaire réutilisable des pages d'authentification.
+// Un seul style de saisie dans tout le projet : bordure douce, focus
+// sarcelle en anneau, placeholders discrets.
 
 import { forwardRef } from "react";
 
