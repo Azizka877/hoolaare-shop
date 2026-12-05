@@ -35,27 +35,61 @@ const CANAUX: {
   valeur: CanalPaiement;
   nom: string;
   detail: string;
-  coche: string;
+  logo: string | null; // image de marque ; null = icône multi-moyens
+  fond: string; // fond du bloc logo (couleur de marque, reconnaissable sans lire)
+  coche: string; // bordure + halo quand la carte est sélectionnée
 }[] = [
   {
     valeur: "wave",
     nom: "Wave",
     detail: "Application Wave — scan ou validation dans l'app",
-    coche: "border-sky-500 bg-sky-50",
+    logo: "/images/paiement/wave.png",
+    fond: "bg-[#1dc8ff]",
+    coche: "border-sky-400 shadow-lg shadow-sky-400/30",
   },
   {
     valeur: "orange_money",
     nom: "Orange Money",
     detail: "Code USSD ou application Orange Money",
-    coche: "border-orange-500 bg-orange-50",
+    logo: "/images/paiement/orange-money.png",
+    fond: "bg-black",
+    coche: "border-orange-500 shadow-lg shadow-orange-500/30",
   },
   {
     valeur: "auto",
     nom: "Choisir sur la page de paiement",
     detail: "Wave, Orange Money, Free Money et cartes sur PayDunya",
-    coche: "border-marine-600 bg-marine-50",
+    logo: null,
+    fond: "bg-gradient-to-br from-marine-600 to-marine-800",
+    coche: "border-marine-700 shadow-lg shadow-marine-900/20",
   },
 ];
+
+// Carte « auto » : aperçu visuel des moyens proposés par PayDunya —
+// chaque pastille reprend une couleur de canal, compréhensible sans lire.
+function IconeMultiCanaux() {
+  return (
+    <span className="grid grid-cols-2 gap-2.5" aria-hidden="true">
+      <span className="h-10 w-10 rounded-full bg-[#1dc8ff]" />
+      <span className="h-10 w-10 rounded-full bg-orange-500" />
+      <span className="h-10 w-10 rounded-full bg-violet-500" />
+      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-sm">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-5 w-5 text-marine-800"
+          aria-hidden="true"
+        >
+          <path d="M2.25 8.25h19.5M2.25 6A2.25 2.25 0 014.5 3.75h15A2.25 2.25 0 0121.75 6v12a2.25 2.25 0 01-2.25 2.25h-15A2.25 2.25 0 012.25 18V6zm0 6h19.5" />
+        </svg>
+      </span>
+    </span>
+  );
+}
 
 function ContenuPaiement() {
   const parametres = useParams<{ reference: string }>();
@@ -277,35 +311,76 @@ function ContenuPaiement() {
             </span>
           </div>
 
-          <div className="space-y-3" role="radiogroup" aria-label="Moyen de paiement">
-            {CANAUX.map((c) => (
-              <label
-                key={c.valeur}
-                className={
-                  "flex cursor-pointer items-center gap-4 rounded-2xl border px-4 py-3.5 transition " +
-                  (canal === c.valeur
-                    ? c.coche + " shadow-sm"
-                    : "border-bordure bg-white")
-                }
-              >
-                <input
-                  type="radio"
-                  name="canal"
-                  value={c.valeur}
-                  checked={canal === c.valeur}
-                  onChange={() => setCanal(c.valeur)}
-                  className="h-4 w-4 accent-marine-700"
-                />
-                <span className="min-w-0">
-                  <span className="block text-sm font-extrabold text-marine-900">
-                    {c.nom}
+          <div
+            className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+            role="radiogroup"
+            aria-label="Moyen de paiement"
+          >
+            {CANAUX.map((c) => {
+              const choisi = canal === c.valeur;
+              return (
+                <label
+                  key={c.valeur}
+                  className={
+                    "relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border-2 bg-white transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-marine-700 has-[:focus-visible]:ring-offset-2 " +
+                    (choisi
+                      ? c.coche
+                      : "border-bordure hover:border-marine-300 hover:shadow-sm")
+                  }
+                >
+                  <input
+                    type="radio"
+                    name="canal"
+                    value={c.valeur}
+                    checked={choisi}
+                    onChange={() => setCanal(c.valeur)}
+                    className="sr-only"
+                  />
+                  {/* Bloc logo : la couleur de marque suffit à reconnaître
+                  le canal, même sans savoir lire. */}
+                  <span className={"flex h-28 items-center justify-center " + c.fond}>
+                    {c.logo ? (
+                      <img
+                        src={c.logo}
+                        alt=""
+                        draggable={false}
+                        className="h-full w-full object-contain p-3"
+                      />
+                    ) : (
+                      <IconeMultiCanaux />
+                    )}
                   </span>
-                  <span className="block text-xs text-texte-doux">
-                    {c.detail}
+                  {/* Badge de sélection : coche sarcelle, compréhensible
+                  sans savoir lire. */}
+                  {choisi ? (
+                    <span
+                      className="absolute right-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-sarcelle-600 shadow-md"
+                      aria-hidden="true"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2.5}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="h-4 w-4 text-white"
+                      >
+                        <path d="M4.5 12.75l6 6 9-13.5" />
+                      </svg>
+                    </span>
+                  ) : null}
+                  <span className="flex flex-1 flex-col gap-0.5 border-t border-bordure px-4 py-3">
+                    <span className="text-sm font-extrabold text-marine-900">
+                      {c.nom}
+                    </span>
+                    <span className="text-xs leading-snug text-texte-doux">
+                      {c.detail}
+                    </span>
                   </span>
-                </span>
-              </label>
-            ))}
+                </label>
+              );
+            })}
           </div>
 
           {initierQ.isError ? (
