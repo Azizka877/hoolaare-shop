@@ -85,6 +85,7 @@ class Order(TimeStampedModel):
         TERMINEE = "terminee", "Terminée"
         ANNULEE = "annulee", "Annulée"
         EN_LITIGE = "en_litige", "En litige"
+        RETOURNEE = "retournee", "Retournée"
 
     buyer = models.ForeignKey(
         settings.AUTH_USER_MODEL,

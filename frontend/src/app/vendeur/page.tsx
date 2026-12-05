@@ -13,6 +13,7 @@ import { useProfil } from "@/hooks/useAuth";
 import { useMaBoutique, useMesProduits } from "@/hooks/useVendeur";
 import PanneauBoutique from "@/components/vendeur/PanneauBoutique";
 import PanneauLivraisons from "@/components/vendeur/PanneauLivraisons";
+import PanneauLitiges from "@/components/vendeur/PanneauLitiges";
 import FormulaireBoutique from "@/components/vendeur/FormulaireBoutique";
 import FormulaireProduit from "@/components/vendeur/FormulaireProduit";
 import ListeMesProduits from "@/components/vendeur/ListeMesProduits";
@@ -138,6 +139,10 @@ export default function PageVendeur() {
           {/* Lot 9 — commandes payées à expédier, colis en route, code de
           remise (RG-07 : la livraison exige la preuve de l'acheteur). */}
           <PanneauLivraisons />
+
+          {/* Lot 10 — litiges : réponds avec preuves, le reversement reste
+          bloqué jusqu'à la décision motivée du support (RG-05, RG-10). */}
+          <PanneauLitiges />
 
           {editionBoutique ? (
             <section className="rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5 sm:p-8">

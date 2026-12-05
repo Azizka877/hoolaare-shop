@@ -108,6 +108,7 @@ REST_FRAMEWORK = {
         "ipn": "60/min",         # callbacks du prestataire
         "livraison": "60/min",   # consultation + transitions de livraison
         "otp_remise": "10/min",  # vérification + régénération du code de remise
+        "litiges": "30/min",     # ouverture, réponses et preuves de litige
     },
 }
 
@@ -178,4 +179,15 @@ LIVRAISONS = {
     "OTP_TENTATIVES_MAX": int(os.environ.get("LIVRAISONS_OTP_TENTATIVES", "5")),
     "OTP_VERROU_MINUTES": int(os.environ.get("LIVRAISONS_OTP_VERROU_MINUTES", "15")),
     "OTP_VALIDITE_HEURES": int(os.environ.get("LIVRAISONS_OTP_VALIDITE_HEURES", "24")),
+}
+
+# Litiges (lot 10) — délais et validation des preuves (CDC §9, §14).
+LITIGES = {
+    "DELAI_REPONSE_VENDEUR_HEURES": int(
+        os.environ.get("LITIGES_REPONSE_HEURES", "48")
+    ),
+    "DESCRIPTION_MIN": 15,
+    "DECISION_MIN": 20,
+    "PIECE_TAILLE_MAX_MO": 5,
+    "VIDEO_TAILLE_MAX_MO": 20,
 }

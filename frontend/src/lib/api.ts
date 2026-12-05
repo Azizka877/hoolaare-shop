@@ -12,9 +12,12 @@ import type {
   CodeRemise,
   Commande,
   CommandeAExpedier,
+  Litige,
+  LitigeListe,
   Livraison,
   Paiement,
   Panier,
+  PieceLitige,
   Produit,
   ResultatProduits,
   Utilisateur,
@@ -28,9 +31,12 @@ export type {
   CodeRemise,
   Commande,
   CommandeAExpedier,
+  Litige,
+  LitigeListe,
   Livraison,
   Paiement,
   Panier,
+  PieceLitige,
   Produit,
   ResultatProduits,
   Utilisateur,
@@ -508,6 +514,76 @@ export async function confirmerInspection(
     "/shipments/commande/" +
       encodeURIComponent(reference) +
       "/inspection/confirmer/",
+    { method: "POST" }
+  );
+}
+
+// --- Litiges protégés (lot 10, CDC §9 + RG-05/06/10) -------------------------
+
+/** Le détail du litige d'une commande — acheteur et vendeur lisent le
+ * même dossier (transparence CDC §3 « Neutralité »). */
+export async function litigeCommande(reference: string): Promise<Litige> {
+  return apiJson<Litige>(
+    "/disputes/commande/" + encodeURIComponent(reference) + "/"
+  );
+}
+
+/** ACHETEUR : ses litiges (admin : centre de résolution complet). */
+export async function mesLitiges(): Promise<LitigeListe[]> {
+  return apiJson<LitigeListe[]>("/disputes/mes-litiges/");
+}
+
+/** VENDEUR : les litiges des commandes de ses boutiques. */
+export async function litigesVendeur(): Promise<LitigeListe[]> {
+  return apiJson<LitigeListe[]>("/disputes/vendeur/");
+}
+
+/** ACHETEUR : ouvre un litige dans les délais (RG-05). Le backend valide
+ * motif, description et fenêtre de contestation — jamais le front. */
+export async function ouvrirLitige(
+  reference: string,
+  motif: string,
+  description: string
+): Promise<Litige> {
+  return apiJson<Litige>(
+    "/disputes/commande/" + encodeURIComponent(reference) + "/ouvrir/",
+    { method: "POST", body: JSON.stringify({ motif, description }) }
+  );
+}
+
+/** ACHETEUR ou VENDEUR : dépose une preuve (multipart). Le front envoie
+ * le fichier brut : extension, taille, signature binaire sont vérifiées
+ * par le backend — un fichier renommé ne passe pas. */
+export async function ajouterPieceLitige(
+  reference: string,
+  fichier: File,
+  legende: string
+): Promise<PieceLitige> {
+  const corps = new FormData();
+  corps.append("fichier", fichier);
+  corps.append("legende", legende);
+  return apiJson<PieceLitige>(
+    "/disputes/commande/" + encodeURIComponent(reference) + "/pieces/",
+    { method: "POST", body: corps }
+  );
+}
+
+/** VENDEUR : répond au litige → passe en examen. */
+export async function repondreLitige(
+  reference: string,
+  texte: string
+): Promise<Litige> {
+  return apiJson<Litige>(
+    "/disputes/commande/" + encodeURIComponent(reference) + "/repondre/",
+    { method: "POST", body: JSON.stringify({ texte }) }
+  );
+}
+
+/** VENDEUR : confirme la réception du colis retourné → remboursement
+ * confirmé puis litige clos (idempotent côté backend, RG-06). */
+export async function confirmerRetourRecu(reference: string): Promise<Litige> {
+  return apiJson<Litige>(
+    "/disputes/commande/" + encodeURIComponent(reference) + "/retour-recu/",
     { method: "POST" }
   );
 }

@@ -637,6 +637,17 @@ def _demander_reversement(livraison, commande, *, acteur=None):
     return livraison
 
 
+def demander_reversement_apres_litige(commande, *, acteur=None):
+    """Point d'entrée public pour l'app disputes (lot 10, RG-04/05/06) :
+    exécute le reversement après une décision admin en faveur du vendeur.
+    Idempotent — tout est délégué à _demander_reversement (verrous,
+    journaux, référence prestataire, RG-06)."""
+    livraison = getattr(commande, "livraison", None)
+    if livraison is None:
+        raise ValidationError("Aucune livraison pour cette commande.")
+    return _demander_reversement(livraison, commande, acteur=acteur)
+
+
 @transaction.atomic
 def expirer_fenetres():
     """Ferme les fenêtres d'inspection expirées (tâche périodique).

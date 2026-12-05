@@ -225,3 +225,102 @@ export interface CommandeAExpedier {
   created_at: string;
   lignes: { titre: string; quantite: number; prix_unitaire: number }[];
 }
+
+// --- Litiges protégés (lot 10, CDC §5.3/§9/§11/§16.1 + RG-05/06/08/10) ------
+
+/** Motifs fermés du CDC §5.3 — leurs conséquences diffèrent. */
+export type MotifLitige =
+  | "produit_non_recu"
+  | "colis_endommage"
+  | "produit_different"
+  | "quantite_manquante"
+  | "defaut_non_annonce"
+  | "changement_davis";
+
+export const MOTIFS_LITIGE: { valeur: MotifLitige; libelle: string }[] = [
+  { valeur: "produit_non_recu", libelle: "Produit jamais reçu" },
+  { valeur: "colis_endommage", libelle: "Colis endommagé" },
+  { valeur: "produit_different", libelle: "Produit différent de l'annonce" },
+  { valeur: "quantite_manquante", libelle: "Quantité manquante" },
+  { valeur: "defaut_non_annonce", libelle: "Défaut non annoncé" },
+  { valeur: "changement_davis", libelle: "Simple changement d'avis" },
+];
+
+/** Preuve déposée (CDC §6 : photos, vidéos) — validée en profondeur côté
+ * backend (extension, taille, signature binaire) ; le front n'accepte que
+ * les mêmes formats et affiche le fichier servi par le backend. */
+export interface PieceLitige {
+  id: number;
+  nom_original: string;
+  fichier: string;
+  media_type: "image" | "video";
+  taille_octets: number;
+  legende: string;
+  depot_par: string | null;
+  depot_role: "acheteur" | "vendeur";
+  created_at: string;
+}
+
+/** Journal immuable du litige (RG-06 : empreinte dédupliquée). */
+export interface EvenementLitige {
+  type: string;
+  acteur: string | null;
+  detail: Record<string, unknown>;
+  created_at: string;
+}
+
+/** Remboursement de l'acheteur (CDC §12 : Refund) — issue « réclamation
+ * fondée » ; montant relu de la commande (RG-01), idempotent (RG-06). */
+export interface RemboursementLitige {
+  reference: string;
+  montant: number;
+  devise: string;
+  prestataire: string;
+  mode: string;
+  statut: string;
+  statut_affiche: string;
+  created_at: string;
+}
+
+/** Litige d'une commande (CDC §11 : ouvert → preuves attendues → en
+ * examen → décision prise → retour en cours → remboursé → clos). */
+export interface Litige {
+  reference: string;
+  commande_reference: string;
+  commande_statut: string;
+  commande_statut_affiche: string;
+  commande_total: number;
+  acheteur: string | null;
+  vendeur: string | null;
+  motif: MotifLitige;
+  motif_affiche: string;
+  description: string;
+  statut: string;
+  statut_affiche: string;
+  issue: string | null;
+  issue_affiche: string | null;
+  decision: string;
+  tranche_le: string | null;
+  delai_reponse_heures: number;
+  delai_reponse_expire_le: string;
+  pieces: PieceLitige[];
+  evenements: EvenementLitige[];
+  remboursement: RemboursementLitige | null;
+  created_at: string;
+}
+
+/** Version compacte pour les listes (mes litiges, panneau vendeur). */
+export interface LitigeListe {
+  reference: string;
+  commande_reference: string;
+  commande_total: number;
+  acheteur: string | null;
+  vendeur: string | null;
+  motif: MotifLitige;
+  motif_affiche: string;
+  statut: string;
+  statut_affiche: string;
+  issue: string | null;
+  issue_affiche: string | null;
+  created_at: string;
+}
