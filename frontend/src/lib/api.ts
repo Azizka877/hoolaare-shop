@@ -1,6 +1,6 @@
 "use client";
 
-// Client HTTP de l'API Hoolaare Shop (lots 4, 6 et 7).
+// Client HTTP de l'API Hoolaare Shop (lots 4, 6, 7 et 12).
 // Tokens JWT dans localStorage ; en cas de 401, tentative de refresh
 // puis la requête est rejouée une seule fois.
 // Les URLs vivent dans @/config, les types dans @/types.
@@ -12,9 +12,11 @@ import type {
   CodeRemise,
   Commande,
   CommandeAExpedier,
+  Conversation,
   Litige,
   LitigeListe,
   Livraison,
+  MessageChat,
   Paiement,
   Panier,
   PieceLitige,
@@ -31,9 +33,11 @@ export type {
   CodeRemise,
   Commande,
   CommandeAExpedier,
+  Conversation,
   Litige,
   LitigeListe,
   Livraison,
+  MessageChat,
   Paiement,
   Panier,
   PieceLitige,
@@ -568,7 +572,7 @@ export async function ajouterPieceLitige(
   );
 }
 
-/** VENDEUR : répond au litige → passe en examen. */
+/** VENDEUR : répond au litige (texte) → passe en examen. */
 export async function repondreLitige(
   reference: string,
   texte: string
@@ -586,4 +590,65 @@ export async function confirmerRetourRecu(reference: string): Promise<Litige> {
     "/disputes/commande/" + encodeURIComponent(reference) + "/retour-recu/",
     { method: "POST" }
   );
+}
+
+// --- Chat acheteur ↔ vendeur (lot 12, CDC §12 : échanges internes) ----------
+
+/** Les messages d'une conversation autour d'un produit. ACHETEUR : avec
+ * implicite (le vendeur du produit). VENDEUR : `avecId` requis (l'acheteur
+ * choisi depuis /messages). Le backend marque « lus » au chargement (C-6). */
+export async function listerMessages(
+  produitId: number,
+  avecId?: number
+): Promise<MessageChat[]> {
+  const params = new URLSearchParams({ produit: String(produitId) });
+  if (avecId) params.set("avec", String(avecId));
+  return apiJson<MessageChat[]>("/chat/messages/?" + params.toString());
+}
+
+/** Envoie un message TEXTE au vendeur du produit (le destinataire est
+ * dérivé côté serveur — le front n'envoie jamais un receiver, C-2). */
+export async function envoyerMessage(
+  produitId: number,
+  content: string
+): Promise<MessageChat> {
+  return apiJson<MessageChat>("/chat/messages/", {
+    method: "POST",
+    body: JSON.stringify({ produit: produitId, content: content }),
+  });
+}
+
+/** Envoie un message VOCAL (multipart). Extension, taille et signature
+ * binaire sont validées par le backend — un fichier renommé ne passe pas. */
+export async function envoyerVocal(
+  produitId: number,
+  fichier: File,
+  duree: number
+): Promise<MessageChat> {
+  const corps = new FormData();
+  corps.append("produit", String(produitId));
+  corps.append("fichier_audio", fichier);
+  corps.append("duree", String(Math.round(duree)));
+  return apiJson<MessageChat>("/chat/messages/", { method: "POST", body: corps });
+}
+
+/** Corrige son propre message texte (C-5) — les vocaux ne se modifient pas. */
+export async function modifierMessage(
+  id: number,
+  content: string
+): Promise<MessageChat> {
+  return apiJson<MessageChat>("/chat/messages/" + id + "/", {
+    method: "PATCH",
+    body: JSON.stringify({ content: content }),
+  });
+}
+
+/** Supprime son propre message (texte ou vocal, C-5). */
+export async function supprimerMessage(id: number): Promise<void> {
+  await apiJson<void>("/chat/messages/" + id + "/", { method: "DELETE" });
+}
+
+/** Toutes les conversations du compte connecté (acheteur comme vendeur). */
+export async function mesConversations(): Promise<Conversation[]> {
+  return apiJson<Conversation[]>("/chat/conversations/");
 }

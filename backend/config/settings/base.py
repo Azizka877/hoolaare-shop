@@ -38,6 +38,8 @@ INSTALLED_APPS = [
     "apps.shipments",
     "apps.disputes",
     "apps.notifications",
+    # Lot 12 — échanges internes acheteur ↔ vendeur (CDC §12)
+    "apps.chat",
 ]
 
 MIDDLEWARE = [
@@ -65,7 +67,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
             ],
         },
-    },
+    }
 ]
 
 WSGI_APPLICATION = "config.wsgi.application"
@@ -109,6 +111,7 @@ REST_FRAMEWORK = {
         "livraison": "60/min",   # consultation + transitions de livraison
         "otp_remise": "10/min",  # vérification + régénération du code de remise
         "litiges": "30/min",     # ouverture, réponses et preuves de litige
+        "chat": "120/min",       # polling 10 s + envois (lot 12)
     },
 }
 
@@ -190,4 +193,10 @@ LITIGES = {
     "DECISION_MIN": 20,
     "PIECE_TAILLE_MAX_MO": 5,
     "VIDEO_TAILLE_MAX_MO": 20,
+}
+
+# Chat (lot 12) — échanges internes (CDC §12 : « Notification / Message »).
+# Les bornes vivent aussi dans services.py ; ici l'écrêtage du périmètre.
+CHAT = {
+    "THROTTLE": "120/min",  # polling 10 s du front + envois, écrêtage abus
 }

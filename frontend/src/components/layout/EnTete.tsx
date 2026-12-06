@@ -6,6 +6,8 @@
 // Lot 7 — icône panier avec badge (nb d'articles, requête ['panier'])
 // et lien « Mes commandes » pour les comptes connectés ; la ligne
 // useState du lot 4 est réparée au passage.
+// Lot 12 — lien « Messages » (fil des échanges acheteur ↔ vendeur),
+// visible pour tout compte connecté (acheteur comme vendeur).
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -70,6 +72,7 @@ export default function EnTete() {
   ];
   if (estConnecte) {
     liens.push({ href: "/commandes", libelle: "Mes commandes" });
+    liens.push({ href: "/messages", libelle: "Messages" });
   }
   if (utilisateur?.role === "vendeur") {
     liens.push({ href: "/vendeur", libelle: "Espace vendeur" });

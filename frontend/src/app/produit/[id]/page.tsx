@@ -1,18 +1,21 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-// Lot 7 + lot 8 — fiche produit publique (CDC §6 : photos, description,
+// Lot 7 + 8 + 12 — fiche produit publique (CDC §6 : photos, description,
 // caractéristiques, état, prix, quantité disponible, boutique, conditions
 // de livraison et retours). Le prix et le stock viennent TOUJOURS du
 // backend (RG-01). Deux appels à l'action : « Ajouter au panier » (le
-// panier se remplit) et « Acheter maintenant » (panier puis panier —
-// étape 1 du parcours), suivi de l'étape 2 : paiement protégé.
+// panier se remplit) et « Acheter maintenant » (panier puis paiement
+// protégé). Lot 12 : le widget de chat est monté ici — le visiteur pose
+// ses questions au vendeur sans quitter l'annonce ; ?chat=1&avec=<id>
+// ouvre directement la conversation (arrivée depuis /messages).
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
+import ChatWidget from "@/components/chat/ChatWidget";
 import { apiJson, ErreurApi, urlMedia } from "@/lib/api";
 import { formatFCFA } from "@/lib/format";
 import { messageErreur, useAjouterAuPanier } from "@/hooks/usePanier";
@@ -27,8 +30,9 @@ async function chargerProduit(id: string): Promise<Produit | null> {
   }
 }
 
-// Next 16 (cacheComponents) : useParams exige une frontière Suspense
-// pour le prerender — le contenu réel est dans ContenuFiche.
+// Next 16 (cacheComponents) : useParams et useSearchParams exigent une
+// frontière Suspense pour le prerender — le contenu réel est dans
+// ContenuFiche.
 export default function PageFicheProduit() {
   return (
     <Suspense
@@ -45,10 +49,19 @@ export default function PageFicheProduit() {
 
 function ContenuFiche() {
   const parametres = useParams<{ id: string }>();
+  const paramsRecherche = useSearchParams();
   const router = useRouter();
   const id = parametres?.id ?? "";
   const [quantite, setQuantite] = useState(1);
   const [achatDirect, setAchatDirect] = useState(false);
+
+  // Lot 12 — deep-link depuis /messages : ?chat=1 ouvre le widget,
+  // ?avec=<id> cible l'acheteur concerné (côté vendeur). Un ?avec=
+  // forgé ou non numérique est simplement ignoré.
+  const ouvrirChat = paramsRecherche.get("chat") === "1";
+  const avecIdBrut = Number(paramsRecherche.get("avec"));
+  const avecId =
+    Number.isFinite(avecIdBrut) && avecIdBrut > 0 ? avecIdBrut : undefined;
 
   const produitQ = useQuery({
     queryKey: ["produit", id],
@@ -405,6 +418,17 @@ function ContenuFiche() {
           </div>
         </div>
       </div>
+
+      {/* Lot 12 — chat acheteur ↔ vendeur (échanges internes, CDC §12).
+          ?chat=1&avec=<id> ouvre la conversation directement (arrivée
+          depuis la page /messages, côté vendeur comme côté acheteur). */}
+      <ChatWidget
+        produitId={produit.id}
+        titreProduit={produit.title}
+        nomBoutique={produit.boutique}
+        avecId={avecId}
+        defaultOpen={ouvrirChat}
+      />
     </div>
   );
 }

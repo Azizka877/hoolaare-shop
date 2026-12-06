@@ -324,3 +324,40 @@ export interface LitigeListe {
   issue_affiche: string | null;
   created_at: string;
 }
+
+// --- Chat acheteur ↔ vendeur (lot 12, CDC §12 : « échanges internes ») ------
+
+/** Un message du chat : texte OU vocal (jamais les deux, C-3). Le
+ * destinataire est dérivé côté serveur (le vendeur du produit, C-2) —
+ * il n'apparaît ici que pour l'affichage. `is_read` est posé par le
+ * backend quand le destinataire charge la conversation (C-6). */
+export interface MessageChat {
+  id: number;
+  produit: number;
+  produit_titre: string;
+  sender: number;
+  sender_nom: string;
+  receiver: number;
+  receiver_nom: string;
+  content: string;
+  audio: string | null;
+  duree: number | null;
+  is_read: boolean;
+  est_modifie: boolean;
+  created_at: string;
+}
+
+/** Résumé d'une conversation (GET /chat/conversations/) : le vendeur y
+ * voit ses acheteurs, l'acheteur ses vendeurs — toujours par produit. */
+export interface Conversation {
+  produit_id: number;
+  produit_titre: string;
+  boutique: string;
+  interlocuteur_id: number;
+  interlocuteur_nom: string;
+  dernier_extrait: string;
+  dernier_vocal: boolean;
+  dernier_mien: boolean;
+  non_lus: number;
+  dernier_le: string;
+}
