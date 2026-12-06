@@ -81,6 +81,31 @@ def _valider_vocal(audio, duree):
         raise _erreur("Durée du vocal invalide (1 à 300 secondes).")
 
 
+def _notifier_destinataire(message):
+    """Lot 13 — prévient le destinataire via l'app notifications.
+
+    Import paresseux à l'intérieur de la fonction : aucun cycle
+    possible (notifications ne connaît pas chat) et chat reste
+    montable même si l'app notifications était retirée. La création
+    est best effort (N-2) : un échec de notification n'annule
+    jamais le message.
+    """
+    try:
+        from apps.notifications.services import notifier
+    except Exception:  # noqa: BLE001
+        return
+    extrait = (message.content or "")[:140]
+    notifier(
+        message.receiver,
+        "nouveau_message",
+        titre="Nouveau message de "
+        + (message.sender.username or message.sender.email),
+        corps=extrait or "Message vocal",
+        url="/produit/" + str(message.produit_id)
+        + "?chat=1&avec=" + str(message.sender_id),
+    )
+
+
 def envoyer_message(user, produit_id, content, audio=None, duree=None):
     """POST — acheteur (ou visiteur connecté) → vendeur du produit (C-1/C-2)."""
     produit = produit_publie(produit_id)
@@ -98,7 +123,7 @@ def envoyer_message(user, produit_id, content, audio=None, duree=None):
             "Un message est soit du texte, soit un vocal — pas les deux."
         )
     _valider_vocal(audio, duree)
-    return Message.objects.create(
+    message = Message.objects.create(
         produit=produit,
         sender=user,
         receiver=vendeur,
@@ -106,6 +131,8 @@ def envoyer_message(user, produit_id, content, audio=None, duree=None):
         audio=audio,
         duree=duree,
     )
+    _notifier_destinataire(message)
+    return message
 
 
 def message_du_participant(user, message_id):

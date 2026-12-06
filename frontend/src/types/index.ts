@@ -361,3 +361,19 @@ export interface Conversation {
   non_lus: number;
   dernier_le: string;
 }
+
+// --- Notifications du compte (lot 13, CDC §12 : « Notification ») ----------
+
+/** Une alerte de la cloche de l'en-tête : titre, corps, lien relatif du
+ * front et drapeau « lu ». La liste vient du backend (GET /notifications/
+ * plafonné à 50) — le compteur de non-lues est calculé côté client. Le nom
+ * est « NotificationItem » : « Notification » existe déjà dans le DOM TS. */
+export interface NotificationItem {
+  id: number;
+  type_notification: string;
+  titre: string;
+  corps: string;
+  url: string;
+  lu: boolean;
+  cree_le: string;
+}

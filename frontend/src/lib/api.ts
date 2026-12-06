@@ -17,6 +17,7 @@ import type {
   LitigeListe,
   Livraison,
   MessageChat,
+  NotificationItem,
   Paiement,
   Panier,
   PieceLitige,
@@ -38,6 +39,7 @@ export type {
   LitigeListe,
   Livraison,
   MessageChat,
+  NotificationItem,
   Paiement,
   Panier,
   PieceLitige,
@@ -651,4 +653,31 @@ export async function supprimerMessage(id: number): Promise<void> {
 /** Toutes les conversations du compte connecté (acheteur comme vendeur). */
 export async function mesConversations(): Promise<Conversation[]> {
   return apiJson<Conversation[]>("/chat/conversations/");
+}
+
+// --- Notifications du compte (lot 13) ---------------------------------------
+
+/** Les 50 dernières notifications du compte connecté (cloche). */
+export async function listerNotifications(): Promise<NotificationItem[]> {
+  const data = await apiJson<NotificationItem[] | { results?: NotificationItem[] }>(
+    "/notifications/"
+  );
+  return Array.isArray(data) ? data : (data.results ?? []);
+}
+
+/** Marque une notification lue (PATCH {"lu": true}). */
+export async function marquerNotificationLue(
+  id: number
+): Promise<NotificationItem> {
+  return apiJson<NotificationItem>("/notifications/" + id + "/", {
+    method: "PATCH",
+    body: JSON.stringify({ lu: true }),
+  });
+}
+
+/** Tout marquer lu — renvoie le nombre de notifications passées à « lu ». */
+export async function toutMarquerLu(): Promise<{ marquees: number }> {
+  return apiJson<{ marquees: number }>("/notifications/tout_marquer_lu/", {
+    method: "POST",
+  });
 }

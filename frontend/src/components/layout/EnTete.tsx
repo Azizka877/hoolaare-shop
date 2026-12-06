@@ -13,6 +13,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { NOM_APPLICATION } from "@/config";
+import PopoverNotifications from "@/components/layout/PopoverNotifications";
 import { useAuth } from "@/hooks/useAuth";
 import { usePanier } from "@/hooks/usePanier";
 import type { RoleUtilisateur } from "@/types";
@@ -153,6 +154,7 @@ export default function EnTete() {
                 </svg>
                 {nbArticles > 0 ? badgePanier(nbArticles) : null}
               </Link>
+              <PopoverNotifications />
               <span className="flex items-center gap-2 rounded-lg bg-white/10 py-1 pl-1 pr-3">
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-sarcelle-500 text-xs font-bold text-white">
                   {utilisateur.username.charAt(0).toUpperCase()}
@@ -212,6 +214,7 @@ export default function EnTete() {
               {nbArticles > 0 ? badgePanier(nbArticles) : null}
             </Link>
           ) : null}
+          {estConnecte ? <PopoverNotifications /> : null}
           <button
             onClick={() => setMenuOuvert((o) => !o)}
             className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition hover:bg-white/10"

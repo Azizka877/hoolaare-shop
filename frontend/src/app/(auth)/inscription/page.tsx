@@ -14,6 +14,7 @@ import {
   BanniereSucces,
   Champ,
 } from "@/components/auth/Champ";
+import ChampTelephone from "@/components/auth/ChampTelephone";
 
 type Role = "acheteur" | "vendeur";
 
@@ -217,12 +218,11 @@ export default function PageInscription() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
-            <Champ
+            <ChampTelephone
               label="Téléphone (facultatif)"
-              autoComplete="tel"
-              placeholder="+221770000001"
+              aide="Choisissez votre pays puis tapez le numéro — l'indicatif s'ajoute seul."
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={setPhone}
             />
           </div>
           <Champ
