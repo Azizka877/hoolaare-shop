@@ -40,6 +40,8 @@ INSTALLED_APPS = [
     "apps.notifications",
     # Lot 12 — échanges internes acheteur ↔ vendeur (CDC §12)
     "apps.chat",
+    # Lot 15 — console d'administration (CDC §9 : vue d'ensemble RG-10)
+    "apps.adminconsole",
 ]
 
 MIDDLEWARE = [

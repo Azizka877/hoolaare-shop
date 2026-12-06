@@ -325,6 +325,39 @@ export interface LitigeListe {
   created_at: string;
 }
 
+// --- Console d'administration (lot 15, CDC §9 + RG-10) ----------------------
+
+/** Compteurs du tableau de bord global (GET /api/v1/admin/overview/).
+ * Tous les nombres viennent d'agrégats SQL du backend (RG-01) — le front
+ * n'en déduit RIEN tout seul ; il affiche (RG-08 : statuts distincts). */
+export interface VueEnsembleAdmin {
+  generes_le: string;
+  utilisateurs: {
+    total: number;
+    acheteurs: number;
+    vendeurs: number;
+    admins: number;
+  };
+  boutiques: {
+    total: number;
+    en_attente: number;
+    verifiees: number;
+    rejetees: number;
+    suspendues: number;
+  };
+  commandes: { total: number; par_statut: Record<string, number> };
+  montants: {
+    total_encaisse: number;
+    en_attente_reversement: number;
+    bloques_litige: number;
+    total_reverses: number;
+    total_remboursements: number;
+  };
+  litiges: { total: number; actifs: number; par_statut: Record<string, number> };
+  remboursements: { total: number; par_statut: Record<string, number> };
+  reversements: { par_statut: Record<string, number> };
+}
+
 // --- Chat acheteur ↔ vendeur (lot 12, CDC §12 : « échanges internes ») ------
 
 /** Un message du chat : texte OU vocal (jamais les deux, C-3). Le

@@ -78,6 +78,10 @@ export default function EnTete() {
   if (utilisateur?.role === "vendeur") {
     liens.push({ href: "/vendeur", libelle: "Espace vendeur" });
   }
+  // Lot 15 — console d'administration (RG-10) : lien réservé aux admins.
+  if (utilisateur?.role === "admin") {
+    liens.push({ href: "/admin", libelle: "Administration" });
+  }
 
   function deconnecter() {
     setMenuOuvert(false);

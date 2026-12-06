@@ -24,6 +24,7 @@ import type {
   Produit,
   ResultatProduits,
   Utilisateur,
+  VueEnsembleAdmin,
 } from "@/types";
 
 // Ré-exports : les pages des lots précédents importent encore
@@ -591,6 +592,43 @@ export async function confirmerRetourRecu(reference: string): Promise<Litige> {
   return apiJson<Litige>(
     "/disputes/commande/" + encodeURIComponent(reference) + "/retour-recu/",
     { method: "POST" }
+  );
+}
+
+// --- Console d'administration (lot 15, CDC §9 + RG-10) -----------------------
+
+/** Tableau de bord global (RG-10) : compteurs calculés côté backend. */
+export async function vueEnsembleAdmin(): Promise<VueEnsembleAdmin> {
+  return apiJson<VueEnsembleAdmin>("/admin/overview/");
+}
+
+/** ADMIN : centre de résolution — tous les litiges (RG-10). */
+export async function litigesAdmin(): Promise<LitigeListe[]> {
+  return apiJson<LitigeListe[]>("/disputes/admin/");
+}
+
+/** ADMIN : passe le litige en examen (idempotent côté backend, RG-06). */
+export async function examenLitige(reference: string): Promise<Litige> {
+  return apiJson<Litige>(
+    "/disputes/commande/" + encodeURIComponent(reference) + "/examen/",
+    { method: "POST" }
+  );
+}
+
+/** ADMIN : tranche le litige — issue fermée + décision MOTIVÉE (RG-10).
+ * L'effet financier (remboursement ou reversement) est exécuté et
+ * journalisé côté backend de façon idempotente (RG-06). */
+export async function trancherLitige(
+  reference: string,
+  issue: string,
+  decision: string
+): Promise<Litige> {
+  return apiJson<Litige>(
+    "/disputes/commande/" + encodeURIComponent(reference) + "/trancher/",
+    {
+      method: "POST",
+      body: JSON.stringify({ issue, decision }),
+    }
   );
 }
 

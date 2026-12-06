@@ -19,6 +19,9 @@ urlpatterns = [
     path("api/v1/chat/", include("apps.chat.api.urls")),
     path("api/v1/notifications/", include("apps.notifications.api.urls")),
 
+    # Lot 15 — console d'administration (CDC §9, RG-10)
+    path("api/v1/admin/", include("apps.adminconsole.api.urls")),
+
     # OpenAPI / Swagger
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/v1/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"),
