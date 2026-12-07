@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from django.http import Http404
 from rest_framework import generics
 from rest_framework.permissions import AllowAny
@@ -8,7 +9,7 @@ from apps.accounts.permissions import EstVendeur
 from apps.core.pagination import HoolaarePagination
 
 from ..models import Store
-from ..serializers import BoutiqueSerializer
+from ..serializers import BoutiquePubliqueSerializer, BoutiqueSerializer
 from ..services import creer_boutique
 
 
@@ -57,3 +58,50 @@ class BoutiqueDetailView(generics.RetrieveAPIView):
     serializer_class = BoutiqueSerializer
     permission_classes = [AllowAny]
     lookup_field = "slug"
+
+
+# Lot 17 — pages publiques (CDC §15). Sont visibles dans l'annuaire
+# les boutiques vérifiées ET en attente : le badge affiche le statut
+# réel (CDC §10 « statut de vérification »), les boutiques rejetées
+# ou suspendues restent masquées.
+STATUTS_VISIBLES = (Store.Statut.VERIFIEE, Store.Statut.EN_ATTENTE)
+
+
+class BoutiqueAnnuaireView(generics.ListAPIView):
+    """GET /api/v1/stores/annuaire/ — annuaire public.
+
+    Recherche par nom ou localisation (?search=), paginée. Aucune
+    donnée privée n'est exposée (BoutiquePubliqueSerializer)."""
+
+    serializer_class = BoutiquePubliqueSerializer
+    permission_classes = [AllowAny]
+    pagination_class = HoolaarePagination
+
+    def get_queryset(self):
+        requete = (self.request.query_params.get("search") or "").strip()
+        qs = (
+            Store.objects.filter(
+                is_active=True, statut__in=STATUTS_VISIBLES
+            )
+            .select_related("seller")
+            .order_by("-created_at")
+        )
+        if requete:
+            qs = qs.filter(
+                Q(name__icontains=requete) | Q(location__icontains=requete)
+            )
+        return qs
+
+
+class BoutiquePubliqueDetailView(generics.RetrieveAPIView):
+    """GET /api/v1/stores/publiques/<slug>/ — profil vendeur public
+    (CDC §10 : identité, description, catalogue, ancienneté, statut)."""
+
+    serializer_class = BoutiquePubliqueSerializer
+    permission_classes = [AllowAny]
+    lookup_field = "slug"
+
+    def get_queryset(self):
+        return Store.objects.filter(
+            is_active=True, statut__in=STATUTS_VISIBLES
+        ).select_related("seller")

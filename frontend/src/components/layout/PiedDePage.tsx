@@ -13,6 +13,8 @@ const POINTS_CONFIANCE = [
 
 const LIENS_NAVIGATION = [
   { href: "/", libelle: "Catalogue" },
+  { href: "/boutiques", libelle: "Boutiques" },
+  { href: "/comment-ca-marche", libelle: "Comment ça marche" },
   { href: "/inscription", libelle: "Créer un compte" },
   { href: "/connexion", libelle: "Se connecter" },
   { href: "/vendeur", libelle: "Espace vendeur" },

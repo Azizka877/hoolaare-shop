@@ -68,8 +68,13 @@ export default function EnTete() {
 
   const estConnecte = statut === "connecte" && utilisateur !== null;
 
+  // Lot 17 — pages publiques (CDC §15) : l'annuaire des boutiques et
+  // « Comment ça marche » sont visibles des visiteurs comme des
+  // connectés, en tête de liste.
   const liens: { href: string; libelle: string }[] = [
     { href: "/", libelle: "Catalogue" },
+    { href: "/boutiques", libelle: "Boutiques" },
+    { href: "/comment-ca-marche", libelle: "Comment ça marche" },
   ];
   if (estConnecte) {
     liens.push({ href: "/commandes", libelle: "Mes commandes" });

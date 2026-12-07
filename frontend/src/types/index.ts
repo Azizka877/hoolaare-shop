@@ -410,3 +410,33 @@ export interface NotificationItem {
   lu: boolean;
   cree_le: string;
 }
+
+// --- Pages publiques (lot 17, CDC §15 : annuaire + profil vendeur) ------
+
+/** Boutique telle que la voit un VISITEUR : indicateurs de confiance
+ * (badges à plusieurs niveaux, CDC §17) et nb_produits publiés —
+ * calculés côté backend (RG-01). Sans téléphone ni e-mail (vie
+ * privée) ; les avis vérifiés (RG-09) arriveront avec le lot 18. */
+export interface BoutiquePublique {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  location: string;
+  logo: string | null;
+  banner: string | null;
+  statut: string;
+  vendeur: string;
+  created_at: string;
+  telephone_verifie: boolean;
+  identite_verifiee: boolean;
+  boutique_controlee: boolean;
+  nb_produits: number;
+}
+
+export interface ResultatBoutiques {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: BoutiquePublique[];
+}

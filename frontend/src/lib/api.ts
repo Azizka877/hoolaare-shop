@@ -8,6 +8,7 @@
 import { API_BASE, CLE_ACCESS, CLE_REFRESH, ORIGINE } from "@/config";
 import type {
   Boutique,
+  BoutiquePublique,
   Categorie,
   CodeRemise,
   Commande,
@@ -22,6 +23,7 @@ import type {
   Panier,
   PieceLitige,
   Produit,
+  ResultatBoutiques,
   ResultatProduits,
   Utilisateur,
   VueEnsembleAdmin,
@@ -223,6 +225,48 @@ export async function listerProduits(
   if (filtres.page && filtres.page > 1) params.set("page", String(filtres.page));
   const suffixe = params.toString() ? "?" + params.toString() : "";
   return apiJson<ResultatProduits>("/catalog/products/" + suffixe);
+}
+
+// --- Pages publiques (lot 17) : annuaire + profil boutique (CDC §15) ------
+
+export interface FiltresAnnuaire {
+  recherche?: string;
+  page?: number;
+}
+
+/** Annuaire public des boutiques visibles (vérifiées + en attente). */
+export async function annuaireBoutiques(
+  filtres: FiltresAnnuaire = {}
+): Promise<ResultatBoutiques> {
+  const params = new URLSearchParams();
+  if (filtres.recherche) params.set("search", filtres.recherche);
+  if (filtres.page && filtres.page > 1) params.set("page", String(filtres.page));
+  const suffixe = params.toString() ? "?" + params.toString() : "";
+  return apiJson<ResultatBoutiques>("/stores/annuaire/" + suffixe);
+}
+
+/** Profil vendeur public par slug ; null si la boutique est inconnue
+ * ou fermée (404) — une panne réseau reste une erreur. */
+export async function boutiquePublique(
+  slug: string
+): Promise<BoutiquePublique | null> {
+  try {
+    return await apiJson<BoutiquePublique>("/stores/publiques/" + slug + "/");
+  } catch (erreur) {
+    if (erreur instanceof ErreurApi && erreur.statut === 404) return null;
+    throw erreur;
+  }
+}
+
+/** Catalogue PUBLIÉ d'une boutique (filtre `store` = slug du catalogue
+ * DRF) — le prix vient toujours du backend (RG-01). */
+export async function produitsBoutique(
+  slug: string,
+  page = 1
+): Promise<ResultatProduits> {
+  const params = new URLSearchParams({ store: slug });
+  if (page > 1) params.set("page", String(page));
+  return apiJson<ResultatProduits>("/catalog/products/?" + params.toString());
 }
 
 // --- Espace vendeur (lot 6) -----------------------------------------------
