@@ -147,7 +147,7 @@ export default function PageInscription() {
           {/* Cartes de rôle — le cœur du choix acheteur / vendeur */}
           <fieldset>
             <legend className="mb-2 block text-sm font-bold text-marine-900">
-              Je m'inscris comme
+              Je m&apos;inscris comme
             </legend>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {ROLES.map((r) => {
@@ -246,7 +246,7 @@ export default function PageInscription() {
                 (role === "vendeur" ? "vendeur" : "acheteur")}
           </button>
           <p className="text-center text-xs leading-relaxed text-texte-doux">
-            En créant un compte, vous acceptez les conditions d'utilisation de
+            En créant un compte, vous acceptez les conditions d&apos;utilisation de
             Hoolaare Shop : intermédiation, paiement protégé et litiges.
           </p>
           <p className="text-center text-sm text-texte-doux">

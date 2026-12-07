@@ -150,13 +150,11 @@ export default function ChatWidget({
     };
   }, []);
 
+  // Ouverture ET fermeture via requestAnimationFrame : une seule
+  // branche, aucun setState synchrone dans l'effet (eslint v6).
   useEffect(() => {
-    if (isOpen) {
-      const id = requestAnimationFrame(() => setMonte(true));
-      return () => cancelAnimationFrame(id);
-    }
-    setMonte(false);
-    return undefined;
+    const id = requestAnimationFrame(() => setMonte(isOpen));
+    return () => cancelAnimationFrame(id);
   }, [isOpen]);
 
   const annulerEdition = () => {

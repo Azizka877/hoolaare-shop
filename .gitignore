@@ -27,3 +27,6 @@ une-photo.jpg
 *.bak
 boutique.json
 une-photo*.jpg
+
+# backups locaux des patchs lot16
+*.lot16.bak

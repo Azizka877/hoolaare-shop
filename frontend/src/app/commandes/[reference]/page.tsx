@@ -1097,7 +1097,7 @@ function DepotPieces({
     >
       <p className="text-xs font-extrabold text-marine-900">
         {estVendeur ? "Déposer ta preuve" : "Déposer une preuve"}
-        (photo d'emballage, colis, produit…)
+        (photo d&apos;emballage, colis, produit…)
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <input

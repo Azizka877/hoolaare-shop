@@ -155,11 +155,16 @@ export default function ChampTelephone({
   }, [options, recherche]);
 
   // Le parent vide le formulaire (envoi réussi) → repartir de zéro.
-  useEffect(() => {
+  // Ajustement d'état PENDANT le rendu (pattern React « you might
+  // not need an effect ») : eslint react-hooks v6 interdit le
+  // setState synchrone dans un effet (set-state-in-effect).
+  const [valuePrecedent, setValuePrecedent] = useState(value);
+  if (value !== valuePrecedent) {
+    setValuePrecedent(value);
     if (value === "") {
       setNumero("");
     }
-  }, [value]);
+  }
 
   // Fermer le dropdown au clic extérieur (sans bibliothèque).
   useEffect(() => {
