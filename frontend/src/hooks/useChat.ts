@@ -35,13 +35,16 @@ export function useMessages(produitId: number, avecId?: number) {
 }
 
 /** Le fil des conversations (page /messages) — rafraîchi toutes les 15 s
- * pour que les nouveaux messages et les badges restent vivants. */
-export function useConversations() {
+ * pour que les nouveaux messages et les badges restent vivants.
+ * Lot 18 : `enabled` optionnel — l'en-tête ne sonde que pour un compte
+ * connecté (badge de l'enveloppe) ; les visiteurs ne déclenchent rien. */
+export function useConversations(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: CLE_CONVERSATIONS,
     queryFn: mesConversations,
     refetchInterval: 15_000,
     retry: false,
+    enabled: options?.enabled ?? true,
   });
 }
 

@@ -8,6 +8,10 @@
 // useState du lot 4 est réparée au passage.
 // Lot 12 — lien « Messages » (fil des échanges acheteur ↔ vendeur),
 // visible pour tout compte connecté (acheteur comme vendeur).
+// Lot 18 — navbar épurée : « Comment ça marche » quitte la barre
+// (il reste au pied de page et sur l'accueil) ; « Messages » devient
+// une icône enveloppe à badge de non-lus côté bureau et une entrée
+// dédiée du menu mobile.
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -16,6 +20,7 @@ import { NOM_APPLICATION } from "@/config";
 import PopoverNotifications from "@/components/layout/PopoverNotifications";
 import { useAuth } from "@/hooks/useAuth";
 import { usePanier } from "@/hooks/usePanier";
+import { useConversations } from "@/hooks/useChat";
 import type { RoleUtilisateur } from "@/types";
 
 const LIBELLES_ROLE: Record<string, string> = {
@@ -68,17 +73,26 @@ export default function EnTete() {
 
   const estConnecte = statut === "connecte" && utilisateur !== null;
 
-  // Lot 17 — pages publiques (CDC §15) : l'annuaire des boutiques et
-  // « Comment ça marche » sont visibles des visiteurs comme des
-  // connectés, en tête de liste.
+  // Lot 18 — badge de l'enveloppe : somme des messages non lus, avec
+  // le même polling 15 s que la page /messages ; ne sonde que si
+  // connecté (option `enabled` ajoutée au hook dans ce lot).
+  const conversationsQ = useConversations({ enabled: estConnecte });
+  const nbNonLus = (conversationsQ.data ?? []).reduce(
+    (total, conversation) => total + conversation.non_lus,
+    0
+  );
+
+  // Lot 17 — pages publiques (CDC §15) : l'annuaire des boutiques est
+  // visible des visiteurs comme des connectés, en tête de liste.
+  // Lot 18 — navbar épurée : « Comment ça marche » reste au pied de
+  // page et sur l'accueil ; « Messages » sort de la liste texte —
+  // icône enveloppe à badge côté bureau, entrée dédiée en mobile.
   const liens: { href: string; libelle: string }[] = [
     { href: "/", libelle: "Catalogue" },
     { href: "/boutiques", libelle: "Boutiques" },
-    { href: "/comment-ca-marche", libelle: "Comment ça marche" },
   ];
   if (estConnecte) {
     liens.push({ href: "/commandes", libelle: "Mes commandes" });
-    liens.push({ href: "/messages", libelle: "Messages" });
   }
   if (utilisateur?.role === "vendeur") {
     liens.push({ href: "/vendeur", libelle: "Espace vendeur" });
@@ -94,7 +108,7 @@ export default function EnTete() {
     router.push("/");
   }
 
-  const badgePanier = (n: number) => (
+  const badgeCompteur = (n: number) => (
     <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-sarcelle-600 px-1 text-[10px] font-extrabold leading-none text-white">
       {n > 99 ? "99+" : n}
     </span>
@@ -161,7 +175,30 @@ export default function EnTete() {
                 >
                   <path d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" />
                 </svg>
-                {nbArticles > 0 ? badgePanier(nbArticles) : null}
+                {nbArticles > 0 ? badgeCompteur(nbArticles) : null}
+              </Link>
+              {/* Messages — icône enveloppe à badge de non-lus (lot 18) */}
+              <Link
+                href="/messages"
+                className="relative flex h-10 w-10 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
+                aria-label={
+                  "Messages, " + nbNonLus + " non lu" + (nbNonLus > 1 ? "s" : "")
+                }
+                title="Messages"
+              >
+<svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-5 w-5"
+                  aria-hidden="true"
+                >
+                  <path d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75" />
+                </svg>
+                {nbNonLus > 0 ? badgeCompteur(nbNonLus) : null}
               </Link>
               <PopoverNotifications />
               <span className="flex items-center gap-2 rounded-lg bg-white/10 py-1 pl-1 pr-3">
@@ -220,7 +257,7 @@ export default function EnTete() {
               >
                 <path d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" />
               </svg>
-              {nbArticles > 0 ? badgePanier(nbArticles) : null}
+              {nbArticles > 0 ? badgeCompteur(nbArticles) : null}
             </Link>
           ) : null}
           {estConnecte ? <PopoverNotifications /> : null}
@@ -264,6 +301,16 @@ export default function EnTete() {
                 className={CLASSES_LIEN(chemin === "/panier")}
               >
                 Mon panier {nbArticles > 0 ? "(" + nbArticles + ")" : ""}
+              </Link>
+            ) : null}
+            {/* Messages reste joignable sur mobile via le menu (lot 18) */}
+            {estConnecte ? (
+              <Link
+                href="/messages"
+                onClick={() => setMenuOuvert(false)}
+                className={CLASSES_LIEN(chemin === "/messages")}
+              >
+                Messages {nbNonLus > 0 ? "(" + nbNonLus + ")" : ""}
               </Link>
             ) : null}
           </nav>
