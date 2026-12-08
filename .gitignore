@@ -39,3 +39,6 @@ une-photo*.jpg
 
 # backups locaux des patchs lot19
 *.lot19b.bak
+
+# backups locaux des patchs lot19b
+*.lot19c.bak

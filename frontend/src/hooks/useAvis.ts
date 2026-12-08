@@ -45,7 +45,13 @@ export function usePublierAvis(produitId: number) {
     onSettled: () => {
       void client.invalidateQueries({ queryKey: CLE_AVIS(produitId) });
       void client.invalidateQueries({ queryKey: CLE_ELIGIBILITE(produitId) });
-      void client.invalidateQueries({ queryKey: ["produit", produitId] });
+      // Lot 19b — préfixe volontairement SANS l'identifiant : la fiche
+      // produit clé avec l'id STRING de useParams (["produit", "5"])
+      // alors que produitId ici est un NOMBRE (["produit", 5]) —
+      // TanStack Query ne les considère PAS égaux, et la moyenne
+      // affichée restait périmée après publication. Le préfixe
+      // ["produit"] matche les deux formes.
+      void client.invalidateQueries({ queryKey: ["produit"] });
       void client.invalidateQueries({ queryKey: ["produits"] });
     },
   });

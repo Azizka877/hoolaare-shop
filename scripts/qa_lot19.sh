@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # QA lot 19 — avis vérifiés (RG-09). Statique + API (fixtures qa19 créées
 # puis supprimées : rien ne reste dans la base) + pnpm lint.
-# Livré par lot19.py (ne pas éditer à la main).
+# Livré par lot19.py puis lot19b.py (ne pas éditer à la main).
 set -e
 
 RACINE_SCRIPT=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd -P)
@@ -66,6 +66,10 @@ grep -qF "nb_avis" "$ROOT/frontend/src/components/produits/CarteProduit.tsx" \
 grep -qF "ResultatAvis" "$ROOT/frontend/src/lib/api.ts" \
   && grep -qF "eligibiliteAvis" "$ROOT/frontend/src/lib/api.ts" \
   && verifie "frontend : fonctions API avis"
+
+grep -qF 'queryKey: ["produit"]' "$ROOT/frontend/src/hooks/useAvis.ts" \
+  && ! grep -qF 'queryKey: ["produit", produitId]' "$ROOT/frontend/src/hooks/useAvis.ts" \
+  && verifie "invalidation produit par préfixe — moyenne fraîche après publication"
 
 echo ""
 echo "=== B. API RG-09 (curl sur $BASE) ==="
