@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError
+from django.db.models import Avg, Count
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from rest_framework import generics
@@ -33,8 +34,11 @@ class CategorieListView(generics.ListAPIView):
 class ProduitListCreateView(generics.ListCreateAPIView):
     """GET public : catalogue publié et filtrable · POST : création (vendeur)."""
 
-    queryset = Product.objects.filter(statut="publie", is_available=True).select_related(
-        "store", "category"
+    # Lot 19 — agrégats avis (RG-01 : les compteurs viennent du backend)
+    queryset = (
+        Product.objects.filter(statut="publie", is_available=True)
+        .select_related("store", "category")
+        .annotate(note_moyenne=Avg("avis__note"), nb_avis=Count("avis"))
     )
     permission_classes = [AllowAny]
     pagination_class = HoolaarePagination
@@ -86,7 +90,11 @@ class ProduitListCreateView(generics.ListCreateAPIView):
 class ProduitDetailView(generics.RetrieveUpdateDestroyAPIView):
     """GET public (si publié) · PATCH/DELETE réservés au vendeur propriétaire."""
 
-    queryset = Product.objects.select_related("store", "category")
+    # Lot 19 — agrégats avis pour la fiche produit
+    queryset = (
+        Product.objects.select_related("store", "category")
+        .annotate(note_moyenne=Avg("avis__note"), nb_avis=Count("avis"))
+    )
     permission_classes = [AllowAny]
 
     def get_serializer_class(self):

@@ -33,6 +33,34 @@ export interface Produit {
   created_at: string;
   description?: string;
   medias?: MediaProduit[];
+  note_moyenne?: number | null;
+  nb_avis?: number;
+}
+
+/** Lot 19 — avis vérifié d'un produit (RG-09 : adossé à une
+ * commande réalisée ; achat_verifie est toujours true). */
+export interface AvisItem {
+  id: number;
+  note: number;
+  commentaire: string;
+  acheteur: string;
+  achat_verifie: boolean;
+  created_at: string;
+}
+
+/** Lot 19 — éligibilité RG-09 : les commandes proposables au
+ * formulaire (réalisées, contenant le produit, non évaluées). */
+export interface EligibiliteAvis {
+  peut_laisser: boolean;
+  commandes: { reference: string; libelle: string }[];
+}
+
+/** Lot 19 — réponse paginée de la liste d'avis (RG-01). */
+export interface ResultatAvis {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: AvisItem[];
 }
 
 export interface Categorie {

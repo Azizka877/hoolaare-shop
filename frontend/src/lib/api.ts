@@ -7,6 +7,7 @@
 
 import { API_BASE, CLE_ACCESS, CLE_REFRESH, ORIGINE } from "@/config";
 import type {
+  AvisItem,
   Boutique,
   BoutiquePublique,
   Categorie,
@@ -14,6 +15,7 @@ import type {
   Commande,
   CommandeAExpedier,
   Conversation,
+  EligibiliteAvis,
   Litige,
   LitigeListe,
   Livraison,
@@ -23,6 +25,7 @@ import type {
   Panier,
   PieceLitige,
   Produit,
+  ResultatAvis,
   ResultatBoutiques,
   ResultatProduits,
   Utilisateur,
@@ -31,13 +34,16 @@ import type {
 
 // Ré-exports : les pages des lots précédents importent encore
 // `Produit` etc. depuis "@/lib/api" — la compatibilité est gardée.
+// Lot 19 — ré-export des types avis.
 export type {
+  AvisItem,
   Boutique,
   Categorie,
   CodeRemise,
   Commande,
   CommandeAExpedier,
   Conversation,
+  EligibiliteAvis, // compat. ré-export lot 19
   Litige,
   LitigeListe,
   Livraison,
@@ -47,6 +53,7 @@ export type {
   Panier,
   PieceLitige,
   Produit,
+  ResultatAvis, // compat. ré-export lot 19
   ResultatProduits,
   Utilisateur,
 } from "@/types";
@@ -761,5 +768,39 @@ export async function marquerNotificationLue(
 export async function toutMarquerLu(): Promise<{ marquees: number }> {
   return apiJson<{ marquees: number }>("/notifications/tout_marquer_lu/", {
     method: "POST",
+  });
+}
+
+// --- Lot 19 — avis vérifiés (RG-09) -------------------------------------
+
+/** Liste publique et paginée des avis d'un produit (RG-01). */
+export async function listerAvis(
+  produitId: number,
+  page = 1
+): Promise<ResultatAvis> {
+  return apiJson<ResultatAvis>(
+    "/catalog/products/" + produitId + "/avis/?page=" + page
+  );
+}
+
+/** RG-09 : cet utilisateur peut-il évaluer ce produit, et avec quelle
+ * commande ? (endpoint authentifié ; ne sonde que si connecté). */
+export async function eligibiliteAvis(
+  produitId: number
+): Promise<EligibiliteAvis> {
+  return apiJson<EligibiliteAvis>(
+    "/catalog/products/" + produitId + "/avis/eligibilite/"
+  );
+}
+
+/** Publie un avis vérifié — le backend refuse toute commande non
+ * réalisée (RG-09) avec une ErreurApi 400 explicite. */
+export async function publierAvis(
+  produitId: number,
+  corps: { reference: string; note: number; commentaire?: string }
+): Promise<AvisItem> {
+  return apiJson<AvisItem>("/catalog/products/" + produitId + "/avis/", {
+    method: "POST",
+    body: JSON.stringify(corps),
   });
 }

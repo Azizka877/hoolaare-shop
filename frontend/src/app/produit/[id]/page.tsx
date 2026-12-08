@@ -16,6 +16,7 @@ import { Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
 import ChatWidget from "@/components/chat/ChatWidget";
+import SectionAvis from "@/components/produits/SectionAvis";
 import { apiJson, ErreurApi, urlMedia } from "@/lib/api";
 import { formatFCFA } from "@/lib/format";
 import { messageErreur, useAjouterAuPanier } from "@/hooks/usePanier";
@@ -418,6 +419,15 @@ function ContenuFiche() {
           </div>
         </div>
       </div>
+
+      {/* Lot 19 — avis vérifiés (CDC §16 « Review », RG-09) : la
+          section gère ses propres requêtes ; la moyenne affichée
+          vient de l'agrégat backend (RG-01). */}
+      <SectionAvis
+        produitId={produit.id}
+        moyenne={produit.note_moyenne ?? null}
+        nbAvis={produit.nb_avis ?? 0}
+      />
 
       {/* Lot 12 — chat acheteur ↔ vendeur (échanges internes, CDC §12).
           ?chat=1&avec=<id> ouvre la conversation directement (arrivée

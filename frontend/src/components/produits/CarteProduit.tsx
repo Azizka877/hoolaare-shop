@@ -68,6 +68,18 @@ export default function CarteProduit({ produit }: { produit: Produit }) {
         <p className="pt-1 text-lg font-extrabold text-marine-700">
           {formatFCFA(produit.price)}
         </p>
+        {/* Lot 19 — note du produit (agrégat backend, RG-01) */}
+        {produit.nb_avis ? (
+          <p className="flex items-center gap-1 text-xs font-bold text-marine-700">
+            <span className="text-sarcelle-500">★</span>
+            {typeof produit.note_moyenne === "number"
+              ? produit.note_moyenne.toFixed(1).replace(".", ",")
+              : "—"}
+            <span className="font-semibold text-texte-doux">
+              ({produit.nb_avis})
+            </span>
+          </p>
+        ) : null}
         <p className="mt-auto flex items-center gap-1.5 text-xs text-texte-doux">
           <svg
             viewBox="0 0 24 24"

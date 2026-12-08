@@ -22,6 +22,9 @@ urlpatterns = [
     # Lot 15 — console d'administration (CDC §9, RG-10)
     path("api/v1/admin/", include("apps.adminconsole.api.urls")),
 
+    # Lot 19 — avis vérifiés (CDC §16 « Review », RG-09)
+    path("api/v1/catalog/", include("apps.reviews.api.urls")),
+
     # OpenAPI / Swagger
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/v1/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"),

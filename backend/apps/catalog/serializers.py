@@ -23,12 +23,24 @@ class ProduitListSerializer(serializers.ModelSerializer):
     boutique = serializers.CharField(source="store.name", read_only=True)
     categorie = serializers.CharField(source="category.name", read_only=True)
     medias = MediaSerializer(source="media", many=True, read_only=True)
+    # Lot 19 — avis vérifiés : moyenne et nombre d'avis (annotés par les
+    # vues ; getattr rend le serializer sûr même sans annotation).
+    note_moyenne = serializers.SerializerMethodField()
+    nb_avis = serializers.SerializerMethodField()
+
+    def get_note_moyenne(self, obj):
+        valeur = getattr(obj, "note_moyenne", None)
+        return round(float(valeur), 1) if valeur is not None else None
+
+    def get_nb_avis(self, obj):
+        return getattr(obj, "nb_avis", 0) or 0
 
     class Meta:
         model = Product
         fields = (
             "id", "title", "slug", "price", "etat", "stock", "is_available",
             "statut", "boutique", "categorie", "created_at", "medias",
+            "note_moyenne", "nb_avis",
         )
         read_only_fields = fields
 

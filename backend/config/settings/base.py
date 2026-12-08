@@ -42,6 +42,8 @@ INSTALLED_APPS = [
     "apps.chat",
     # Lot 15 — console d'administration (CDC §9 : vue d'ensemble RG-10)
     "apps.adminconsole",
+    # Lot 19 — avis vérifiés (CDC §16 « Review », RG-09)
+    "apps.reviews",
 ]
 
 MIDDLEWARE = [
