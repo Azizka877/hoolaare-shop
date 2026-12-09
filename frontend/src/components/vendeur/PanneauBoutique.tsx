@@ -48,7 +48,6 @@ export default function PanneauBoutique({
       <div className="px-5 pb-5 sm:px-6 sm:pb-6">
         <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
           {logo ? (
-            // eslint-disable-next-line @next/next/no-img-element
             <Image
               src={logo}
               alt={"Logo " + boutique.name}

@@ -56,11 +56,12 @@ export default function ListeMesProduits({ produits }: { produits: Produit[] }) 
               className="flex flex-wrap items-center gap-3 rounded-2xl border border-bordure bg-white p-4 shadow-sm shadow-marine-900/5"
             >
               {vignette ? (
-                // eslint-disable-next-line @next/next/no-img-element
                 <Image
                   src={vignette}
                   alt=""
                   className="h-12 w-12 rounded-xl border border-bordure object-cover"
+                  width={48}
+                  height={48}
                 />
               ) : (
                 <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-marine-50 text-sm font-extrabold text-marine-400">

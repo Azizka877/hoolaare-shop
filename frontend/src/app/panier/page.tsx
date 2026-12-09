@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
 "use client";
 
 // Lot 7 — panier et passage de commande (CDC §6 : récapitulatif du prix

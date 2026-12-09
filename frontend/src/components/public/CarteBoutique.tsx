@@ -55,7 +55,6 @@ export default function CarteBoutique({
       {/* Bandeau logo / initiales */}
       <div className="flex h-24 items-center justify-center bg-gradient-to-br from-marine-800 via-marine-700 to-sarcelle-700">
         {logo ? (
-          // eslint-disable-next-line @next/next/no-img-element -- média servi par le backend (même patron que les produits)
           <Image
             src={logo}
             alt={"Logo de " + boutique.name}

@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
 "use client";
 
 // Lot 7 + 8 + 12 — fiche produit publique (CDC §6 : photos, description,

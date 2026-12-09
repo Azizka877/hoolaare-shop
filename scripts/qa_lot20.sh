@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # QA lot 20 — filtres avancés du catalogue (CDC §6). Statique + API
 # (fixtures qa20 créées puis supprimées : rien ne reste dans la base)
-# + pnpm lint. Livré par lot20.py (ne pas éditer à la main).
+# + pnpm lint. Livré par lot20.py puis mis à jour par lot20b.py
+# (médias next/image + directives obsolètes). Ne pas éditer à la main.
 set -e
 
 RACINE_SCRIPT=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd -P)
@@ -53,6 +54,26 @@ grep -qF "definirAvances" "$FRONT/src/hooks/useCatalogue.ts" \
   && verifie "frontend : hook useCatalogue étendu (état + badge)"
 grep -qF "FiltresAvances" "$FRONT/src/app/page.tsx" \
   && verifie "frontend : panneau branché sur la page d'accueil"
+
+# --- Lot 20b : médias backend et next/image --------------------------------
+# L'optimizer next/image ne sert que les hôtes déclarés (remotePatterns)
+# ; sans configuration, TOUTES les images produit/boutique cassaient au
+# rendu (400 « url parameter is not allowed »). lot20b désactive
+# l'optimisation : l'image charge directement depuis le backend, partout.
+if grep -qE "unoptimized[\"']? ?: ?true" "$FRONT/next.config.ts"; then
+  verifie "lot 20b : images.unoptimized actif — médias du backend affichés partout"
+else
+  echo "ECHEC : images.unoptimized absent de frontend/next.config.ts — relancez : python lot20b.py"
+  exit 1
+fi
+
+RESIDUS=$(grep -rl "no-img-element" "$FRONT/src" --include="*.tsx" 2>/dev/null | wc -l | tr -d ' ')
+if [ "$RESIDUS" = "0" ]; then
+  verifie "lot 20b : plus aucune directive eslint no-img-element obsolète (lint net)"
+else
+  echo "ECHEC : $RESIDUS fichier(s) portent encore une directive no-img-element — relancez : python lot20b.py"
+  exit 1
+fi
 
 echo ""
 echo "=== B. API filtres (curl sur $BASE) ==="

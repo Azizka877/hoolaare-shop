@@ -187,7 +187,6 @@ function ContenuProfil() {
       <section className="overflow-hidden rounded-3xl border border-bordure bg-white shadow-sm">
         <div className="relative h-36 bg-gradient-to-br from-marine-800 via-marine-700 to-sarcelle-700 sm:h-44">
           {banniere ? (
-            // eslint-disable-next-line @next/next/no-img-element -- média servi par le backend
             <Image
               src={banniere}
               alt={"Bannière de " + boutique.name}
@@ -199,7 +198,6 @@ function ContenuProfil() {
           <div className="-mt-10 flex items-end gap-4">
             <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-gradient-to-br from-marine-900 to-sarcelle-700 text-2xl font-extrabold text-white shadow-lg shadow-marine-900/20">
               {logo ? (
-                // eslint-disable-next-line @next/next/no-img-element -- média servi par le backend
                 <Image
                   src={logo}
                   alt={"Logo de " + boutique.name}

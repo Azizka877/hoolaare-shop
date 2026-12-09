@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
 "use client";
 
 // Lot 7 + lot 8 — mes commandes (CDC §6 : historique + paiement protégé).
