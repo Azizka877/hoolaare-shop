@@ -2,7 +2,8 @@
 # QA lot 20 — filtres avancés du catalogue (CDC §6). Statique + API
 # (fixtures qa20 créées puis supprimées : rien ne reste dans la base)
 # + pnpm lint. Livré par lot20.py puis mis à jour par lot20b.py
-# (médias next/image + directives obsolètes). Ne pas éditer à la main.
+# (médias next/image + directives obsolètes) puis lot20c.py
+# (width/height sur chaque <Image>). Ne pas éditer à la main.
 set -e
 
 RACINE_SCRIPT=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd -P)
@@ -72,6 +73,23 @@ if [ "$RESIDUS" = "0" ]; then
   verifie "lot 20b : plus aucune directive eslint no-img-element obsolète (lint net)"
 else
   echo "ECHEC : $RESIDUS fichier(s) portent encore une directive no-img-element — relancez : python lot20b.py"
+  exit 1
+fi
+
+# --- Lot 20c : props width/height sur chaque <Image> ------------------------
+# Sans width/height (ni fill), next/image lance une ERREUR RUNTIME en DEV
+# (validation de get-img-props uniquement hors production) dès qu'un vrai
+# média est affiché : « Image with src ... is missing required "width"
+# property ». Chaque usage <Image> déclare donc width={...} height={...}
+# (les classes CSS continuent de piloter le rendu réel).
+TOTAL_IMG=$(grep -rh "<Image" "$FRONT/src" --include="*.tsx" 2>/dev/null | wc -l | tr -d ' ')
+# Forme JSX width={123} uniquement — les attributs SVG (width="18" dans
+# icones.tsx, etc.) sont en chaîne quoted et ne doivent PAS compter.
+AVEC_WIDTH=$(grep -rhE 'width=\{[0-9]+\}' "$FRONT/src" --include="*.tsx" 2>/dev/null | wc -l | tr -d ' ')
+if [ "$TOTAL_IMG" != "0" ] && [ "$TOTAL_IMG" = "$AVEC_WIDTH" ]; then
+  verifie "lot 20c : les $TOTAL_IMG usages <Image> déclarent width/height (erreur dev évitée)"
+else
+  echo "ECHEC : $TOTAL_IMG usages <Image> mais $AVEC_WIDTH avec width= — relancez : python lot20c.py"
   exit 1
 fi
 

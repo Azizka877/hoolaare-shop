@@ -346,6 +346,8 @@ function ContenuPaiement() {
                         alt=""
                         draggable={false}
                         className="h-full w-full object-contain p-3"
+                        width={224}
+                        height={112}
                       />
                     ) : (
                       <IconeMultiCanaux />

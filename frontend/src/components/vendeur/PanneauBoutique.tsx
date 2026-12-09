@@ -52,6 +52,8 @@ export default function PanneauBoutique({
               src={logo}
               alt={"Logo " + boutique.name}
               className="-mt-10 h-20 w-20 rounded-2xl border-4 border-white object-cover shadow-md"
+              width={80}
+              height={80}
             />
           ) : (
             <span className="-mt-10 flex h-20 w-20 items-center justify-center rounded-2xl border-4 border-white bg-sarcelle-600 text-2xl font-extrabold text-white shadow-md">

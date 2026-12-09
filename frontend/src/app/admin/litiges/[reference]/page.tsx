@@ -556,6 +556,8 @@ function GroupePieces({
                     src={url}
                     alt={"Preuve : " + (piece.legende || piece.nom_original)}
                     className="max-h-48 w-full rounded-xl border border-bordure object-contain"
+                    width={1200}
+                    height={900}
                   />
                 ) : piece.media_type === "video" && url ? (
                   <video

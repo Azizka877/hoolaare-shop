@@ -191,6 +191,8 @@ function ContenuProfil() {
               src={banniere}
               alt={"Bannière de " + boutique.name}
               className="h-full w-full object-cover"
+              width={1200}
+              height={300}
             />
           ) : null}
         </div>
@@ -202,6 +204,8 @@ function ContenuProfil() {
                   src={logo}
                   alt={"Logo de " + boutique.name}
                   className="h-full w-full object-cover"
+                  width={80}
+                  height={80}
                 />
               ) : (
                 initiales

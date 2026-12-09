@@ -30,6 +30,8 @@ export default function CarteProduit({ produit }: { produit: Produit }) {
             alt={produit.title}
             loading="lazy"
             className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+            width={1200}
+            height={900}
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-marine-100 via-marine-50 to-sarcelle-50">

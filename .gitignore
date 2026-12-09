@@ -48,3 +48,6 @@ une-photo*.jpg
 
 # backups locaux des patchs lot20b
 *.lot20b.bak
+
+# backups locaux des patchs lot20c
+*.lot20c.bak

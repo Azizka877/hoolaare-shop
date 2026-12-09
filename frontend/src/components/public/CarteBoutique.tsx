@@ -59,6 +59,8 @@ export default function CarteBoutique({
             src={logo}
             alt={"Logo de " + boutique.name}
             className="h-full w-full object-contain p-3"
+            width={192}
+            height={96}
           />
         ) : (
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/15 text-xl font-extrabold text-white">

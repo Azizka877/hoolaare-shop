@@ -175,6 +175,8 @@ export default function PagePanier() {
                       src={urlMedia(article.image) ?? ""}
                       alt={article.titre}
                       className="h-full w-full object-cover"
+                      width={96}
+                      height={96}
                     />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center">

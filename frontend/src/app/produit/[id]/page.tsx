@@ -159,6 +159,8 @@ function ContenuFiche() {
                 src={imagePrincipale}
                 alt={produit.title}
                 className="aspect-[4/3] w-full object-cover"
+                width={1200}
+                height={900}
               />
             ) : (
               <div className="flex aspect-[4/3] w-full items-center justify-center bg-gradient-to-br from-marine-100 via-marine-50 to-sarcelle-50">
@@ -185,6 +187,8 @@ function ContenuFiche() {
                   src={urlMedia(m.file) ?? ""}
                   alt={"Photo de " + produit.title}
                   className="h-20 w-20 shrink-0 rounded-xl border border-bordure object-cover"
+                  width={80}
+                  height={80}
                 />
               ))}
             </div>

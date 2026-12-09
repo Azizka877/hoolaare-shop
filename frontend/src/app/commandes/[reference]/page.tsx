@@ -1148,6 +1148,8 @@ function GaleriePieces({ pieces }: { pieces: PieceLitige[] }) {
               src={urlMedia(piece.fichier) ?? ""}
               alt={piece.legende || piece.nom_original}
               className="h-28 w-full object-cover"
+              width={448}
+              height={112}
             />
           ) : (
             <video
