@@ -364,6 +364,34 @@ export async function mesProduits(): Promise<Produit[]> {
   return apiJson<Produit[]>("/catalog/products/mine/");
 }
 
+// --- Tableau de bord vendeur (lot 21, CDC §7) -------------------------------
+
+export interface TableauDeBord {
+  kpi: {
+    nb_commandes: number;
+    chiffre_affaires: string;
+    produits_actifs: number;
+    taux_annulation: number;
+    nb_litiges_ouverts: number;
+    note_moyenne: string | null;
+    nb_avis: number;
+  };
+  paiements: {
+    attente: string;
+    protege: string;
+    litige: string;
+    libere: string;
+    rembourse: string;
+  };
+}
+
+/** KPI du tableau de bord : les montants sont agrégés PAR LIGNE de
+ * commande côté backend (une commande peut mélanger plusieurs boutiques)
+ * — RG-01 : le front n'effectue aucun calcul d'argent. */
+export async function tableauDeBord(): Promise<TableauDeBord> {
+  return apiJson<TableauDeBord>("/stores/tableau-bord/");
+}
+
 export interface DonneesProduit {
   category: number;
   title: string;

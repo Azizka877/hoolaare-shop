@@ -17,6 +17,7 @@ import {
   maBoutique,
   mesProduits,
   modifierBoutique,
+  tableauDeBord,
 } from "@/lib/api";
 import type { DonneesBoutique, DonneesProduit } from "@/lib/api";
 
@@ -49,6 +50,20 @@ export function useMesProduits() {
   return useQuery({
     queryKey: CLE_MES_PRODUITS,
     queryFn: mesProduits,
+    retry: false,
+  });
+}
+
+/** KPI du tableau de bord (lot 21, CDC §7) — recalculés en base à
+ * chaque requête côté backend ; cache court pour limiter les
+ * allers-retours sans afficher d'argent périmé. */
+export const CLE_TABLEAU_BORD = ["tableau-bord"] as const;
+
+export function useTableauDeBord() {
+  return useQuery({
+    queryKey: CLE_TABLEAU_BORD,
+    queryFn: tableauDeBord,
+    staleTime: 30_000,
     retry: false,
   });
 }
@@ -96,6 +111,7 @@ export function useCreerProduit() {
     },
     onSettled: () => {
       void client.invalidateQueries({ queryKey: CLE_MES_PRODUITS });
+      void client.invalidateQueries({ queryKey: CLE_TABLEAU_BORD });
     },
   });
 }
@@ -113,6 +129,7 @@ export function useChangerStatutProduit() {
     }) => changerStatutProduit(id, statut),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: CLE_MES_PRODUITS });
+      void client.invalidateQueries({ queryKey: CLE_TABLEAU_BORD });
     },
   });
 }
@@ -124,6 +141,7 @@ export function useArchiverProduit() {
     mutationFn: (id: number) => archiverProduit(id),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: CLE_MES_PRODUITS });
+      void client.invalidateQueries({ queryKey: CLE_TABLEAU_BORD });
     },
   });
 }

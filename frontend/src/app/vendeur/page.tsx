@@ -14,6 +14,7 @@ import { useMaBoutique, useMesProduits } from "@/hooks/useVendeur";
 import PanneauBoutique from "@/components/vendeur/PanneauBoutique";
 import PanneauLivraisons from "@/components/vendeur/PanneauLivraisons";
 import PanneauLitiges from "@/components/vendeur/PanneauLitiges";
+import TableauDeBord from "@/components/vendeur/TableauDeBord";
 import FormulaireBoutique from "@/components/vendeur/FormulaireBoutique";
 import FormulaireProduit from "@/components/vendeur/FormulaireProduit";
 import ListeMesProduits from "@/components/vendeur/ListeMesProduits";
@@ -135,6 +136,12 @@ export default function PageVendeur() {
             boutique={boutique}
             onModifier={() => setEditionBoutique(true)}
           />
+
+          {/* Lot 21 — tableau de bord (CDC §7) : commandes, chiffre
+          d'affaires, produits actifs, taux d'annulation, litiges,
+          évaluations et suivi des paiements. Les montants sont
+          recalculés en base à chaque chargement. */}
+          <TableauDeBord />
 
           {/* Lot 9 — commandes payées à expédier, colis en route, code de
           remise (RG-07 : la livraison exige la preuve de l'acheteur). */}
