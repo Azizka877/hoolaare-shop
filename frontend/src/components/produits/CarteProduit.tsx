@@ -5,6 +5,7 @@ import Link from "next/link";
 import { urlMedia } from "@/lib/api";
 import { formatFCFA } from "@/lib/format";
 import type { MediaProduit, Produit } from "@/types";
+import Image from "next/image";
 
 function premiereImage(medias?: MediaProduit[]): string | null {
   if (!medias || medias.length === 0) return null;
@@ -24,7 +25,7 @@ export default function CarteProduit({ produit }: { produit: Produit }) {
     >
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-marine-50">
         {image ? (
-          <img
+          <Image
             src={image}
             alt={produit.title}
             loading="lazy"

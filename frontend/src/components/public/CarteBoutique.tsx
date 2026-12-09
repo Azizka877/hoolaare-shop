@@ -9,6 +9,7 @@ import Link from "next/link";
 import { urlMedia } from "@/lib/api";
 import { formatDateFR } from "@/lib/format";
 import type { BoutiquePublique } from "@/types";
+import Image from "next/image";
 
 export const LIBELLES_STATUT_BOUTIQUE: Record<string, string> = {
   verifiee: "Vérifiée",
@@ -55,7 +56,7 @@ export default function CarteBoutique({
       <div className="flex h-24 items-center justify-center bg-gradient-to-br from-marine-800 via-marine-700 to-sarcelle-700">
         {logo ? (
           // eslint-disable-next-line @next/next/no-img-element -- média servi par le backend (même patron que les produits)
-          <img
+          <Image
             src={logo}
             alt={"Logo de " + boutique.name}
             className="h-full w-full object-contain p-3"

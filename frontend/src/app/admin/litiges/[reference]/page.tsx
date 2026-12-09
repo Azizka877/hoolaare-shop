@@ -27,6 +27,7 @@ import { useProfil } from "@/hooks/useAuth";
 import { formatFCFA, formatDateFR } from "@/lib/format";
 import { urlMedia } from "@/lib/api";
 import type { Litige, PieceLitige } from "@/lib/api";
+import Image from "next/image";
 
 /** Plafond de la décision motivée — reflète services.reglages()[« DECISION_MIN »]. */
 const DECISION_MIN = 20;
@@ -551,7 +552,7 @@ function GroupePieces({
             return (
               <li key={piece.id} className="space-y-1.5">
                 {piece.media_type === "image" && url ? (
-                  <img
+                  <Image
                     src={url}
                     alt={"Preuve : " + (piece.legende || piece.nom_original)}
                     className="max-h-48 w-full rounded-xl border border-bordure object-contain"

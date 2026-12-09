@@ -12,6 +12,7 @@ import BarreConfiance from "@/components/accueil/BarreConfiance";
 import CategoriesPopulaires from "@/components/accueil/CategoriesPopulaires";
 import CommentCaMarche from "@/components/accueil/CommentCaMarche";
 import AppelVendeur from "@/components/accueil/AppelVendeur";
+import FiltresAvances from "@/components/accueil/FiltresAvances";
 import Reveal from "@/components/accueil/Reveal";
 import { useCatalogue } from "@/hooks/useCatalogue";
 
@@ -35,6 +36,7 @@ function SqueletteCarte() {
 export default function PageAccueil() {
   const {
     categories,
+    localisations,
     produits,
     total,
     page,
@@ -48,6 +50,8 @@ export default function PageAccueil() {
     definirCategorie,
     definirEtat,
     definirTri,
+    definirAvances,
+    nbFiltresAvances,
     reinitialiser,
   } = useCatalogue();
 
@@ -138,6 +142,17 @@ export default function PageAccueil() {
               </span>
             </div>
           </Reveal>
+
+          {/* Lot 20 — filtres avancés (CDC §6) : prix, localisation,
+              disponibilité, niveau de vérification. Le panneau gère
+              son propre état d'ouverture ; les valeurs vivent dans
+              useCatalogue, comme les filtres simples. */}
+          <FiltresAvances
+            filtres={filtres}
+            localisations={localisations}
+            nbActifs={nbFiltresAvances}
+            definir={definirAvances}
+          />
         </div>
 
         {/* Résultats */}

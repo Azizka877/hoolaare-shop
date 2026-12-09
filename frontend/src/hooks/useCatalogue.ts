@@ -3,7 +3,7 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
-import { listerCategories, listerProduits } from "@/lib/api";
+import { listerCategories, listerLocalisations, listerProduits } from "@/lib/api";
 import { PRODUITS_PAR_PAGE } from "@/config";
 import type { TriProduits } from "@/types";
 
@@ -12,6 +12,13 @@ export interface FiltresCatalogue {
   categorie: string;
   etat: "" | "neuf" | "occasion";
   tri: TriProduits;
+  // Lot 20 — filtres avancés (CDC §6). Prix en chaînes (saisie libre,
+  // tolérance backend), booléens : n'envoyés au backend QUE si vrais.
+  prixMin: string;
+  prixMax: string;
+  localisation: string;
+  disponible: boolean;
+  verifies: boolean;
 }
 
 const FILTRES_INITIAUX: FiltresCatalogue = {
@@ -19,6 +26,11 @@ const FILTRES_INITIAUX: FiltresCatalogue = {
   categorie: "",
   etat: "",
   tri: "",
+  prixMin: "",
+  prixMax: "",
+  localisation: "",
+  disponible: false,
+  verifies: false,
 };
 
 const DELAI_FRAPPE_MS = 350;
@@ -47,6 +59,15 @@ export function useCatalogue() {
     staleTime: 10 * 60_000,
   });
 
+  // Lot 20 — villes du filtre « localisation » : liste du backend,
+  // quasi statique elle aussi (elle ne change que si des boutiques
+  // publient dans une nouvelle ville).
+  const localisationsQuery = useQuery({
+    queryKey: ["localisations"],
+    queryFn: listerLocalisations,
+    staleTime: 10 * 60_000,
+  });
+
   // Produits : une entrée de cache par combinaison (filtres, page) ;
   // revenir en arrière est instantané, les anciennes valeurs servent
   // de placeholder pendant la requête suivante.
@@ -58,6 +79,11 @@ export function useCatalogue() {
         categorie: filtres.categorie,
         etat: filtres.etat,
         tri: filtres.tri,
+        prixMin: filtres.prixMin,
+        prixMax: filtres.prixMax,
+        localisation: filtres.localisation,
+        disponible: filtres.disponible,
+        verifies: filtres.verifies,
         page,
       }),
     placeholderData: keepPreviousData,
@@ -94,6 +120,25 @@ export function useCatalogue() {
     setFiltres((f) => ({ ...f, tri }));
   }, []);
 
+  // Lot 20 — un seul point d'entrée pour le panneau de filtres avancés :
+  // le composant envoie les champs qu'il modifie, le reste est conservé.
+  const definirAvances = useCallback(
+    (partiel: Partial<FiltresCatalogue>) => {
+      setPage(1);
+      setFiltres((f) => ({ ...f, ...partiel }));
+    },
+    []
+  );
+
+  // Badge du bouton « Filtres avancés » : combien de critères avancés
+  // sont actifs (0 → le bouton reste neutre).
+  const nbFiltresAvances =
+    (filtres.prixMin ? 1 : 0) +
+    (filtres.prixMax ? 1 : 0) +
+    (filtres.localisation ? 1 : 0) +
+    (filtres.disponible ? 1 : 0) +
+    (filtres.verifies ? 1 : 0);
+
   const reinitialiser = useCallback(() => {
     setPage(1);
     setRecherche("");
@@ -102,6 +147,7 @@ export function useCatalogue() {
 
   return {
     categories: categoriesQuery.data ?? [],
+    localisations: localisationsQuery.data ?? [],
     produits: produitsQuery.data?.results ?? [],
     total,
     page,
@@ -115,6 +161,8 @@ export function useCatalogue() {
     definirCategorie,
     definirEtat,
     definirTri,
+    definirAvances,
+    nbFiltresAvances,
     reinitialiser,
   };
 }

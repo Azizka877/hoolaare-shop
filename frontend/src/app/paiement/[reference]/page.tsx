@@ -14,6 +14,7 @@ import {
 } from "@/hooks/usePaiement";
 import { formatFCFA } from "@/lib/format";
 import type { CanalPaiement } from "@/lib/api";
+import Image from "next/image";
 
 
 export default function PagePaiement() {
@@ -340,7 +341,7 @@ function ContenuPaiement() {
                   le canal, même sans savoir lire. */}
                   <span className={"flex h-28 items-center justify-center " + c.fond}>
                     {c.logo ? (
-                      <img
+                      <Image
                         src={c.logo}
                         alt=""
                         draggable={false}

@@ -16,6 +16,7 @@ import { urlMedia } from "@/lib/api";
 import { formatDateFR } from "@/lib/format";
 import { useBoutiquePublique, useProduitsBoutique } from "@/hooks/useBoutiques";
 import type { BoutiquePublique } from "@/types";
+import Image from "next/image";
 
 const NIVEAUX_CONFIANCE: {
   actif: (boutique: BoutiquePublique) => boolean;
@@ -187,7 +188,7 @@ function ContenuProfil() {
         <div className="relative h-36 bg-gradient-to-br from-marine-800 via-marine-700 to-sarcelle-700 sm:h-44">
           {banniere ? (
             // eslint-disable-next-line @next/next/no-img-element -- média servi par le backend
-            <img
+            <Image
               src={banniere}
               alt={"Bannière de " + boutique.name}
               className="h-full w-full object-cover"
@@ -199,7 +200,7 @@ function ContenuProfil() {
             <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-gradient-to-br from-marine-900 to-sarcelle-700 text-2xl font-extrabold text-white shadow-lg shadow-marine-900/20">
               {logo ? (
                 // eslint-disable-next-line @next/next/no-img-element -- média servi par le backend
-                <img
+                <Image
                   src={logo}
                   alt={"Logo de " + boutique.name}
                   className="h-full w-full object-cover"

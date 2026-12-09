@@ -8,6 +8,7 @@ import Link from "next/link";
 import { urlMedia } from "@/lib/api";
 import BadgeStatut from "@/components/vendeur/BadgeStatut";
 import type { Boutique } from "@/types";
+import Image from "next/image";
 
 interface ProprietesPanneauBoutique {
   boutique: Boutique;
@@ -48,7 +49,7 @@ export default function PanneauBoutique({
         <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
           {logo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <Image
               src={logo}
               alt={"Logo " + boutique.name}
               className="-mt-10 h-20 w-20 rounded-2xl border-4 border-white object-cover shadow-md"

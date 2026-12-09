@@ -21,6 +21,7 @@ import { apiJson, ErreurApi, urlMedia } from "@/lib/api";
 import { formatFCFA } from "@/lib/format";
 import { messageErreur, useAjouterAuPanier } from "@/hooks/usePanier";
 import type { Produit } from "@/types";
+import Image from "next/image";
 
 async function chargerProduit(id: string): Promise<Produit | null> {
   try {
@@ -155,7 +156,7 @@ function ContenuFiche() {
         <div className="space-y-3">
           <div className="overflow-hidden rounded-3xl border border-bordure bg-marine-50 shadow-sm">
             {imagePrincipale ? (
-              <img
+              <Image
                 src={imagePrincipale}
                 alt={produit.title}
                 className="aspect-[4/3] w-full object-cover"
@@ -180,7 +181,7 @@ function ContenuFiche() {
           {medias.length > 1 ? (
             <div className="flex gap-3 overflow-x-auto pb-1">
               {medias.map((m) => (
-                <img
+                <Image
                   key={m.id}
                   src={urlMedia(m.file) ?? ""}
                   alt={"Photo de " + produit.title}

@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.permissions import EstVendeur
 from apps.core.pagination import HoolaarePagination
+from apps.stores.models import Store
 
 from ..models import Category, Product
 from ..serializers import (
@@ -29,6 +30,26 @@ class CategorieListView(generics.ListAPIView):
     serializer_class = CategorieSerializer
     permission_classes = [AllowAny]
     pagination_class = None
+
+
+class LocalisationsView(APIView):
+    """GET public : localisations proposables au filtre catalogue (lot 20,
+    CDC §6 : « recherche par mot-clé, catégorie et localisation ») —
+    villes distinctes des boutiques qui ont au moins un produit publié.
+    Le front n'invente JAMAIS une liste de villes : elle vient du backend
+    (RG-01) et reste donc alignée sur le catalogue réel."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        localisations = (
+            Store.objects.exclude(location="")
+            .filter(products__statut="publie", products__is_available=True)
+            .values_list("location", flat=True)
+            .distinct()
+            .order_by("location")
+        )
+        return Response({"localisations": list(localisations)})
 
 
 class ProduitListCreateView(generics.ListCreateAPIView):
@@ -68,6 +89,35 @@ class ProduitListCreateView(generics.ListCreateAPIView):
         etat = self.request.query_params.get("etat")
         if etat:
             queryset = queryset.filter(etat=etat)
+        # Lot 20 — filtres avancés (CDC §6 : prix, localisation,
+        # disponibilité, niveau de vérification). Paramètres tolérants :
+        # une valeur non numérique pour prix_min/prix_max est ignorée
+        # (jamais d'erreur 500 sur une URL forgée).
+        prix_min = self.request.query_params.get("prix_min")
+        if prix_min:
+            try:
+                queryset = queryset.filter(price__gte=prix_min)
+            except (ValueError, ValidationError):
+                pass
+        prix_max = self.request.query_params.get("prix_max")
+        if prix_max:
+            try:
+                queryset = queryset.filter(price__lte=prix_max)
+            except (ValueError, ValidationError):
+                pass
+        localisation = self.request.query_params.get("localisation")
+        if localisation:
+            queryset = queryset.filter(store__location__icontains=localisation)
+        if self.request.query_params.get("disponible") in ("1", "true"):
+            # « Disponible » = réellement commandable : en stock ET à la
+            # vente — is_available est déjà dans le queryset de base, le
+            # filtre explicite garde l'intention lisible et sûre.
+            queryset = queryset.filter(stock__gt=0, is_available=True)
+        if self.request.query_params.get("verifies") in ("1", "true"):
+            # Niveau de vérification (CDC §17) : uniquement les boutiques
+            # contrôlées — le badge de confiance ne se déduit jamais côté
+            # client (RG-01).
+            queryset = queryset.filter(store__statut=Store.Statut.VERIFIEE)
         return queryset
 
     def create(self, request, *args, **kwargs):

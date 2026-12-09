@@ -36,6 +36,7 @@ import { urlMedia } from "@/lib/api";
 import type { Litige, PieceLitige } from "@/types";
 import { MOTIFS_LITIGE } from "@/types";
 import { formatDateFR, formatFCFA } from "@/lib/format";
+import Image from "next/image";
 
 const CLASSES_STATUT: Record<string, string> = {
   en_attente_paiement: "bg-marine-50 text-marine-700 border-marine-100",
@@ -1143,7 +1144,7 @@ function GaleriePieces({ pieces }: { pieces: PieceLitige[] }) {
           className="overflow-hidden rounded-xl border border-bordure bg-white"
         >
           {piece.media_type === "image" ? (
-            <img
+            <Image
               src={urlMedia(piece.fichier) ?? ""}
               alt={piece.legende || piece.nom_original}
               className="h-28 w-full object-cover"

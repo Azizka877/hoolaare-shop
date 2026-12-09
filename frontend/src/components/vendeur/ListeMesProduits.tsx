@@ -13,6 +13,7 @@ import {
 import { BanniereErreur } from "@/components/auth/Champ";
 import BadgeStatut from "@/components/vendeur/BadgeStatut";
 import type { Produit } from "@/types";
+import Image from "next/image";
 
 export default function ListeMesProduits({ produits }: { produits: Produit[] }) {
   const statutM = useChangerStatutProduit();
@@ -56,7 +57,7 @@ export default function ListeMesProduits({ produits }: { produits: Produit[] }) 
             >
               {vignette ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img
+                <Image
                   src={vignette}
                   alt=""
                   className="h-12 w-12 rounded-xl border border-bordure object-cover"

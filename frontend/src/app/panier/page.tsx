@@ -20,6 +20,7 @@ import {
 } from "@/hooks/usePanier";
 import { urlMedia } from "@/lib/api";
 import { formatFCFA } from "@/lib/format";
+import Image from "next/image";
 
 export default function PagePanier() {
   const router = useRouter();
@@ -171,7 +172,7 @@ export default function PagePanier() {
               >
                 <div className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-marine-50">
                   {article.image ? (
-                    <img
+                    <Image
                       src={urlMedia(article.image) ?? ""}
                       alt={article.titre}
                       className="h-full w-full object-cover"

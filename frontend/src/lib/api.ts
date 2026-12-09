@@ -218,6 +218,14 @@ export interface FiltresProduits {
   categorie?: string;
   etat?: string;
   tri?: string;
+  // Lot 20 — filtres avancés (CDC §6) : prix, localisation, disponibilité,
+  // niveau de vérification. Les prix restent des chaînes (saisie libre),
+  // le backend ignore une valeur non numérique sans erreur.
+  prixMin?: string;
+  prixMax?: string;
+  localisation?: string;
+  disponible?: boolean;
+  verifies?: boolean;
   page?: number;
 }
 
@@ -229,9 +237,26 @@ export async function listerProduits(
   if (filtres.categorie) params.set("category", filtres.categorie);
   if (filtres.etat) params.set("etat", filtres.etat);
   if (filtres.tri) params.set("ordering", filtres.tri);
+  // Lot 20 — filtres avancés : n'envoie JAMAIS les valeurs vides,
+  // le filtre par défaut doit rester « tout afficher ».
+  if (filtres.prixMin) params.set("prix_min", filtres.prixMin);
+  if (filtres.prixMax) params.set("prix_max", filtres.prixMax);
+  if (filtres.localisation) params.set("localisation", filtres.localisation);
+  if (filtres.disponible) params.set("disponible", "1");
+  if (filtres.verifies) params.set("verifies", "1");
   if (filtres.page && filtres.page > 1) params.set("page", String(filtres.page));
   const suffixe = params.toString() ? "?" + params.toString() : "";
   return apiJson<ResultatProduits>("/catalog/products/" + suffixe);
+}
+
+/** Lot 20 — villes distinctes des boutiques ayant au moins un produit
+ * publié : la liste du filtre « localisation » vient du backend (RG-01),
+ * jamais codée en dur côté client. */
+export async function listerLocalisations(): Promise<string[]> {
+  const donnees = await apiJson<{ localisations: string[] }>(
+    "/catalog/localisations/"
+  );
+  return donnees.localisations;
 }
 
 // --- Pages publiques (lot 17) : annuaire + profil boutique (CDC §15) ------
