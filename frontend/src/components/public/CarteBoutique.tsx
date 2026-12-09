@@ -52,16 +52,25 @@ export default function CarteBoutique({
       href={"/boutiques/" + boutique.slug}
       className="group flex h-full flex-col overflow-hidden rounded-2xl border border-bordure bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-lg hover:shadow-marine-900/5"
     >
-      {/* Bandeau logo / initiales */}
+      {/* Bandeau logo / initiales — lot 22 : gabarit UNIFORME. Sans ce
+          cadre fixe, object-contain dessinait chaque logo à la taille
+          propre de son ratio source (un carré paraissait minuscule au
+          centre du bandeau, une photo large le remplissait). Le logo vit
+          désormais dans la même boîte que le repli « initiales » : toutes
+          les cartes affichent exactement le même gabarit, sans
+          déformation ; le fond blanc rend lisibles les fichiers
+          transparents ou clairs. next/image conservé (width/height). */}
       <div className="flex h-24 items-center justify-center bg-gradient-to-br from-marine-800 via-marine-700 to-sarcelle-700">
         {logo ? (
-          <Image
-            src={logo}
-            alt={"Logo de " + boutique.name}
-            className="h-full w-full object-contain p-3"
-            width={192}
-            height={96}
-          />
+          <span className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl bg-white p-1 shadow-inner">
+            <Image
+              src={logo}
+              alt={"Logo de " + boutique.name}
+              className="h-full w-full object-contain"
+              width={192}
+              height={96}
+            />
+          </span>
         ) : (
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/15 text-xl font-extrabold text-white">
             {initiales}

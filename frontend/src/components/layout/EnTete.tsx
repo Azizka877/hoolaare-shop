@@ -201,7 +201,16 @@ export default function EnTete() {
                 {nbNonLus > 0 ? badgeCompteur(nbNonLus) : null}
               </Link>
               <PopoverNotifications />
-              <span className="flex items-center gap-2 rounded-lg bg-white/10 py-1 pl-1 pr-3">
+              {/* Lot 22 — le nom reste affiché (il identifie le compte
+                  connecté avant la déconnexion et porte le badge de
+                  rôle) ; une infobulle explicite le survol. */}
+              <span
+                className="flex items-center gap-2 rounded-lg bg-white/10 py-1 pl-1 pr-3"
+                title={
+                  "Connecté en tant que " + utilisateur.username + " (" +
+                  (LIBELLES_ROLE[utilisateur.role] ?? utilisateur.role) + ")"
+                }
+              >
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-sarcelle-500 text-xs font-bold text-white">
                   {utilisateur.username.charAt(0).toUpperCase()}
                 </span>
@@ -212,11 +221,27 @@ export default function EnTete() {
                   {LIBELLES_ROLE[utilisateur.role] ?? utilisateur.role}
                 </span>
               </span>
+              {/* Lot 22 — déconnexion : icône au libellé texte (même
+                  gabarit que panier / enveloppe). aria-label + title
+                  gardent l'action claire pour l'écran et la souris. */}
               <button
                 onClick={deconnecter}
-                className="rounded-lg px-3 py-1.5 text-sm font-semibold text-white/80 transition hover:bg-white/10 hover:text-white"
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
+                aria-label="Se déconnecter"
+                title="Se déconnecter"
               >
-                Déconnexion
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-5 w-5"
+                  aria-hidden="true"
+                >
+                  <path d="M8.25 9V5.25A2.25 2.25 0 0110.5 3h6a2.25 2.25 0 012.25 2.25v13.5A2.25 2.25 0 0116.5 21h-6a2.25 2.25 0 01-2.25-2.25V15M12 9l3 3m0 0l-3 3m3-3H2.25" />
+                </svg>
               </button>
             </>
           ) : (
@@ -323,11 +348,26 @@ export default function EnTete() {
                     {LIBELLES_ROLE[utilisateur.role as RoleUtilisateur] ?? utilisateur.role}
                   </span>
                 </p>
+                {/* Lot 22 — menu mobile : icône + libellé court. Une cible
+                    tactile icône-seule, sans contexte, serait ambiguë ;
+                    l'icône apporte l'esthétique, le libellé la clarté. */}
                 <button
                   onClick={deconnecter}
-                  className="rounded-lg bg-white/10 px-3 py-2 text-sm font-semibold text-white transition hover:bg-white/20"
+                  className="flex items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-sm font-semibold text-white transition hover:bg-white/20"
                 >
-                  Déconnexion
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-4 w-4"
+                    aria-hidden="true"
+                  >
+                    <path d="M8.25 9V5.25A2.25 2.25 0 0110.5 3h6a2.25 2.25 0 012.25 2.25v13.5A2.25 2.25 0 0116.5 21h-6a2.25 2.25 0 01-2.25-2.25V15M12 9l3 3m0 0l-3 3m3-3H2.25" />
+                  </svg>
+                  Se déconnecter
                 </button>
               </>
             ) : (
