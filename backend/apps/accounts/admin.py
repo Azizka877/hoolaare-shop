@@ -28,3 +28,9 @@ class SellerProfileAdmin(admin.ModelAdmin):
     )
     list_filter = ("is_identity_verified", "is_store_checked")
     search_fields = ("user__username", "id_type")
+
+
+# --- Lot 31 : adresses (CDC §6) ---
+from .models import Adresse
+
+admin.site.register(Adresse)

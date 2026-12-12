@@ -55,3 +55,31 @@ class SellerProfile(models.Model):
 
     def __str__(self):
         return f"Vendeur : {self.user.username}"
+
+
+# --- Lot 31 : adresses de livraison (CDC §6) --------------------------------
+
+class Adresse(models.Model):
+    """Adresse de livraison / point de retrait d'un utilisateur (CDC §6)."""
+
+    utilisateur = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="adresses",
+    )
+    libelle = models.CharField("Libellé", max_length=60)  # Maison, Atelier, Dépôt…
+    destinataire = models.CharField("Destinataire", max_length=80)
+    telephone = models.CharField("Téléphone", max_length=20)
+    ville = models.CharField("Ville", max_length=60)
+    quartier = models.CharField("Quartier / rue", max_length=160)
+    principale = models.BooleanField("Adresse principale", default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-principale", "-updated_at")
+        verbose_name = "Adresse"
+        verbose_name_plural = "Adresses"
+
+    def __str__(self):
+        return f"{self.libelle} — {self.ville} ({self.utilisateur.username})"

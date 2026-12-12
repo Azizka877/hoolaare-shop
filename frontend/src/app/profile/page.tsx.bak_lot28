@@ -1,0 +1,319 @@
+"use client";
+
+// Lot 26 — page /profile : lecture + édition (CDC §6), style aligné sur la
+// page d'accueil (bandeau avec le même dégradé subtil).
+// - Non connecté -> redirection /connexion.
+// - PATCH /api/v1/auth/me/ embarqué ici (refresh de token automatique) ;
+//   erreurs DRF champ par champ sous chaque input.
+// - Le CSS vient de la feuille globale (globals.css) : aucun import local.
+// Typage LOCAL et tolérant : aucune dépendance aux types de lib/api.ts.
+
+import { FormEvent, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { profil } from "../../lib/api";
+
+type InfosUtilisateur = {
+  id?: number;
+  username?: string;
+  email?: string;
+  phone?: string;
+  first_name?: string;
+  last_name?: string;
+  role?: string;
+  is_phone_verified?: boolean;
+  date_joined?: string;
+};
+
+// Chargement via votre client API existant (fonction « profil » détectée).
+function chargerProfil(): Promise<InfosUtilisateur> {
+  return profil().then((u) => u as unknown as InfosUtilisateur);
+}
+
+// PATCH /auth/me/ avec refresh de token automatique ; renvoie la réponse brute
+// { ok, statut, corps } pour afficher les erreurs DRF champ par champ.
+async function envoyerPatch(
+  donnees: Record<string, string>
+): Promise<{ ok: boolean; statut: number; corps: unknown }> {
+  const API_BASE = "http://localhost:8000/api/v1";
+  const access = window.localStorage.getItem("hoolaare_access") || "";
+  const entetes: Record<string, string> = { "Content-Type": "application/json" };
+  if (access) entetes.Authorization = "Bearer " + access;
+  let reponse = await fetch(API_BASE + "/auth/me/", {
+    method: "PATCH",
+    headers: entetes,
+    body: JSON.stringify(donnees),
+  });
+  if (reponse.status === 401 && access) {
+    const refresh = window.localStorage.getItem("hoolaare_refresh");
+    if (refresh) {
+      const rep = await fetch(API_BASE + "/auth/token/refresh/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh: refresh }),
+      });
+      if (rep.ok) {
+        const jetons = (await rep.json()) as { access: string };
+        window.localStorage.setItem("hoolaare_access", jetons.access);
+        entetes.Authorization = "Bearer " + jetons.access;
+        reponse = await fetch(API_BASE + "/auth/me/", {
+          method: "PATCH",
+          headers: entetes,
+          body: JSON.stringify(donnees),
+        });
+      }
+    }
+  }
+  let corps: unknown = null;
+  try {
+    corps = await reponse.json();
+  } catch {
+    corps = null;
+  }
+  return { ok: reponse.ok, statut: reponse.status, corps: corps };
+}
+
+function initiales(u: InfosUtilisateur): string {
+  const prenom = (u.first_name || "").trim();
+  const nom = (u.last_name || "").trim();
+  if (prenom || nom) {
+    return ((prenom[0] || "") + (nom[0] || "")).toUpperCase();
+  }
+  return (u.username || "?").slice(0, 2).toUpperCase();
+}
+
+function formatDate(iso?: string): string {
+  if (!iso) return "—";
+  try {
+    return new Date(iso).toLocaleDateString("fr-FR", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+  } catch {
+    return iso;
+  }
+}
+
+export default function PageProfil() {
+  const router = useRouter();
+  const [utilisateur, setUtilisateur] = useState<InfosUtilisateur | null>(null);
+  const [charge, setCharge] = useState(true);
+
+  const [mode, setMode] = useState<"lecture" | "edition">("lecture");
+  const [prenom, setPrenom] = useState("");
+  const [nom, setNom] = useState("");
+  const [email, setEmail] = useState("");
+  const [telephone, setTelephone] = useState("");
+  const [erreurs, setErreurs] = useState<Record<string, string>>({});
+  const [erreurGlobale, setErreurGlobale] = useState("");
+  const [succes, setSucces] = useState("");
+  const [enregistre, setEnregistre] = useState(false);
+
+  useEffect(() => {
+    chargerProfil()
+      .then((u) => setUtilisateur(u))
+      .catch(() => router.replace("/connexion"))
+      .finally(() => setCharge(false));
+  }, [router]);
+
+  function ouvrirEdition() {
+    setPrenom(utilisateur?.first_name || "");
+    setNom(utilisateur?.last_name || "");
+    setEmail(utilisateur?.email || "");
+    setTelephone(utilisateur?.phone || "");
+    setErreurs({});
+    setErreurGlobale("");
+    setSucces("");
+    setMode("edition");
+  }
+
+  async function enregistrer(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setEnregistre(true);
+    setErreurs({});
+    setErreurGlobale("");
+    setSucces("");
+    try {
+      const resultat = await envoyerPatch({
+        first_name: prenom,
+        last_name: nom,
+        email: email,
+        phone: telephone,
+      });
+      if (resultat.ok) {
+        setSucces("Profil mis à jour.");
+        try {
+          setUtilisateur(await chargerProfil());
+        } catch {
+          // session expirée pendant la sauvegarde : on reste sur la fiche
+        }
+        setMode("lecture");
+      } else {
+        const corps = (resultat.corps || {}) as Record<string, unknown>;
+        const parChamp: Record<string, string> = {};
+        let globale = "";
+        for (const [cle, valeur] of Object.entries(corps)) {
+          const message = Array.isArray(valeur)
+            ? valeur.join(" ")
+            : typeof valeur === "string"
+              ? valeur
+              : "";
+          if (!message) continue;
+          if (["first_name", "last_name", "email", "phone"].includes(cle)) {
+            parChamp[cle] = message;
+          } else {
+            globale = globale ? globale + " " + message : message;
+          }
+        }
+        setErreurs(parChamp);
+        setErreurGlobale(
+          globale || "Erreur " + resultat.statut + " : modification refusée."
+        );
+      }
+    } catch {
+      setErreurGlobale("Réseau inaccessible : vérifiez que le backend est lancé.");
+    }
+    setEnregistre(false);
+  }
+
+  return (
+    <main className="h-page">
+
+      <div className="h-profil-hero">
+        <h1 className="h-title">Mon profil</h1>
+        <p className="h-mut">
+          {mode === "lecture"
+            ? "Vos informations personnelles."
+            : "Modifiez vos informations puis enregistrez."}
+        </p>
+      </div>
+
+      {charge ? (
+        <p className="h-mut">Chargement...</p>
+      ) : mode === "lecture" && utilisateur ? (
+        <section className="h-profil">
+          <div className="h-profil-entete">
+            <span className="h-avatar">{initiales(utilisateur)}</span>
+            <div className="h-profil-entete-infos">
+              <strong>{utilisateur.username}</strong>
+              <div className="h-profil-badges">
+                {utilisateur.role ? (
+                  <span className="h-badge">{utilisateur.role}</span>
+                ) : null}
+                {utilisateur.is_phone_verified ? (
+                  <span className="h-badge h-badge-verifiee">Téléphone vérifié</span>
+                ) : (
+                  <span className="h-badge h-badge-en_attente">
+                    Téléphone non vérifié
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <dl className="h-profil-champs">
+            <div className="h-profil-champ">
+              <dt className="h-profil-nom">Prénom</dt>
+              <dd className="h-profil-valeur">{utilisateur.first_name || "—"}</dd>
+            </div>
+            <div className="h-profil-champ">
+              <dt className="h-profil-nom">Nom</dt>
+              <dd className="h-profil-valeur">{utilisateur.last_name || "—"}</dd>
+            </div>
+            <div className="h-profil-champ">
+              <dt className="h-profil-nom">Email</dt>
+              <dd className="h-profil-valeur">{utilisateur.email || "—"}</dd>
+            </div>
+            <div className="h-profil-champ">
+              <dt className="h-profil-nom">Téléphone</dt>
+              <dd className="h-profil-valeur">{utilisateur.phone || "—"}</dd>
+            </div>
+            <div className="h-profil-champ">
+              <dt className="h-profil-nom">Membre depuis</dt>
+              <dd className="h-profil-valeur">{formatDate(utilisateur.date_joined)}</dd>
+            </div>
+          </dl>
+
+          <div className="h-profil-actions">
+            <button type="button" className="h-btn" onClick={ouvrirEdition}>
+              Modifier
+            </button>
+          </div>
+
+          {succes ? <p className="h-succes">{succes}</p> : null}
+        </section>
+      ) : mode === "edition" ? (
+        <form className="h-profil" onSubmit={enregistrer}>
+          {erreurGlobale ? <p className="h-erreur">{erreurGlobale}</p> : null}
+
+          <label className="h-label">
+            Prénom
+            <input
+              className="h-input"
+              value={prenom}
+              onChange={(e) => setPrenom(e.target.value)}
+              placeholder="Votre prénom"
+            />
+            {erreurs.first_name ? (
+              <span className="h-champ-erreur">{erreurs.first_name}</span>
+            ) : null}
+          </label>
+
+          <label className="h-label">
+            Nom
+            <input
+              className="h-input"
+              value={nom}
+              onChange={(e) => setNom(e.target.value)}
+              placeholder="Votre nom"
+            />
+            {erreurs.last_name ? (
+              <span className="h-champ-erreur">{erreurs.last_name}</span>
+            ) : null}
+          </label>
+
+          <label className="h-label">
+            Email
+            <input
+              className="h-input"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="exemple@mail.com"
+            />
+            {erreurs.email ? (
+              <span className="h-champ-erreur">{erreurs.email}</span>
+            ) : null}
+          </label>
+
+          <label className="h-label">
+            Téléphone
+            <input
+              className="h-input"
+              value={telephone}
+              onChange={(e) => setTelephone(e.target.value)}
+              placeholder="+221 77 123 45 67"
+            />
+            {erreurs.phone ? (
+              <span className="h-champ-erreur">{erreurs.phone}</span>
+            ) : null}
+          </label>
+
+          <div className="h-profil-actions">
+            <button type="submit" className="h-btn" disabled={enregistre}>
+              {enregistre ? "Enregistrement..." : "Enregistrer"}
+            </button>
+            <button
+              type="button"
+              className="h-btn h-btn-sec"
+              onClick={() => setMode("lecture")}
+              disabled={enregistre}
+            >
+              Annuler
+            </button>
+          </div>
+        </form>
+      ) : null}
+    </main>
+  );
+}

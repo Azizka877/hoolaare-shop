@@ -3,6 +3,8 @@
 // à mettre à jour en même temps que le backend.
 
 export interface Utilisateur {
+  first_name: string;
+  last_name: string;
   id: number;
   username: string;
   email: string;

@@ -57,3 +57,6 @@ SIMPLE_JWT = {
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
+
+# --- Lot 30/31 : date réelle de dernière connexion (page profil) ---
+SIMPLE_JWT["UPDATE_LAST_LOGIN"] = True

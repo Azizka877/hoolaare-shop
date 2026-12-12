@@ -1,0 +1,389 @@
+"use client";
+
+import Link from "next/link";
+import { FormEvent, useEffect, useState } from "react";
+import { ErreurApi, Utilisateur, apiFetch, profil } from "../../lib/api";
+
+// Le lot 23 a ajouté first_name / last_name côté API : on étend le type
+// Utilisateur sans toucher à src/lib/api.ts.
+type InfosProfil = Utilisateur & {
+  first_name?: string | null;
+  last_name?: string | null;
+};
+
+type ErreursChamps = Record<string, string>;
+
+const LIBELLES_ROLES: Record<string, string> = {
+  acheteur: "Acheteur",
+  vendeur: "Vendeur",
+};
+
+function formaterDate(valeur?: string): string {
+  if (!valeur) return "—";
+  const date = new Date(valeur);
+  if (isNaN(date.getTime())) return valeur;
+  return date.toLocaleDateString("fr-FR", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+function initiales(u: InfosProfil): string {
+  const p = (u.first_name || "").trim();
+  const n = (u.last_name || "").trim();
+  const lettres = ((p[0] || "") + (n[0] || "")).toUpperCase();
+  if (lettres) return lettres;
+  return (u.username || "..").slice(0, 2).toUpperCase();
+}
+
+// Les erreurs DRF arrivent sous la forme { champ: ["message"] } ou { detail }.
+function lireErreurs400(corps: unknown): { champs: ErreursChamps; globale: string } {
+  const champs: ErreursChamps = {};
+  let globale = "";
+  if (corps && typeof corps === "object" && !Array.isArray(corps)) {
+    for (const [cle, valeur] of Object.entries(corps as Record<string, unknown>)) {
+      const message = Array.isArray(valeur) ? String(valeur[0]) : String(valeur);
+      if (cle === "detail" || cle === "non_field_errors") {
+        if (!globale) globale = message;
+      } else {
+        champs[cle] = message;
+      }
+    }
+  }
+  if (!globale && Object.keys(champs).length === 0) {
+    globale = "Modification refusée — vérifiez les valeurs saisies.";
+  }
+  return { champs, globale };
+}
+
+export default function PageProfil() {
+  const [utilisateur, setUtilisateur] = useState<InfosProfil | null>(null);
+  const [chargement, setChargement] = useState(true);
+  const [nonConnecte, setNonConnecte] = useState(false);
+  const [erreurChargement, setErreurChargement] = useState("");
+
+  const [mode, setMode] = useState<"lecture" | "edition">("lecture");
+  const [prenom, setPrenom] = useState("");
+  const [nom, setNom] = useState("");
+  const [email, setEmail] = useState("");
+  const [telephone, setTelephone] = useState("");
+  const [occupe, setOccupe] = useState(false);
+  const [erreursChamps, setErreursChamps] = useState<ErreursChamps>({});
+  const [erreurGlobale, setErreurGlobale] = useState("");
+  const [succes, setSucces] = useState("");
+
+  async function charger() {
+    setChargement(true);
+    setNonConnecte(false);
+    setErreurChargement("");
+    try {
+      const u = await profil();
+      setUtilisateur(u as InfosProfil);
+    } catch (err) {
+      if (err instanceof ErreurApi && err.statut === 401) {
+        setNonConnecte(true);
+        setUtilisateur(null);
+      } else {
+        setErreurChargement("Impossible de charger le profil (backend allumé ?).");
+      }
+    } finally {
+      setChargement(false);
+    }
+  }
+
+  useEffect(() => {
+    charger();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function remplirFormulaire(u: InfosProfil) {
+    setPrenom(u.first_name || "");
+    setNom(u.last_name || "");
+    setEmail(u.email || "");
+    setTelephone(u.phone || "");
+  }
+
+  function passerEnEdition() {
+    if (utilisateur) remplirFormulaire(utilisateur);
+    setErreursChamps({});
+    setErreurGlobale("");
+    setSucces("");
+    setMode("edition");
+  }
+
+  function annuler() {
+    setErreursChamps({});
+    setErreurGlobale("");
+    setMode("lecture");
+  }
+
+  async function enregistrer(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setOccupe(true);
+    setErreursChamps({});
+    setErreurGlobale("");
+    setSucces("");
+    try {
+      const reponse = await apiFetch("/auth/me/", {
+        method: "PATCH",
+        body: JSON.stringify({
+          first_name: prenom.trim(),
+          last_name: nom.trim(),
+          email: email.trim(),
+          phone: telephone.trim(),
+        }),
+      });
+      if (!reponse.ok) {
+        let corps: unknown = null;
+        try {
+          corps = await reponse.json();
+        } catch {
+          corps = null;
+        }
+        if (reponse.status === 400) {
+          const { champs, globale } = lireErreurs400(corps);
+          setErreursChamps(champs);
+          setErreurGlobale(globale);
+        } else if (reponse.status === 401) {
+          setNonConnecte(true);
+        } else {
+          setErreurGlobale("Erreur " + reponse.status + " : modification refusée.");
+        }
+        return;
+      }
+      const u = (await reponse.json()) as InfosProfil;
+      setUtilisateur(u);
+      setMode("lecture");
+      setSucces("Profil mis à jour.");
+    } catch {
+      setErreurGlobale("Impossible de contacter le serveur (backend allumé ?).");
+    } finally {
+      setOccupe(false);
+    }
+  }
+
+  const valeurOuTiret = (valeur?: string | null): string => {
+    const t = (valeur || "").trim();
+    return t ? t : "—";
+  };
+  const classeValeur = (valeur?: string | null): string =>
+    "hp-valeur" + ((valeur || "").trim() ? "" : " hp-valeur-vide");
+
+  return (
+    <main className="h-page">
+      <nav className="h-nav">
+        <Link className="h-brand" href="/">
+          Hoolaare Shop
+        </Link>
+        <div className="h-nav-liens">
+          <Link href="/">Catalogue</Link>
+          <Link href="/commandes">Mes commandes</Link>
+          <Link href="/connexion">Connexion</Link>
+          <Link href="/inscription">Inscription</Link>
+          <Link href="/vendeur">Espace vendeur</Link>
+        </div>
+      </nav>
+
+      <header className="hp-entete">
+        <h1 className="h-title">Mon profil</h1>
+        <p className="hp-entete-texte">
+          Vos informations personnelles et l&apos;état de votre compte.
+        </p>
+      </header>
+
+      {chargement ? <p className="h-mut">Chargement...</p> : null}
+
+      {!chargement && erreurChargement ? (
+        <div className="h-card hp-carte">
+          <p className="h-erreur">{erreurChargement}</p>
+          <div className="hp-actions">
+            <button type="button" className="h-btn h-btn-sec" onClick={charger}>
+              Réessayer
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {!chargement && nonConnecte ? (
+        <div className="h-card hp-carte">
+          <p>
+            Vous n&apos;êtes pas connecté — connectez-vous pour consulter et
+            modifier votre profil.
+          </p>
+          <div className="hp-actions">
+            <Link className="h-btn" href="/connexion">
+              Se connecter
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      {!chargement && utilisateur ? (
+        <div className="hp-grille">
+          <section className="h-card hp-carte">
+            <div className="hp-carte-entete">
+              <h2 className="hp-carte-titre">Informations personnelles</h2>
+              {mode === "lecture" ? (
+                <button type="button" className="h-btn" onClick={passerEnEdition}>
+                  Modifier
+                </button>
+              ) : null}
+            </div>
+
+            {succes && mode === "lecture" ? <p className="h-succes">{succes}</p> : null}
+            {erreurGlobale ? <p className="h-erreur">{erreurGlobale}</p> : null}
+
+            {mode === "lecture" ? (
+              <>
+                <dl className="hp-liste">
+                  <div className="hp-ligne">
+                    <dt className="hp-terme">Prénom</dt>
+                    <dd className={classeValeur(utilisateur.first_name)}>
+                      {valeurOuTiret(utilisateur.first_name)}
+                    </dd>
+                  </div>
+                  <div className="hp-ligne">
+                    <dt className="hp-terme">Nom</dt>
+                    <dd className={classeValeur(utilisateur.last_name)}>
+                      {valeurOuTiret(utilisateur.last_name)}
+                    </dd>
+                  </div>
+                  <div className="hp-ligne">
+                    <dt className="hp-terme">Email</dt>
+                    <dd className={classeValeur(utilisateur.email)}>
+                      {valeurOuTiret(utilisateur.email)}
+                    </dd>
+                  </div>
+                  <div className="hp-ligne">
+                    <dt className="hp-terme">Téléphone</dt>
+                    <dd className={classeValeur(utilisateur.phone)}>
+                      {valeurOuTiret(utilisateur.phone)}
+                    </dd>
+                  </div>
+                  <div className="hp-ligne">
+                    <dt className="hp-terme">Membre depuis</dt>
+                    <dd className="hp-valeur">{formaterDate(utilisateur.date_joined)}</dd>
+                  </div>
+                </dl>
+                <p className="hp-note">
+                  Le nom d&apos;utilisateur <strong>@{utilisateur.username}</strong>{" "}
+                  identifie votre compte et ne peut pas être modifié.
+                </p>
+              </>
+            ) : (
+              <form onSubmit={enregistrer} noValidate>
+                <label className="h-label hp-champ">
+                  Prénom
+                  <input
+                    className="h-input"
+                    value={prenom}
+                    onChange={(e) => setPrenom(e.target.value)}
+                    placeholder="Votre prénom"
+                    autoComplete="given-name"
+                  />
+                  {erreursChamps.first_name ? (
+                    <span className="hp-champ-erreur">{erreursChamps.first_name}</span>
+                  ) : null}
+                </label>
+                <label className="h-label hp-champ">
+                  Nom
+                  <input
+                    className="h-input"
+                    value={nom}
+                    onChange={(e) => setNom(e.target.value)}
+                    placeholder="Votre nom"
+                    autoComplete="family-name"
+                  />
+                  {erreursChamps.last_name ? (
+                    <span className="hp-champ-erreur">{erreursChamps.last_name}</span>
+                  ) : null}
+                </label>
+                <label className="h-label hp-champ">
+                  Email
+                  <input
+                    className="h-input"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="ex. : aziz.ka@exemple.sn"
+                    autoComplete="email"
+                  />
+                  {erreursChamps.email ? (
+                    <span className="hp-champ-erreur">{erreursChamps.email}</span>
+                  ) : null}
+                </label>
+                <label className="h-label hp-champ">
+                  Téléphone
+                  <input
+                    className="h-input"
+                    type="tel"
+                    value={telephone}
+                    onChange={(e) => setTelephone(e.target.value)}
+                    placeholder="+221 77 123 45 67"
+                    autoComplete="tel"
+                  />
+                  {erreursChamps.phone ? (
+                    <span className="hp-champ-erreur">{erreursChamps.phone}</span>
+                  ) : null}
+                </label>
+                <div className="hp-actions">
+                  <button className="h-btn" type="submit" disabled={occupe}>
+                    {occupe ? "Enregistrement..." : "Enregistrer"}
+                  </button>
+                  <button type="button" className="h-btn h-btn-sec" onClick={annuler}>
+                    Annuler
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
+
+          <aside className="hp-colonne">
+            <section className="h-card hp-carte hp-carte-identite">
+              <div className="hp-avatar">{initiales(utilisateur)}</div>
+              <p className="hp-identite-nom">
+                {[utilisateur.first_name, utilisateur.last_name]
+                  .filter(Boolean)
+                  .join(" ") || utilisateur.username}
+              </p>
+              <p className="hp-identite-pseudo">@{utilisateur.username}</p>
+              <div className="hp-badges">
+                <span className="h-badge">
+                  {LIBELLES_ROLES[utilisateur.role || ""] || utilisateur.role}
+                </span>
+                {utilisateur.is_phone_verified ? (
+                  <span className="h-badge h-badge-verifiee">Téléphone vérifié</span>
+                ) : (
+                  <span className="h-badge h-badge-en_attente">Téléphone non vérifié</span>
+                )}
+              </div>
+            </section>
+
+            <section className="h-card hp-carte">
+              <h2 className="hp-carte-titre">Sécurité et vérifications</h2>
+              <ul className="hp-avenir">
+                <li>
+                  <span>Modifier mon mot de passe</span>
+                  <span className="h-badge h-badge-en_attente">Bientôt</span>
+                </li>
+                <li>
+                  <span>Renvoyer un code SMS</span>
+                  <span className="h-badge h-badge-en_attente">Bientôt</span>
+                </li>
+                <li>
+                  <span>Gérer mes adresses de livraison</span>
+                  <span className="h-badge h-badge-en_attente">Bientôt</span>
+                </li>
+              </ul>
+              <p className="hp-note">
+                Ces fonctions du cahier des charges arrivent dans une prochaine
+                mise à jour.
+              </p>
+            </section>
+          </aside>
+        </div>
+      ) : null}
+    </main>
+  );
+}

@@ -1,0 +1,65 @@
+import re
+from django.contrib.auth.password_validation import validate_password
+from rest_framework import serializers
+
+from .models import User
+from .services import creer_utilisateur
+
+
+class InscriptionSerializer(serializers.Serializer):
+    """Inscription acheteur/vendeur (CDC §8 : téléphone/email + mot de passe)."""
+
+    username = serializers.CharField(max_length=150)
+    email = serializers.EmailField(required=False, allow_blank=True, default="")
+    phone = serializers.CharField(max_length=20, required=False, allow_blank=True, default="")
+    role = serializers.ChoiceField(
+        choices=[("acheteur", "Acheteur"), ("vendeur", "Vendeur")],
+        default="acheteur",
+    )
+    password = serializers.CharField(write_only=True, min_length=8)
+
+    def validate_username(self, value):
+        if User.objects.filter(username__iexact=value).exists():
+            raise serializers.ValidationError("Ce nom d'utilisateur est déjà pris.")
+        return value
+
+    def validate_password(self, value):
+        validate_password(value)
+        return value
+
+    def create(self, validated_data):
+        return creer_utilisateur(**validated_data)
+
+
+class UtilisateurSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ("id", "username", "first_name", "last_name", "email", "phone", "role", "is_phone_verified", "date_joined")
+        read_only_fields = fields
+
+
+class MonProfilSerializer(serializers.ModelSerializer):
+    """PATCH /api/v1/auth/me/ — champs du profil modifiables par l'utilisateur (CDC §6).
+
+    Modifiables : prénom, nom, email, téléphone.
+    Non modifiables ici (lecture seule) : username, rôle, statut de vérification.
+    Le changement de téléphone déclenchera une re-vérification OTP dans un lot ultérieur.
+    """
+
+    class Meta:
+        model = User
+        fields = ("first_name", "last_name", "email", "phone")
+
+    def validate_email(self, value):
+        return (value or "").strip().lower()
+
+    def validate_phone(self, value):
+        valeur = (value or "").strip()
+        if valeur:
+            autorises = set("+0123456789 ().-")
+            if not (set(valeur) <= autorises and any(c.isdigit() for c in valeur)
+                    and 6 <= len(valeur) <= 20):
+                raise serializers.ValidationError(
+                    "Numéro de téléphone invalide (ex. : +221 77 123 45 67)."
+                )
+        return valeur
