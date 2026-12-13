@@ -1,7 +1,10 @@
 "use client";
 
 // En-tête global : marine #1F3A5F, sticky, responsive.
-// Mobile-first : menu hamburger sous 768px, liens inline au-delà.
+// Lot 36 — mobile-first : menu hamburger sous 1024px (lg), liens
+// inline au-delà : la barre bureau déborde entre 768 et 1024 (libellés
+// cassés sur deux lignes, nom d'utilisateur coupé), le menu mobile
+// existant prend le relais sur toute cette bande.
 // L'état d'authentification vient de la requête TanStack ['profil'] (aucune recopie).
 // Lot 7 — icône panier avec badge (nb d'articles, requête ['panier'])
 // et lien « Mes commandes » pour les comptes connectés ; la ligne
@@ -58,7 +61,7 @@ function Logo({ compact = false }: { compact?: boolean }) {
 }
 
 const CLASSES_LIEN = (actif: boolean) =>
-  "rounded-lg px-3 py-1.5 text-sm font-semibold transition " +
+  "rounded-lg px-3 py-1.5 text-sm font-semibold whitespace-nowrap transition " +
   (actif
     ? "bg-white/15 text-white"
     : "text-white/80 hover:bg-white/10 hover:text-white");
@@ -143,7 +146,7 @@ export default function EnTete() {
         <Logo />
 
         {/* Liens principaux — bureau */}
-        <nav className="hidden items-center gap-1 md:flex" aria-label="Principal">
+        <nav className="hidden items-center gap-1 lg:flex" aria-label="Principal">
           {liens.map((lien) => (
             <Link key={lien.href} href={lien.href} className={CLASSES_LIEN(chemin === lien.href)}>
               {lien.libelle}
@@ -152,7 +155,7 @@ export default function EnTete() {
         </nav>
 
         {/* Zone auth — bureau */}
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="hidden items-center gap-1 lg:flex">
           {statut === "chargement" ? (
             <span className="h-8 w-40 animate-pulse rounded-lg bg-white/10" aria-hidden="true" />
           ) : estConnecte ? (
@@ -205,7 +208,7 @@ export default function EnTete() {
                   connecté avant la déconnexion et porte le badge de
                   rôle) ; une infobulle explicite le survol. */}
               <span
-                className="flex items-center gap-2 rounded-lg bg-white/10 py-1 pl-1 pr-3"
+                className="flex min-w-0 items-center gap-2 rounded-lg bg-white/10 py-1 pl-1 pr-3"
                 title={
                   "Connecté en tant que " + utilisateur.username + " (" +
                   (LIBELLES_ROLE[utilisateur.role] ?? utilisateur.role) + ")"
@@ -214,10 +217,10 @@ export default function EnTete() {
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-sarcelle-500 text-xs font-bold text-white">
                   {utilisateur.username.charAt(0).toUpperCase()}
                 </span>
-                <span className="text-sm font-semibold text-white">
+                <span className="max-w-28 truncate text-sm font-semibold text-white">
                   {utilisateur.username}
                 </span>
-                <span className="rounded-full bg-marine-900/60 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-sarcelle-300">
+                <span className="hidden rounded-full bg-marine-900/60 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-sarcelle-300 xl:inline">
                   {LIBELLES_ROLE[utilisateur.role] ?? utilisateur.role}
                 </span>
               </span>
@@ -263,7 +266,7 @@ export default function EnTete() {
         </div>
 
         {/* Panier compact + hamburger — mobile */}
-        <div className="flex items-center gap-1 md:hidden">
+        <div className="flex items-center gap-1 lg:hidden">
           {estConnecte ? (
             <Link
               href="/panier"
@@ -307,7 +310,7 @@ export default function EnTete() {
 
       {/* Menu mobile */}
       {menuOuvert ? (
-        <div className="border-t border-white/10 bg-marine-800 px-4 pb-4 pt-2 md:hidden">
+        <div className="border-t border-white/10 bg-marine-800 px-4 pb-4 pt-2 lg:hidden">
           <nav className="flex flex-col gap-1" aria-label="Menu mobile">
             {liens.map((lien) => (
               <Link

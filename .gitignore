@@ -28,29 +28,15 @@ une-photo.jpg
 boutique.json
 une-photo*.jpg
 
-# backups locaux des patchs lot16
-*.lot16.bak
-
-# backups locaux des patchs lot17
-*.lot17.bak
-
-# backups locaux des patchs lot18
-*.lot18.bak
-
-# backups locaux des patchs lot19
-*.lot19b.bak
-
 # backups locaux des patchs lot19b
 *.lot19c.bak
-
-# backups locaux des patchs lot20
-*.lot20.bak
-
-# backups locaux des patchs lot20b
-*.lot20b.bak
 
 # backups locaux des patchs lot20c
 *.lot20c.bak
 
-# backups locaux des patchs lot21
-*.lot21.bak
+
+# Lot 36 — avant déploiement : sauvegardes et scripts de lot restent hors dépôt
+*.bak*
+lot*.py
+scripts/qa_lot*
+e2e_*.png
