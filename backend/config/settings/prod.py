@@ -24,3 +24,29 @@ CSRF_COOKIE_SECURE = True
 SESSION_COOKIE_HTTPONLY = True
 # Redirection explicite https derrière un proxy (Vercel/Nginx : CDC §13).
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# --- CORS et CSRF : origines du frontend en production (Lot 37) -------------
+# Le navigateur bloque tout appel API depuis un domaine non autorisé.
+# On liste les origines du frontend, séparées par des virgules, sans / final :
+#   CORS_ALLOWED_ORIGINS="https://hoolaare.com,https://www.hoolaare.com"
+from pathlib import Path  # noqa: E402
+
+_origines_front = [
+    _o.strip()
+    for _o in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",")
+    if _o.strip()
+]
+if _origines_front:
+    CORS_ALLOWED_ORIGINS = _origines_front
+    CSRF_TRUSTED_ORIGINS = _origines_front
+
+# --- Médias et fichiers statiques (Lot 37) ----------------------------------
+# En dev ces réglages vivent dans dev.py. En production :
+#   - MEDIA_ROOT doit pointer vers un dossier PERSISTANT (volume) : c'est là
+#     que Django enregistre les photos produits et les pièces KYC (lot 35) ;
+#   - STATIC_ROOT est rempli par `python manage.py collectstatic` ;
+#   - ces deux dossiers sont servis par le serveur web (Nginx) ou la plate-
+#     forme, pas par Gunicorn.
+MEDIA_URL = os.environ.get("MEDIA_URL", "media/")
+MEDIA_ROOT = Path(os.environ.get("MEDIA_ROOT", str(BASE_DIR / "media")))
+STATIC_ROOT = Path(os.environ.get("STATIC_ROOT", str(BASE_DIR / "staticfiles")))
