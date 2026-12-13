@@ -6,13 +6,48 @@ from .models import Store
 class BoutiqueSerializer(serializers.ModelSerializer):
     vendeur = serializers.CharField(source="seller.username", read_only=True)
 
+    # --- Lot 34 : badges de vérification du vendeur (CDC §157, §162) ---------
+    vendeur_telephone_verifie = serializers.SerializerMethodField()
+    vendeur_identite_verifiee = serializers.SerializerMethodField()
+    vendeur_boutique_controlee = serializers.SerializerMethodField()
+    vendeur_verifie = serializers.SerializerMethodField()
+
     class Meta:
         model = Store
         fields = (
             "id", "name", "slug", "description", "phone", "location",
             "logo", "banner", "statut", "is_active", "vendeur", "created_at",
+            "vendeur_telephone_verifie", "vendeur_identite_verifiee",
+            "vendeur_boutique_controlee", "vendeur_verifie",
         )
-        read_only_fields = ("id", "slug", "statut", "is_active", "vendeur", "created_at")
+        read_only_fields = (
+            "id", "slug", "statut", "is_active", "vendeur", "created_at",
+            "vendeur_telephone_verifie", "vendeur_identite_verifiee",
+            "vendeur_boutique_controlee", "vendeur_verifie",
+        )
+
+    def _profil_vendeur(self, objet):
+        return getattr(objet.seller, "seller_profile", None)
+
+    def get_vendeur_telephone_verifie(self, objet):
+        return bool(objet.seller.is_phone_verified)
+
+    def get_vendeur_identite_verifiee(self, objet):
+        profil = self._profil_vendeur(objet)
+        return bool(profil and profil.is_identity_verified)
+
+    def get_vendeur_boutique_controlee(self, objet):
+        profil = self._profil_vendeur(objet)
+        return bool(profil and profil.is_store_checked)
+
+    def get_vendeur_verifie(self, objet):
+        profil = self._profil_vendeur(objet)
+        return bool(
+            objet.seller.is_phone_verified
+            and profil
+            and profil.is_identity_verified
+            and profil.is_store_checked
+        )
 
 
 class BoutiquePubliqueSerializer(serializers.ModelSerializer):

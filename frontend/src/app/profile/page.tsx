@@ -4,12 +4,14 @@ import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import {
   ErreurApi,
+  StatutVerification,
   Utilisateur,
   apiFetch,
-  demanderOtp,
   effacerTokens,
+  envoyerCodeTelephone,
   profil,
-  verifierOtp,
+  statutVerification,
+  verifierCodeTelephone,
 } from "../../lib/api";
 
 type InfosProfil = Utilisateur & {
@@ -263,6 +265,9 @@ export default function PageProfil() {
   const [erreurOtp, setErreurOtp] = useState("");
   const [otpEnCours, setOtpEnCours] = useState(false);
 
+  // Lot 34 : badges de vérification vendeur (téléphone / identité / boutique)
+  const [statutVerif, setStatutVerif] = useState<StatutVerification | null>(null);
+
   const [panneauSuppression, setPanneauSuppression] = useState(false);
   const [confirmation, setConfirmation] = useState("");
   const [erreurSuppression, setErreurSuppression] = useState("");
@@ -293,6 +298,15 @@ export default function PageProfil() {
       });
       const reponse = await apiFetch("/auth/adresses/");
       if (reponse.ok) setAdresses((await reponse.json()) as Adresse[]);
+      if (u.role === "vendeur") {
+        try {
+          setStatutVerif(await statutVerification());
+        } catch {
+          setStatutVerif(null);
+        }
+      } else {
+        setStatutVerif(null);
+      }
       setEtat("pret");
       return true;
     } catch (e) {
@@ -366,6 +380,12 @@ export default function PageProfil() {
     { nom: "Adresse de livraison", ok: adresses.length > 0 },
     { nom: "E-mail renseigné", ok: Boolean((u.email || "").trim()) },
   ];
+  if (u.role === "vendeur" && statutVerif) {
+    criteres.push(
+      { nom: "Identité vérifiée", ok: statutVerif.identite.verifie },
+      { nom: "Boutique contrôlée", ok: statutVerif.boutique_controlee.verifie }
+    );
+  }
   const pourcentage = Math.round(
     (criteres.filter((c) => c.ok).length / criteres.length) * 100
   );
@@ -569,7 +589,7 @@ export default function PageProfil() {
     setErreurOtp("");
     setMessageOtp("");
     try {
-      const donnees = await demanderOtp(u.username);
+      const donnees = await envoyerCodeTelephone();
       setMessageOtp(donnees.detail);
       setCodeDev(donnees.code_dev || "");
     } catch (err) {
@@ -585,7 +605,7 @@ export default function PageProfil() {
     setOtpEnCours(true);
     setErreurOtp("");
     try {
-      const message = await verifierOtp(u.username, codeOtp);
+      const message = await verifierCodeTelephone(codeOtp);
       setMessageOtp(message);
       setCodeDev("");
       setCodeOtp("");
@@ -660,6 +680,16 @@ export default function PageProfil() {
                 <span className="hp31-chip">
                   <Icone nom="coche" taille={14} /> Compte actif
                 </span>
+                {u.role === "vendeur" && statutVerif ? (
+                  <span
+                    className={"hp31-chip" + (statutVerif.vendeur_verifie ? "" : " hp31-chip-attention")}
+                  >
+                    <Icone nom="bouclier" taille={14} />
+                    {statutVerif.vendeur_verifie
+                      ? "Vendeur vérifié"
+                      : "Vendeur en cours de vérification"}
+                  </span>
+                ) : null}
               </div>
             </div>
           </div>

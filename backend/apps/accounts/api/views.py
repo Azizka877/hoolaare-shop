@@ -7,9 +7,17 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from ..models import Adresse, User
+from ..models import Adresse, SellerProfile, User  # SellerProfile : Lot 34
 from ..serializers import AdresseSerializer, ChangementMotDePasseSerializer, InscriptionSerializer, MonProfilSerializer, UtilisateurSerializer
-from ..services import emettre_otp, trouver_utilisateur, verifier_otp
+from ..services import (  # noqa: F401 — Lot 34 : vérification plateforme
+    decision_verification,
+    emettre_otp,
+    emettre_otp_profil,
+    soumettre_demande_verification,
+    statut_verification,
+    trouver_utilisateur,
+    verifier_otp,
+)
 
 
 class ConnexionView(TokenObtainPairView):
@@ -160,3 +168,144 @@ class SuppressionCompteView(APIView):
                 status=400,
             )
         return Response({"detail": "Compte supprimé définitivement."})
+
+
+# --- Lot 34 : vérification plateforme (CDC §14) ------------------------------
+
+from ..permissions import EstAdministrateur
+from ..serializers import DemandeVerificationSerializer
+
+
+class EnvoyerCodeTelephoneView(APIView):
+    """POST /auth/verifier-telephone/envoyer/ — OTP pour le numéro connecté.
+
+    Contrairement à /auth/otp/request/ (flux public inscription/connexion),
+    ce endpoint authentifié n'accepte JAMAIS d'identifiant : le code part
+    uniquement vers le compte connecté — impossible de vérifier le téléphone
+    de quelqu'un d'autre.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if not (request.user.phone or "").strip():
+            return Response(
+                {"detail": "Renseignez d'abord votre numéro de téléphone."},
+                status=400,
+            )
+        try:
+            code = emettre_otp_profil(request.user)
+        except ValidationError as erreur:
+            return Response({"detail": "; ".join(erreur.messages)}, status=429)
+        reponse = {"detail": "Code envoyé par SMS, valable 10 minutes."}
+        if settings.DEBUG:
+            reponse["code_dev"] = code  # uniquement en développement
+        return Response(reponse)
+
+
+class VerifierCodeTelephoneView(APIView):
+    """POST /auth/verifier-telephone/verifier/ — confirme le code (connecté)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        code = (request.data.get("code") or "").strip()
+        try:
+            verifier_otp(request.user, code)
+        except ValidationError as erreur:
+            return Response({"detail": "; ".join(erreur.messages)}, status=400)
+        return Response({"detail": "Téléphone vérifié.", "is_phone_verified": True})
+
+
+class StatutVerificationView(APIView):
+    """GET /auth/statut-verification/ — badges consolidés du compte connecté."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(statut_verification(request.user))
+
+
+class DemandeVerificationVendeurView(APIView):
+    """GET/POST /auth/vendeur/verification/ — demande de vérification vendeur.
+
+    POST (multipart/form-data) : id_type ∈ {CNI, Passeport, Registre de
+    commerce, Autre} + id_document (image ou PDF, 5 Mo max).
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(statut_verification(request.user))
+
+    def post(self, request):
+        if request.user.role != "vendeur":
+            return Response(
+                {
+                    "detail": "Seuls les comptes vendeurs peuvent déposer une "
+                    "demande de vérification."
+                },
+                status=403,
+            )
+        serializer = DemandeVerificationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            soumettre_demande_verification(
+                request.user,
+                id_type=serializer.validated_data["id_type"],
+                document=serializer.validated_data["id_document"],
+            )
+        except ValidationError as erreur:
+            return Response({"detail": "; ".join(erreur.messages)}, status=400)
+        return Response(statut_verification(request.user), status=201)
+
+
+class AdminDemandesVerificationView(APIView):
+    """GET/POST /auth/admin/demandes-verification/ — traitement par l'admin.
+
+    GET  : liste des demandes en attente de validation.
+    POST : {"vendeur_id": <id>,
+            "action": "valider_identite" | "valider_boutique" | "rejeter",
+            "motif": "…"} (motif obligatoire pour un rejet).
+    """
+
+    permission_classes = [EstAdministrateur]
+
+    def get(self, request):
+        demandes = []
+        en_attente = SellerProfile.objects.filter(
+            statut_demande=SellerProfile.StatutDemande.EN_ATTENTE
+        ).select_related("user")
+        for profil_vendeur in en_attente:
+            boutique = getattr(profil_vendeur.user, "store", None)
+            demandes.append(
+                {
+                    "vendeur_id": profil_vendeur.user_id,
+                    "username": profil_vendeur.user.username,
+                    "id_type": profil_vendeur.id_type,
+                    "a_document": bool(profil_vendeur.id_document),
+                    "telephone_verifie": profil_vendeur.user.is_phone_verified,
+                    "boutique": boutique.name if boutique else "",
+                }
+            )
+        return Response({"demandes": demandes})
+
+    def post(self, request):
+        vendeur_id = request.data.get("vendeur_id")
+        action = (request.data.get("action") or "").strip()
+        motif = (request.data.get("motif") or "").strip()
+        profil_vendeur = SellerProfile.objects.filter(user_id=vendeur_id).first()
+        if profil_vendeur is None:
+            return Response({"detail": "Profil vendeur introuvable."}, status=404)
+        try:
+            decision_verification(profil_vendeur, action, motif)
+        except ValidationError as erreur:
+            return Response({"detail": "; ".join(erreur.messages)}, status=400)
+        except ValueError as erreur:
+            return Response({"detail": str(erreur)}, status=400)
+        return Response(
+            {
+                "detail": "Décision appliquée.",
+                "statut": statut_verification(profil_vendeur.user),
+            }
+        )

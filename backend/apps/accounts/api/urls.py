@@ -30,3 +30,25 @@ urlpatterns += [
         name="supprimer-compte",
     ),
 ]
+
+
+# --- Lot 34 : vérification plateforme (CDC §14) ------------------------------
+urlpatterns += [
+    path(
+        "verifier-telephone/envoyer/",
+        views.EnvoyerCodeTelephoneView.as_view(),
+        name="verifier-telephone-envoyer",
+    ),
+    path(
+        "verifier-telephone/verifier/",
+        views.VerifierCodeTelephoneView.as_view(),
+        name="verifier-telephone-verifier",
+    ),
+    path("statut-verification/", views.StatutVerificationView.as_view(), name="statut-verification"),
+    path("vendeur/verification/", views.DemandeVerificationVendeurView.as_view(), name="vendeur-verification"),
+    path(
+        "admin/demandes-verification/",
+        views.AdminDemandesVerificationView.as_view(),
+        name="admin-demandes-verification",
+    ),
+]

@@ -103,3 +103,142 @@ def verifier_otp(user, code):
     user.save(update_fields=["is_phone_verified", "otp_code", "otp_expires_at"])
     cache.delete(_cle_tentatives(user))
     return True
+
+
+# --- Lot 34 : vérification plateforme (numéro + vendeur, CDC §14) ------------
+
+COOLDOWN_OTP_SECONDES = 60
+
+
+def envoyer_sms(numero, message):
+    """Envoie un SMS via le prestataire configuré (point d'entrée unique).
+
+    MVP : impression console — aucun prestataire SMS n'est branché tant que
+    la Phase 2 n'est pas engagée. En production, brancher ICI le prestataire
+    réel et ne plus jamais renvoyer le code dans la réponse HTTP.
+    """
+    print("[SMS] -> " + str(numero) + " : " + str(message))
+
+
+def emettre_otp_profil(user):
+    """Émet un OTP pour vérifier LE numéro du compte connecté (anti-abus).
+
+    Différences avec emettre_otp() (flux public inscription/connexion) :
+      - délai minimum de 60 s entre deux envois (anti-spam) ;
+      - le code est aussi « envoyé » par SMS via envoyer_sms().
+    """
+    if user.otp_code and user.otp_expires_at:
+        emission = user.otp_expires_at - timedelta(minutes=OTP_DUREE_MINUTES)
+        if timezone.now() < emission + timedelta(seconds=COOLDOWN_OTP_SECONDES):
+            raise ValidationError(
+                "Un code vient d'être envoyé — patientez une minute avant de redemander."
+            )
+    code = emettre_otp(user)
+    envoyer_sms(
+        user.phone or user.username,
+        "Hoolaare Shop : votre code de vérification est " + code
+        + " (valable 10 minutes).",
+    )
+    return code
+
+
+def statut_verification(user):
+    """Statut consolidé des badges de vérification (CDC §14).
+
+    Le CDC impose d'« expliquer précisément ce que chaque badge signifie » :
+    chaque niveau renvoie donc verifie + libelle + explication.
+    """
+    profil_vendeur = None
+    if user.role == "vendeur":
+        profil_vendeur = SellerProfile.objects.filter(user=user).first()
+    boutique = getattr(user, "store", None) if user.role == "vendeur" else None
+    telephone_verifie = bool(user.is_phone_verified)
+    identite_verifiee = bool(profil_vendeur and profil_vendeur.is_identity_verified)
+    boutique_controlee = bool(profil_vendeur and profil_vendeur.is_store_checked)
+    return {
+        "role": user.role,
+        "telephone": {
+            "verifie": telephone_verifie,
+            "libelle": "Téléphone vérifié" if telephone_verifie else "Téléphone non vérifié",
+            "explication": (
+                "Votre numéro a été confirmé par code OTP — il sert aux codes de "
+                "remise des colis (OTP livraison) et aux alertes de commande."
+                if telephone_verifie
+                else "Vérifiez votre numéro par code OTP : il servira à la remise des colis et aux alertes."
+            ),
+        },
+        "identite": {
+            "verifie": identite_verifiee,
+            "libelle": "Identité vérifiée" if identite_verifiee else "Identité non vérifiée",
+            "explication": "Une pièce d'identité (CNI, passeport ou registre de commerce) a été déposée puis contrôlée par l'administration.",
+        },
+        "boutique_controlee": {
+            "verifie": boutique_controlee,
+            "libelle": "Boutique contrôlée" if boutique_controlee else "Boutique non contrôlée",
+            "explication": "L'administration a contrôlé la boutique : articles, localisation et conformité aux règles de la place de marché.",
+        },
+        "vendeur_verifie": telephone_verifie and identite_verifiee and boutique_controlee,
+        "statut_demande": profil_vendeur.statut_demande if profil_vendeur else "aucune",
+        "motif_rejet": (profil_vendeur.motif_rejet or "") if profil_vendeur else "",
+        "id_type": (profil_vendeur.id_type or "") if profil_vendeur else "",
+        "a_document": bool(profil_vendeur and bool(profil_vendeur.id_document)),
+        "boutique_statut": boutique.statut if boutique else None,
+        "boutique_nom": boutique.name if boutique else "",
+    }
+
+
+def soumettre_demande_verification(user, *, id_type, document):
+    """Dépôt de la demande de vérification vendeur (niveau 2 : identité)."""
+    if user.role != "vendeur":
+        raise ValidationError(
+            "Seuls les comptes vendeurs peuvent déposer une demande de vérification."
+        )
+    if not (id_type or "").strip():
+        raise ValidationError(
+            "Indiquez le type de pièce (CNI, passeport, registre de commerce…)."
+        )
+    if document is None:
+        raise ValidationError("Joignez la pièce justificative (image ou PDF, 5 Mo max).")
+    profil_vendeur, _ = SellerProfile.objects.get_or_create(user=user)
+    profil_vendeur.id_type = id_type.strip()[:30]
+    profil_vendeur.id_document = document
+    profil_vendeur.statut_demande = SellerProfile.StatutDemande.EN_ATTENTE
+    profil_vendeur.motif_rejet = ""
+    profil_vendeur.save()
+    return profil_vendeur
+
+
+def decision_verification(profil_vendeur, action, motif=""):
+    """Décision d'administration sur une demande de vérification.
+
+    action ∈ {"valider_identite", "valider_boutique", "rejeter"} :
+      - valider_identite -> badge niveau 2 (SellerProfile.is_identity_verified) ;
+      - valider_boutique -> badge niveau 3 (is_store_checked) et, si la
+        boutique existe, son statut passe à « vérifiée » (affichage public) ;
+      - rejeter          -> demande rejetée + motif renvoyé au vendeur.
+    """
+    from apps.stores.models import Store  # import tardif : évite tout cycle
+
+    action = (action or "").strip()
+    if action == "valider_identite":
+        profil_vendeur.is_identity_verified = True
+        profil_vendeur.statut_demande = SellerProfile.StatutDemande.ACCEPTEE
+        profil_vendeur.save()
+    elif action == "valider_boutique":
+        profil_vendeur.is_store_checked = True
+        profil_vendeur.save()
+        boutique = getattr(profil_vendeur.user, "store", None)
+        if boutique is not None and boutique.statut == Store.Statut.EN_ATTENTE:
+            boutique.statut = Store.Statut.VERIFIEE
+            boutique.save(update_fields=["statut", "updated_at"])
+    elif action == "rejeter":
+        if not (motif or "").strip():
+            raise ValidationError(
+                "Indiquez le motif du rejet — le vendeur verra ce motif."
+            )
+        profil_vendeur.statut_demande = SellerProfile.StatutDemande.REJETEE
+        profil_vendeur.motif_rejet = motif.strip()
+        profil_vendeur.save()
+    else:
+        raise ValueError("Action inconnue : " + str(action))
+    return profil_vendeur

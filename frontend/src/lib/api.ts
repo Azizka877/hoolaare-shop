@@ -857,3 +857,60 @@ export async function publierAvis(
     body: JSON.stringify(corps),
   });
 }
+
+
+// --- Lot 34 : vérification plateforme (numéro + vendeur) ---------------------
+
+export interface NiveauVerification {
+  verifie: boolean;
+  libelle: string;
+  explication: string;
+}
+
+export interface StatutVerification {
+  role: string;
+  telephone: NiveauVerification;
+  identite: NiveauVerification;
+  boutique_controlee: NiveauVerification;
+  vendeur_verifie: boolean;
+  statut_demande: string;
+  motif_rejet: string;
+  id_type: string;
+  a_document: boolean;
+  boutique_statut: string | null;
+  boutique_nom: string;
+}
+
+// Code OTP pour SON propre numéro (endpoint authentifié — Lot 34).
+export async function envoyerCodeTelephone(): Promise<{ detail: string; code_dev?: string }> {
+  return apiJson<{ detail: string; code_dev?: string }>(
+    "/auth/verifier-telephone/envoyer/",
+    { method: "POST" }
+  );
+}
+
+export async function verifierCodeTelephone(code: string): Promise<string> {
+  const donnees = await apiJson<{ detail: string }>(
+    "/auth/verifier-telephone/verifier/",
+    { method: "POST", body: JSON.stringify({ code: code }) }
+  );
+  return donnees.detail;
+}
+
+export async function statutVerification(): Promise<StatutVerification> {
+  return apiJson<StatutVerification>("/auth/statut-verification/");
+}
+
+// Dépôt de la demande de vérification vendeur (multipart : pièce justificative).
+export async function demanderVerificationVendeur(
+  idType: string,
+  fichier: File
+): Promise<StatutVerification> {
+  const formulaire = new FormData();
+  formulaire.append("id_type", idType);
+  formulaire.append("id_document", fichier);
+  return apiJson<StatutVerification>("/auth/vendeur/verification/", {
+    method: "POST",
+    body: formulaire,
+  });
+}

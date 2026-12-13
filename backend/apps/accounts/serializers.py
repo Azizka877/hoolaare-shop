@@ -53,6 +53,15 @@ class MonProfilSerializer(serializers.ModelSerializer):
     def validate_email(self, value):
         return (value or "").strip().lower()
 
+    # --- Lot 34 : numéro modifié => téléphone redevient « non vérifié » ------
+    def update(self, instance, validated_data):
+        nouveau_numero = validated_data.get("phone")
+        if nouveau_numero is not None and nouveau_numero != instance.phone:
+            instance.is_phone_verified = False
+            instance.otp_code = ""
+            instance.otp_expires_at = None
+        return super().update(instance, validated_data)
+
     def validate_phone(self, value):
         valeur = (value or "").strip()
         if valeur:
@@ -149,3 +158,22 @@ class ChangementMotDePasseSerializer(serializers.Serializer):
         self.instance.set_password(self.validated_data["nouveau"])
         self.instance.save(update_fields=["password"])
         return self.instance
+
+
+# --- Lot 34 : demande de vérification vendeur (CDC §14) ----------------------
+
+TYPES_PIECE = ("CNI", "Passeport", "Registre de commerce", "Autre")
+
+
+class DemandeVerificationSerializer(serializers.Serializer):
+    """Dépôt de la demande de vérification vendeur (multipart/form-data)."""
+
+    id_type = serializers.ChoiceField(choices=[(t, t) for t in TYPES_PIECE])
+    id_document = serializers.FileField()
+
+    def validate_id_document(self, value):
+        if value.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError("Pièce trop volumineuse (max 5 Mo).")
+        if value.size == 0:
+            raise serializers.ValidationError("Fichier vide.")
+        return value

@@ -46,6 +46,21 @@ class SellerProfile(models.Model):
     )
     is_identity_verified = models.BooleanField("Identité vérifiée", default=False)
     is_store_checked = models.BooleanField("Boutique contrôlée", default=False)
+
+    # --- Lot 34 : demande de vérification vendeur (CDC §14) -------------------
+    class StatutDemande(models.TextChoices):
+        AUCUNE = "aucune", "Aucune demande"
+        EN_ATTENTE = "en_attente", "En attente de validation"
+        ACCEPTEE = "acceptee", "Acceptée"
+        REJETEE = "rejetee", "Rejetée"
+
+    statut_demande = models.CharField(
+        "Statut de la demande",
+        max_length=20,
+        choices=StatutDemande.choices,
+        default=StatutDemande.AUCUNE,
+    )
+    motif_rejet = models.TextField("Motif du rejet", blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

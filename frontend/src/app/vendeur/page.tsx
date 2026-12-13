@@ -19,6 +19,7 @@ import FormulaireBoutique from "@/components/vendeur/FormulaireBoutique";
 import FormulaireProduit from "@/components/vendeur/FormulaireProduit";
 import ListeMesProduits from "@/components/vendeur/ListeMesProduits";
 import { BanniereErreur } from "@/components/auth/Champ";
+import PanneauVerification from "@/components/vendeur/PanneauVerification";
 
 const POINTS_CONFIANCE = [
   {
@@ -137,6 +138,9 @@ export default function PageVendeur() {
             onModifier={() => setEditionBoutique(true)}
           />
 
+          {/* Lot 35 — vérification du vendeur : numéro + identité + boutique */}
+          <PanneauVerification />
+
           {/* Lot 21 — tableau de bord (CDC §7) : commandes, chiffre
           d'affaires, produits actifs, taux d'annulation, litiges,
           évaluations et suivi des paiements. Les montants sont
@@ -199,6 +203,10 @@ export default function PageVendeur() {
           </div>
         </div>
       ) : null}
+
+      {/* Lot 35 — vérification du vendeur, visible avant la création de
+      boutique : le numéro et l'identité peuvent être confirmés d'abord */}
+      {!chargement && estVendeur && !boutique ? <PanneauVerification /> : null}
 
       {/* 3 bis. Vendeur sans boutique : création */}
       {!chargement && estVendeur && !boutique ? (
