@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+
+*.bak_lot*
+lot*.py
+scripts/qa_lot*
+e2e_*.png
