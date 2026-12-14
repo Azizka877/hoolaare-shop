@@ -1,0 +1,42 @@
+# ================================================================
+# Hoolaare Shop — Blueprint Render
+# À placer à la RACINE du repo GitHub (à côté des dossiers front/back)
+# Puis : Dashboard Render → New → Blueprint → sélectionner le repo
+# ================================================================
+
+databases:
+  - name: hoolaare-db
+    databaseName: hoolaare
+    user: hoolaare
+    region: frankfurt          # région europe : la plus proche du Sénégal
+    plan: basic-256mb          # ≈ 6 $/mois — le plan gratuit expire après 30 jours
+    # plan: free               # ← pour tester sans payer, mais BDD supprimée à 30 jours
+
+services:
+  - type: web
+    name: hoolaare-api
+    runtime: python
+    rootDir: backend           # monorepo front + back : on pointe le dossier Django
+    region: frankfurt          # doit être identique à la base de données
+    plan: free                 # gratuit mais « s'endort » après 15 min d'inactivité
+    # plan: starter            # ← 7 $/mois : service toujours réveillé (pilote)
+    buildCommand: pip install -r requirements.txt && python manage.py migrate --noinput && python manage.py collectstatic --noinput
+    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+    # preDeployCommand: python manage.py migrate --noinput   # plus propre, plan starter
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"        # adapte à ta version locale (python --version)
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.prod
+      - key: SECRET_KEY
+        sync: false            # Render demandera la valeur au premier déploiement
+      - key: ALLOWED_HOSTS
+        value: ".onrender.com"
+      - key: CORS_ALLOWED_ORIGINS
+        value: "https://hoolaare-shop.vercel.app"   # remplace par ton URL Vercel réelle
+      - key: WEB_CONCURRENCY
+        value: "2"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: hoolaare-db
+          property: connectionString
