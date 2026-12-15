@@ -1,28 +1,21 @@
 # ================================================================
-# Hoolaare Shop — Blueprint Render (plan gratuit)
-# Remplace le render.yaml à la racine du repo, puis push sur GitHub
+# Hoolaare Shop — Blueprint Render (100 % gratuit, BDD Neon externe)
+# La base vit sur neon.com (gratuite, jamais supprimée) ; Render
+# n'héberge que le service web Django.
 # ================================================================
-
-databases:
-  - name: hoolaare-db
-    databaseName: hoolaare
-    user: hoolaare
-    region: frankfurt          # europe : la plus proche du Sénégal
-    plan: free                 # gratuit — mais supprimé après 30 jours (voir stratégie)
 
 services:
   - type: web
     name: hoolaare-api
     runtime: python
     rootDir: backend
-    region: frankfurt          # doit correspondre à la BDD
+    region: frankfurt
     plan: free                 # s'endort après 15 min d'inactivité (réveil ≈ 1 min)
-    # ⚠️ requirements/ est un DOSSIER (base.txt + dev.txt) : on pointe base.txt
     buildCommand: pip install -r requirements/base.txt && python manage.py migrate --noinput && python manage.py collectstatic --noinput && (python manage.py createsuperuser --noinput || true)
     startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
     envVars:
       - key: PYTHON_VERSION
-        value: "3.12.7"        # adapte si ta version locale diffère (python --version)
+        value: "3.12.7"        # adapte si ta version locale diffère
       - key: DJANGO_SETTINGS_MODULE
         value: config.settings.prod
       - key: SECRET_KEY
@@ -39,8 +32,11 @@ services:
       - key: DJANGO_SUPERUSER_EMAIL
         value: "admin@hoolaare.com"
       - key: DJANGO_SUPERUSER_PASSWORD
-        sync: false            # Render demandera la valeur
+        sync: false
+      # ── Base de données : Neon ─────────────────────────────────
+      # 1. Crée un projet sur neon.com (région Frankfurt/AWS)
+      # 2. Copie la « Connection string » (Direct connection)
+      # 3. Colle-la comme valeur de cette variable dans Render :
+      #    postgresql://user:pass@ep-xxx.eu-central-1.aws.neon.tech/hoolaare?sslmode=require
       - key: DATABASE_URL
-        fromDatabase:
-          name: hoolaare-db
-          property: connectionString
+        sync: false
