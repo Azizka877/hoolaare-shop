@@ -1,41 +1,45 @@
 # ================================================================
-# Hoolaare Shop — Blueprint Render
-# À placer à la RACINE du repo GitHub (à côté des dossiers front/back)
-# Puis : Dashboard Render → New → Blueprint → sélectionner le repo
+# Hoolaare Shop — Blueprint Render (plan gratuit)
+# Remplace le render.yaml à la racine du repo, puis push sur GitHub
 # ================================================================
 
 databases:
   - name: hoolaare-db
     databaseName: hoolaare
     user: hoolaare
-    region: frankfurt          # région europe : la plus proche du Sénégal
-    plan: basic-256mb          # ≈ 6 $/mois — le plan gratuit expire après 30 jours
-    # plan: free               # ← pour tester sans payer, mais BDD supprimée à 30 jours
+    region: frankfurt          # europe : la plus proche du Sénégal
+    plan: free                 # gratuit — mais supprimé après 30 jours (voir stratégie)
 
 services:
   - type: web
     name: hoolaare-api
     runtime: python
-    rootDir: backend           # monorepo front + back : on pointe le dossier Django
-    region: frankfurt          # doit être identique à la base de données
-    plan: free                 # gratuit mais « s'endort » après 15 min d'inactivité
-    # plan: starter            # ← 7 $/mois : service toujours réveillé (pilote)
-    buildCommand: pip install -r requirements.txt && python manage.py migrate --noinput && python manage.py collectstatic --noinput
+    rootDir: backend
+    region: frankfurt          # doit correspondre à la BDD
+    plan: free                 # s'endort après 15 min d'inactivité (réveil ≈ 1 min)
+    # ⚠️ requirements/ est un DOSSIER (base.txt + dev.txt) : on pointe base.txt
+    buildCommand: pip install -r requirements/base.txt && python manage.py migrate --noinput && python manage.py collectstatic --noinput && (python manage.py createsuperuser --noinput || true)
     startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
-    # preDeployCommand: python manage.py migrate --noinput   # plus propre, plan starter
     envVars:
       - key: PYTHON_VERSION
-        value: "3.12.7"        # adapte à ta version locale (python --version)
+        value: "3.12.7"        # adapte si ta version locale diffère (python --version)
       - key: DJANGO_SETTINGS_MODULE
         value: config.settings.prod
       - key: SECRET_KEY
-        sync: false            # Render demandera la valeur au premier déploiement
+        sync: false            # Render demandera la valeur au 1er déploiement
       - key: ALLOWED_HOSTS
         value: ".onrender.com"
       - key: CORS_ALLOWED_ORIGINS
-        value: "https://hoolaare-shop.vercel.app"   # remplace par ton URL Vercel réelle
+        value: "https://hoolaare-shop.vercel.app"   # ajuste avec ton URL Vercel réelle
       - key: WEB_CONCURRENCY
         value: "2"
+      # Superuser créé automatiquement au build (pas de Shell sur le plan free)
+      - key: DJANGO_SUPERUSER_USERNAME
+        value: "demo_admin1"
+      - key: DJANGO_SUPERUSER_EMAIL
+        value: "admin@hoolaare.com"
+      - key: DJANGO_SUPERUSER_PASSWORD
+        sync: false            # Render demandera la valeur
       - key: DATABASE_URL
         fromDatabase:
           name: hoolaare-db
