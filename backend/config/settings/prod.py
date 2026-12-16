@@ -50,3 +50,29 @@ if _origines_front:
 MEDIA_URL = os.environ.get("MEDIA_URL", "media/")
 MEDIA_ROOT = Path(os.environ.get("MEDIA_ROOT", str(BASE_DIR / "media")))
 STATIC_ROOT = Path(os.environ.get("STATIC_ROOT", str(BASE_DIR / "staticfiles")))
+
+# --- Médias persistants : bucket S3-compatible (R2 / B2) ---------------------
+# Le disque du conteneur est éphémère sur Render : sans bucket, les fichiers
+# téléversés par les vendeurs disparaissent au premier redéploiement.
+# MEDIA_BACKEND=s3 active le bucket ; sinon on reste sur le disque local.
+# Deux modes de lecture (voir config/storages.py) :
+#   S3_SIGNED_URLS=true  → bucket PRIVÉ + URL signées (B2 sans carte)
+#   sinon                → bucket PUBLIC + domaine public (S3_PUBLIC_DOMAIN)
+if os.environ.get("MEDIA_BACKEND", "") == "s3":
+    _signe = os.environ.get("S3_SIGNED_URLS", "") == "true"
+    _domaine = os.environ.get("S3_PUBLIC_DOMAIN", "").strip()
+    if not _signe and not _domaine:
+        raise RuntimeError(
+            "MEDIA_BACKEND=s3 exige soit S3_SIGNED_URLS=true (bucket privé), "
+            "soit S3_PUBLIC_DOMAIN (ex. pub-xxxx.r2.dev) pour un bucket public."
+        )
+    STORAGES = {
+        "default": {"BACKEND": "config.storages.S3MediaStorage"},
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        },
+    }
+    if not _signe:
+        # Les URL absolues des médias (https://domaine/produits/…) viennent
+        # du storage ; MEDIA_URL n'est utile qu'aux chemins relatifs.
+        MEDIA_URL = "https://" + _domaine + "/"

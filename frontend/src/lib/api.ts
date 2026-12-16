@@ -425,22 +425,22 @@ export async function archiverProduit(id: number): Promise<void> {
   await apiJson<void>("/catalog/products/" + id + "/", { method: "DELETE" });
 }
 
-/** Ajout d'une photo à la fiche produit (CDC §7 : photos obligatoires). */
+/** Ajout d'un média (photo ou vidéo) à la fiche produit (CDC §7). */
 export async function ajouterMediaProduit(
   produitId: number,
   fichier: File,
-  position: number
+  position: number,
+  mediaType: "image" | "video" = "image"
 ): Promise<void> {
   const corps = new FormData();
   corps.append("file", fichier);
-  corps.append("media_type", "image");
+  corps.append("media_type", mediaType);
   corps.append("position", String(position));
   await apiJson("/catalog/products/" + produitId + "/media/", {
     method: "POST",
     body: corps,
   });
 }
-
 // --- Panier et commandes (lot 7, CDC §6) ----------------------------------
 
 /** Le panier du compte connecté ; null si visiteur (aucun appel réseau). */

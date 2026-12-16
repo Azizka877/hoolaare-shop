@@ -90,8 +90,13 @@ function ContenuFiche() {
     );
   }
 
-  const medias = (produit?.medias ?? []).filter((m) => m.media_type === "image");
-  const imagePrincipale = medias.length > 0 ? urlMedia(medias[0].file) : null;
+  const medias = produit?.medias ?? [];
+  // Média affiché dans le grand cadre : photo OU vidéo, sélectionnable via
+  // les vignettes.useState appelé AVANT tout return anticipé (règle hooks).
+  const [indexMediaActif, setIndexMediaActif] = useState(0);
+  const mediaActif = medias[indexMediaActif] ?? medias[0] ?? null;
+  const urlMediaActif = mediaActif ? urlMedia(mediaActif.file) : null;
+  const mediaActifEstVideo = mediaActif?.media_type === "video";
 
   if (produitQ.isPending) {
     return (
@@ -151,12 +156,23 @@ function ContenuFiche() {
       </nav>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[6fr_5fr]">
-        {/* Photo principale + vignettes */}
+        {/* Média principal (photo ou vidéo) + vignettes cliquables */}
         <div className="space-y-3">
           <div className="overflow-hidden rounded-3xl border border-bordure bg-marine-50 shadow-sm">
-            {imagePrincipale ? (
+            {mediaActifEstVideo && urlMediaActif ? (
+              <video
+                key={urlMediaActif}
+                controls
+                playsInline
+                preload="metadata"
+                src={urlMediaActif}
+                className="aspect-[4/3] w-full bg-black object-contain"
+              >
+                Votre navigateur ne peut pas lire cette vidéo.
+              </video>
+            ) : urlMediaActif ? (
               <Image
-                src={imagePrincipale}
+                src={urlMediaActif}
                 alt={produit.title}
                 className="aspect-[4/3] w-full object-cover"
                 width={1200}
@@ -181,16 +197,55 @@ function ContenuFiche() {
           </div>
           {medias.length > 1 ? (
             <div className="flex gap-3 overflow-x-auto pb-1">
-              {medias.map((m) => (
-                <Image
-                  key={m.id}
-                  src={urlMedia(m.file) ?? ""}
-                  alt={"Photo de " + produit.title}
-                  className="h-20 w-20 shrink-0 rounded-xl border border-bordure object-cover"
-                  width={80}
-                  height={80}
-                />
-              ))}
+              {medias.map((m, index) =>
+                m.media_type === "video" ? (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setIndexMediaActif(index)}
+                    aria-label={"Lire la vidéo de " + produit.title}
+                    className={
+                      "flex h-20 w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-xl text-white transition " +
+                      (index === indexMediaActif
+                        ? "ring-2 ring-sarcelle-600"
+                        : "hover:opacity-90")
+                    }
+                  >
+                    <span className="flex h-full w-full flex-col items-center justify-center gap-1 rounded-xl bg-marine-900">
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        className="h-6 w-6"
+                        aria-hidden="true"
+                      >
+                        <path d="M8 5.14v13.72L19 12 8 5.14z" />
+                      </svg>
+                      <span className="text-[10px] font-bold">Vidéo</span>
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setIndexMediaActif(index)}
+                    aria-label={"Afficher la photo " + (index + 1)}
+                    className={
+                      "shrink-0 rounded-xl transition " +
+                      (index === indexMediaActif
+                        ? "ring-2 ring-sarcelle-600"
+                        : "hover:opacity-90")
+                    }
+                  >
+                    <Image
+                      src={urlMedia(m.file) ?? ""}
+                      alt={"Photo de " + produit.title}
+                      className="h-20 w-20 rounded-xl border border-bordure object-cover"
+                      width={80}
+                      height={80}
+                    />
+                  </button>
+                )
+              )}
             </div>
           ) : null}
         </div>

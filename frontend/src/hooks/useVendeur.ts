@@ -94,6 +94,7 @@ export function useModifierBoutique() {
 interface DonneesNouveauProduit {
   donnees: DonneesProduit;
   photos: File[];
+  video?: File | null;
 }
 
 /** Création du produit puis upload séquentiel des photos
@@ -102,10 +103,14 @@ interface DonneesNouveauProduit {
 export function useCreerProduit() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ donnees, photos }: DonneesNouveauProduit) => {
+    mutationFn: async ({ donnees, photos, video }: DonneesNouveauProduit) => {
       const produit = await creerProduit(donnees);
       for (let position = 0; position < photos.length; position++) {
         await ajouterMediaProduit(produit.id, photos[position], position);
+      }
+      // La vidéo (optionnelle) est uploadée après les photos, à la fin.
+      if (video) {
+        await ajouterMediaProduit(produit.id, video, photos.length, "video");
       }
       return produit;
     },

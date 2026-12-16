@@ -16,6 +16,7 @@ export default function FormulaireProduit() {
   const categoriesQ = useCategories();
   const creerM = useCreerProduit();
   const champFichiers = useRef<HTMLInputElement>(null);
+  const champVideo = useRef<HTMLInputElement>(null);
 
   const [categorieId, setCategorieId] = useState("");
   const [titre, setTitre] = useState("");
@@ -25,6 +26,7 @@ export default function FormulaireProduit() {
   const [statut, setStatut] = useState<"brouillon" | "publie">("publie");
   const [description, setDescription] = useState("");
   const [photos, setPhotos] = useState<File[]>([]);
+  const [video, setVideo] = useState<File | null>(null);
 
   const occupe = creerM.isPending;
   const erreur = creerM.error?.message ?? "";
@@ -48,6 +50,7 @@ export default function FormulaireProduit() {
           statut,
         },
         photos,
+        video,
       },
       {
         onSuccess: () => {
@@ -58,7 +61,9 @@ export default function FormulaireProduit() {
           setStock("1");
           setStatut("publie");
           setPhotos([]);
+          setVideo(null);
           if (champFichiers.current) champFichiers.current.value = "";
+          if (champVideo.current) champVideo.current.value = "";
         },
       }
     );
@@ -198,6 +203,40 @@ export default function FormulaireProduit() {
           <span className="mt-1 block text-xs font-bold text-sarcelle-700">
             {photos.length} photo{photos.length > 1 ? "s" : ""} sélectionnée
             {photos.length > 1 ? "s" : ""} — la première sera la vignette.
+          </span>
+        ) : null}
+      </label>
+
+      <label className="block">
+        <span className="mb-1.5 block text-sm font-bold text-marine-900">
+          Vidéo (optionnelle)
+        </span>
+        <input
+          ref={champVideo}
+          className={
+            CLASSE_CHAMP +
+            " file:mr-3 file:rounded-lg file:border-0 file:bg-marine-50 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-marine-700"
+          }
+          type="file"
+          accept="video/mp4,video/webm"
+          onChange={(e) => {
+            const fichier = e.target.files?.[0] ?? null;
+            if (fichier && fichier.size > 50 * 1024 * 1024) {
+              setVideo(null);
+              e.target.value = "";
+              alert("Vidéo trop lourde : maximum 50 Mo (30–60 s recommandé).");
+              return;
+            }
+            setVideo(fichier);
+          }}
+        />
+        <span className="mt-1 block text-xs text-texte-doux">
+          MP4 ou WebM, 50 Mo max. Une vidéo courte de la marchandise rassure
+          l&apos;acheteur avant le paiement protégé.
+        </span>
+        {video ? (
+          <span className="mt-1 block text-xs font-bold text-sarcelle-700">
+            Vidéo sélectionnée : {video.name}
           </span>
         ) : null}
       </label>
