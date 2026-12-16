@@ -45,6 +45,15 @@ export default function PageVendeur() {
   const produitsQ = useMesProduits();
   const [editionBoutique, setEditionBoutique] = useState(false);
 
+ 
+  function ouvrirEditionBoutique() {
+    setEditionBoutique(true);
+    window.setTimeout(() => {
+      document
+        .getElementById("modifier-boutique")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+  }
   const utilisateur = profilQ.data ?? null;
   const boutique = boutiqueQ.data ?? null;
   const estVendeur = utilisateur?.role === "vendeur";
@@ -135,7 +144,7 @@ export default function PageVendeur() {
 
           <PanneauBoutique
             boutique={boutique}
-            onModifier={() => setEditionBoutique(true)}
+            onModifier={ouvrirEditionBoutique}
           />
 
           {/* Lot 35 — vérification du vendeur : numéro + identité + boutique */}
@@ -156,7 +165,10 @@ export default function PageVendeur() {
           <PanneauLitiges />
 
           {editionBoutique ? (
-            <section className="rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5 sm:p-8">
+            <section
+              id="modifier-boutique"
+              className="scroll-mt-24 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5 sm:p-8"
+            >
               <h2 className="text-lg font-extrabold text-marine-900">
                 Modifier ma boutique
               </h2>
