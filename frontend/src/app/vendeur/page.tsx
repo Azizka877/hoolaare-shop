@@ -1,11 +1,6 @@
 "use client";
 
-// Lot 6 — espace vendeur redessiné : TanStack Query pour l'état serveur
-// (['profil'], ['boutique'], ['mes-produits']), useState pour l'interface.
-// Trois états : invitation à se connecter, création de boutique (aucune
-// boutique), tableau de bord (boutique + produits).
-// Les classes h-* du lot 3 et la nav dupliquée sont retirées : l'EnTete
-// du layout suffit et hoolaare.css est supprimé.
+
 
 import Link from "next/link";
 import { useState } from "react";
@@ -18,6 +13,7 @@ import TableauDeBord from "@/components/vendeur/TableauDeBord";
 import FormulaireBoutique from "@/components/vendeur/FormulaireBoutique";
 import FormulaireProduit from "@/components/vendeur/FormulaireProduit";
 import ListeMesProduits from "@/components/vendeur/ListeMesProduits";
+import Modale from "@/components/ui/Modale";
 import { BanniereErreur } from "@/components/auth/Champ";
 import PanneauVerification from "@/components/vendeur/PanneauVerification";
 
@@ -46,14 +42,7 @@ export default function PageVendeur() {
   const [editionBoutique, setEditionBoutique] = useState(false);
 
  
-  function ouvrirEditionBoutique() {
-    setEditionBoutique(true);
-    window.setTimeout(() => {
-      document
-        .getElementById("modifier-boutique")
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 60);
-  }
+  
   const utilisateur = profilQ.data ?? null;
   const boutique = boutiqueQ.data ?? null;
   const estVendeur = utilisateur?.role === "vendeur";
@@ -144,7 +133,7 @@ export default function PageVendeur() {
 
           <PanneauBoutique
             boutique={boutique}
-            onModifier={ouvrirEditionBoutique}
+            onModifier={() => setEditionBoutique(true)}
           />
 
           {/* Lot 35 — vérification du vendeur : numéro + identité + boutique */}
@@ -164,20 +153,20 @@ export default function PageVendeur() {
           bloqué jusqu'à la décision motivée du support (RG-05, RG-10). */}
           <PanneauLitiges />
 
-          {editionBoutique ? (
-            <section
-              id="modifier-boutique"
-              className="scroll-mt-24 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5 sm:p-8"
-            >
-              <h2 className="text-lg font-extrabold text-marine-900">
-                Modifier ma boutique
-              </h2>
-              <FormulaireBoutique
-                boutique={boutique}
-                annuler={() => setEditionBoutique(false)}
-              />
-            </section>
-          ) : null}
+           {/* Édition de la boutique dans une modale — plus de formulaire
+          perdu en bas de page : la boîte s'ouvre au-dessus du contenu,
+          feuille plein écran sur mobile, centrée sur desktop. */}
+          <Modale
+            ouverte={editionBoutique}
+            onFermer={() => setEditionBoutique(false)}
+            titre="Modifier ma boutique"
+            sousTitre="Nom, description, contacts et visuels — visibles par tous tes clients."
+          >
+            <FormulaireBoutique
+              boutique={boutique}
+              annuler={() => setEditionBoutique(false)}
+            />
+          </Modale>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[7fr_5fr]">
             <section className="space-y-4">
