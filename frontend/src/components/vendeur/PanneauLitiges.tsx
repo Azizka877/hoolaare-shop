@@ -27,10 +27,10 @@ export default function PanneauLitiges() {
   const litigesQ = useLitigesVendeur();
   const litiges = litigesQ.data ?? [];
   const actifs = litiges.filter(
-    (l) => l.statut !== "clos" && l.statut !== "rembourse"
+    (l) => l.statut !== "clos" && l.statut !== "rembourse",
   );
   const clos = litiges.filter(
-    (l) => l.statut === "clos" || l.statut === "rembourse"
+    (l) => l.statut === "clos" || l.statut === "rembourse",
   );
 
   return (
@@ -40,9 +40,8 @@ export default function PanneauLitiges() {
           <h2 className="text-lg font-extrabold text-marine-900">Litiges</h2>
           <p className="mt-1 text-xs leading-relaxed text-texte-doux">
             Une réclamation ? Réponds vite depuis la page de commande : un
-            litige ouvert bloque le reversement (RG-05) jusqu&apos;à la
-            décision du support — toujours sur preuves, pour les deux
-            parties.
+            litige ouvert bloque le reversement (RG-05) jusqu&apos;à la décision
+            du support — toujours sur preuves, pour les deux parties.
           </p>
         </div>
         <span className="rounded-full bg-marine-50 px-3 py-1 text-xs font-bold text-marine-700">
@@ -80,7 +79,11 @@ export default function PanneauLitiges() {
                 </summary>
                 <ul className="mt-3 space-y-3">
                   {clos.map((litige) => (
-                    <CarteLitige key={litige.reference} litige={litige} compacte />
+                    <CarteLitige
+                      key={litige.reference}
+                      litige={litige}
+                      compacte
+                    />
                   ))}
                 </ul>
               </details>
@@ -126,7 +129,9 @@ function CarteLitige({
           </p>
           <p className="mt-1 text-xs font-semibold text-marine-800">
             Motif : {litige.motif_affiche}
-            {litige.issue_affiche ? " · Décision : " + litige.issue_affiche : ""}
+            {litige.issue_affiche
+              ? " · Décision : " + litige.issue_affiche
+              : ""}
           </p>
         </div>
         <span

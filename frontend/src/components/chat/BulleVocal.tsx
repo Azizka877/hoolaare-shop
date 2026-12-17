@@ -64,21 +64,36 @@ export default function BulleVocal({
         aria-label={enLecture ? "Pause" : "Écouter"}
         className={
           "flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition " +
-          (mien ? "bg-white/25 text-white hover:bg-white/40" : "bg-marine-700 text-white hover:bg-marine-800")
+          (mien
+            ? "bg-white/25 text-white hover:bg-white/40"
+            : "bg-marine-700 text-white hover:bg-marine-800")
         }
       >
         {enLecture ? (
-          <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            className="h-4 w-4"
+            aria-hidden="true"
+          >
             <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
           </svg>
         ) : (
-          <svg viewBox="0 0 24 24" fill="currentColor" className="ml-0.5 h-4 w-4" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            className="ml-0.5 h-4 w-4"
+            aria-hidden="true"
+          >
             <path d="M8 5.14v13.72a1 1 0 001.5.86l11-6.86a1 1 0 000-1.72l-11-6.86a1 1 0 00-1.5.86z" />
           </svg>
         )}
       </button>
 
-      <div className="flex h-5 flex-1 items-center gap-[2px]" aria-hidden="true">
+      <div
+        className="flex h-5 flex-1 items-center gap-[2px]"
+        aria-hidden="true"
+      >
         {BARRES.map((h, i) => {
           const rempli = total > 0 && (i / BARRES.length) * 100 <= progression;
           return (
@@ -114,7 +129,8 @@ export default function BulleVocal({
         }}
         onTimeUpdate={() => {
           const el = audioRef.current;
-          if (el?.duration) setProgression((el.currentTime / el.duration) * 100);
+          if (el?.duration)
+            setProgression((el.currentTime / el.duration) * 100);
         }}
         onEnded={() => {
           setEnLecture(false);

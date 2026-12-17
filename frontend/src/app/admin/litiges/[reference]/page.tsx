@@ -16,10 +16,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useState, type ReactNode } from "react";
-import {
-  BanniereErreur,
-  BanniereSucces,
-} from "@/components/auth/Champ";
+import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
 import { useExamenLitige, useTrancherLitige } from "@/hooks/useAdmin";
 import { useLitige } from "@/hooks/useLitige";
 import { messageErreur } from "@/hooks/usePanier";
@@ -101,10 +98,7 @@ export default function PageLitigeAdmin() {
   return (
     <Suspense
       fallback={
-        <div
-          className="mx-auto w-full max-w-4xl px-4 py-8"
-          aria-hidden="true"
-        >
+        <div className="mx-auto w-full max-w-4xl px-4 py-8" aria-hidden="true">
           <div className="h-40 animate-pulse rounded-3xl bg-marine-50" />
           <div className="mt-4 h-24 animate-pulse rounded-2xl bg-marine-50" />
         </div>
@@ -134,7 +128,10 @@ function ConsoleDecision() {
   if (!reference || profilQ.isPending) {
     return (
       <div className="mx-auto w-full max-w-4xl px-4 py-8">
-        <div className="h-40 animate-pulse rounded-3xl bg-marine-50" aria-hidden="true" />
+        <div
+          className="h-40 animate-pulse rounded-3xl bg-marine-50"
+          aria-hidden="true"
+        />
       </div>
     );
   }
@@ -151,9 +148,8 @@ function ConsoleDecision() {
   if (!estAdmin) {
     return (
       <CarteAcces titre={"Ton compte est un compte " + utilisateur.role}>
-        La supervision des litiges exige le rôle « admin » (RG-10) : les
-        actions sensibles nécessitent un rôle autorisé et une trace
-        d&apos;audit.
+        La supervision des litiges exige le rôle « admin » (RG-10) : les actions
+        sensibles nécessitent un rôle autorisé et une trace d&apos;audit.
       </CarteAcces>
     );
   }
@@ -161,21 +157,19 @@ function ConsoleDecision() {
   if (litigeQ.isError || litige === null) {
     return (
       <CarteAcces titre="Aucun litige sur cette commande">
-        Cette commande n&apos;a pas de dossier de litige — vérifie la
-        référence utilisée (c&apos;est la référence de COMMANDE qui ouvre
-        le dossier).
+        Cette commande n&apos;a pas de dossier de litige — vérifie la référence
+        utilisée (c&apos;est la référence de COMMANDE qui ouvre le dossier).
       </CarteAcces>
     );
   }
 
-  const actif =
-    litige.statut !== "clos" && litige.statut !== "rembourse";
+  const actif = litige.statut !== "clos" && litige.statut !== "rembourse";
   const trancheOuRetour =
     litige.statut === "decision_prise" || litige.statut === "retour_en_cours";
   const peutExaminer =
     litige.statut === "ouvert" || litige.statut === "preuves_attendues";
   const peutTrancher = ["ouvert", "preuves_attendues", "en_examen"].includes(
-    litige.statut
+    litige.statut,
   );
 
   const depasse =
@@ -184,11 +178,9 @@ function ConsoleDecision() {
       : false;
 
   const piecesAcheteur = litige.pieces.filter(
-    (p) => p.depot_role === "acheteur"
+    (p) => p.depot_role === "acheteur",
   );
-  const piecesVendeur = litige.pieces.filter(
-    (p) => p.depot_role === "vendeur"
-  );
+  const piecesVendeur = litige.pieces.filter((p) => p.depot_role === "vendeur");
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-8">
@@ -249,9 +241,9 @@ function ConsoleDecision() {
             role="alert"
             className="mt-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-bold text-red-700"
           >
-            Délai dépassé sans réponse : passe le dossier en examen puis
-            tranche sur les preuves disponibles — la neutralité protège les
-            deux parties.
+            Délai dépassé sans réponse : passe le dossier en examen puis tranche
+            sur les preuves disponibles — la neutralité protège les deux
+            parties.
           </p>
         ) : null}
       </div>
@@ -357,9 +349,9 @@ function ConsoleDecision() {
                         setSucces(
                           "Dossier passé en examen (" +
                             dossier.statut_affiche +
-                            ")."
+                            ").",
                         ),
-                    }
+                    },
                   );
                 }}
                 disabled={examen.isPending}
@@ -378,8 +370,8 @@ function ConsoleDecision() {
 
           {trancheOuRetour ? (
             <p className="mt-4 rounded-2xl bg-marine-50/70 px-4 py-3 text-xs leading-relaxed text-texte-doux">
-              Une décision différente existe déjà sur ce dossier — le
-              backend refuse de re-trancher autrement (RG-06).{" "}
+              Une décision différente existe déjà sur ce dossier — le backend
+              refuse de re-trancher autrement (RG-06).{" "}
               {litige.statut === "retour_en_cours"
                 ? "Le retour du colis est en cours : le vendeur confirmera la réception pour clore et déclencher le remboursement."
                 : "Le reversement au vendeur est en cours d'exécution."}
@@ -392,9 +384,9 @@ function ConsoleDecision() {
                 Trancher le litige
               </p>
               <p className="mt-1 text-xs leading-relaxed text-texte-doux">
-                Choisis l&apos;issue et rédige une décision MOTIVÉE (au
-                moins {DECISION_MIN} caractères) : elle est opposable aux
-                deux parties et tracée dans le journal (CDC §9).
+                Choisis l&apos;issue et rédige une décision MOTIVÉE (au moins{" "}
+                {DECISION_MIN} caractères) : elle est opposable aux deux parties
+                et tracée dans le journal (CDC §9).
               </p>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {ISSUES.map((issue) => {
@@ -464,12 +456,12 @@ function ConsoleDecision() {
                           setSucces(
                             "Décision enregistrée : " +
                               (dossier.issue_affiche ?? "") +
-                              ". Effet financier exécuté côté backend (RG-06)."
+                              ". Effet financier exécuté côté backend (RG-06).",
                           );
                           setDecision("");
                           setIssueChoisie("");
                         },
-                      }
+                      },
                     );
                   }}
                   disabled={
@@ -479,15 +471,13 @@ function ConsoleDecision() {
                   }
                   className="rounded-xl bg-sarcelle-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-sarcelle-600/30 transition hover:bg-sarcelle-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {trancher.isPending
-                    ? "Traitement…"
-                    : "Trancher le litige"}
+                  {trancher.isPending ? "Traitement…" : "Trancher le litige"}
                 </button>
               </div>
               <p className="mt-2 text-[11px] leading-relaxed text-texte-doux">
-                RG-06 : la décision et son effet financier sont idempotents
-                et journalisés — re-trancher avec la même issue après
-                réussite est un no-op propre.
+                RG-06 : la décision et son effet financier sont idempotents et
+                journalisés — re-trancher avec la même issue après réussite est
+                un no-op propre.
               </p>
             </div>
           ) : null}

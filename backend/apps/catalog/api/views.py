@@ -64,7 +64,15 @@ class ProduitListCreateView(generics.ListCreateAPIView):
     permission_classes = [AllowAny]
     pagination_class = HoolaarePagination
     filter_backends = [SearchFilter, OrderingFilter]
-    search_fields = ["title", "description"]
+    search_fields = [
+    "title",
+    "description",
+    "category__name",   # « bétail » → tout Bétail & Élevage
+    "category__slug",   # « betail » sans accent → pareil
+    "store__name",      # « Daral Bi » → ses produits
+    "store__slug",      # « daral » → pareil
+    "mots_cles",  # « troupeau » → tout produit avec ce mot-clé
+]
     ordering_fields = ["price", "created_at"]
     ordering = ["-created_at"]
 

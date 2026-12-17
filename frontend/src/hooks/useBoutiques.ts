@@ -6,7 +6,11 @@
 // ne clignote pas pendant le chargement suivant.
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { annuaireBoutiques, boutiquePublique, produitsBoutique } from "@/lib/api";
+import {
+  annuaireBoutiques,
+  boutiquePublique,
+  produitsBoutique,
+} from "@/lib/api";
 
 /** Clé de cache de l'annuaire — une entrée par (recherche, page). */
 export const CLE_ANNUAIRE = (recherche: string, page: number) =>

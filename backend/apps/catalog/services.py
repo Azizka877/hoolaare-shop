@@ -4,8 +4,8 @@ from django.utils.text import slugify
 from .models import Product, ProductMedia
 
 
-def creer_produit(boutique, *, category, title, price, description="", etat="neuf",
-                  stock=0, statut="brouillon", is_available=True):
+def creer_produit(boutique, *, category, title, price, description="", mots_cles="",
+                  etat="neuf", stock=0, statut="brouillon", is_available=True):
     """Crée un produit dans la boutique du vendeur connecté.
 
     RG-01/03 : le prix provient uniquement du backend ; un instantané sera
@@ -26,6 +26,7 @@ def creer_produit(boutique, *, category, title, price, description="", etat="neu
         stock=max(0, int(stock)),
         is_available=bool(is_available),
         statut=statut,
+        mots_cles=mots_cles.strip(),
     )
     produit.save()
     return produit

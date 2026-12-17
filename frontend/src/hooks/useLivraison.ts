@@ -69,7 +69,10 @@ export function useCommandesAExpedier() {
   });
 }
 
-function invalidations(client: ReturnType<typeof useQueryClient>, reference: string) {
+function invalidations(
+  client: ReturnType<typeof useQueryClient>,
+  reference: string,
+) {
   void client.invalidateQueries({ queryKey: CLE_LIVRAISON(reference) });
   void client.invalidateQueries({ queryKey: CLE_LIVRAISONS_VENDEUR });
   void client.invalidateQueries({ queryKey: CLE_A_EXPEDIER });
@@ -131,11 +134,8 @@ export function useVerifierCodeRemise() {
 export function useRegenererCodeRemise() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      reference,
-    }: {
-      reference: string;
-    }) => regenererCodeRemise(reference),
+    mutationFn: ({ reference }: { reference: string }) =>
+      regenererCodeRemise(reference),
     onSettled: (codeRemise: CodeRemise | undefined) => {
       if (codeRemise) {
         void client.invalidateQueries({

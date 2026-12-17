@@ -68,7 +68,13 @@ export default function FiltresAvances({
         {nbActifs > 0 ? (
           <span
             className="rounded-full bg-sarcelle-600 px-2 py-0.5 text-[11px] font-bold text-white"
-            aria-label={nbActifs + " filtre" + (nbActifs > 1 ? "s" : "") + " actif" + (nbActifs > 1 ? "s" : "")}
+            aria-label={
+              nbActifs +
+              " filtre" +
+              (nbActifs > 1 ? "s" : "") +
+              " actif" +
+              (nbActifs > 1 ? "s" : "")
+            }
           >
             {nbActifs}
           </span>

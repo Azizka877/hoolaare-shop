@@ -383,7 +383,11 @@ export interface VueEnsembleAdmin {
     total_reverses: number;
     total_remboursements: number;
   };
-  litiges: { total: number; actifs: number; par_statut: Record<string, number> };
+  litiges: {
+    total: number;
+    actifs: number;
+    par_statut: Record<string, number>;
+  };
   remboursements: { total: number; par_statut: Record<string, number> };
   reversements: { par_statut: Record<string, number> };
 }

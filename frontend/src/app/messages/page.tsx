@@ -28,15 +28,11 @@ const formatDateHeure = (iso: string) => {
 
 function CarteConversation({ conversation }: { conversation: Conversation }) {
   const c = conversation;
-  const extrait = c.dernier_vocal
-    ? "Message vocal"
-    : c.dernier_extrait || "—";
+  const extrait = c.dernier_vocal ? "Message vocal" : c.dernier_extrait || "—";
 
   return (
     <Link
-      href={
-        "/produit/" + c.produit_id + "?chat=1&avec=" + c.interlocuteur_id
-      }
+      href={"/produit/" + c.produit_id + "?chat=1&avec=" + c.interlocuteur_id}
       className="group flex items-center gap-4 rounded-2xl border border-bordure bg-white p-4 shadow-sm transition hover:border-sarcelle-300 hover:shadow-md"
     >
       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-marine-100 text-base font-extrabold text-marine-700">
@@ -57,7 +53,9 @@ function CarteConversation({ conversation }: { conversation: Conversation }) {
           {c.produit_titre} · {c.boutique}
         </p>
         <p className="mt-0.5 truncate text-sm text-texte">
-          {c.dernier_mien ? <span className="font-semibold">Vous : </span> : null}
+          {c.dernier_mien ? (
+            <span className="font-semibold">Vous : </span>
+          ) : null}
           {c.dernier_vocal ? (
             <span className="italic text-marine-500">{extrait}</span>
           ) : (
@@ -124,8 +122,8 @@ export default function PageMessages() {
             Aucune conversation pour le moment
           </h2>
           <p className="mt-1 text-sm text-texte-doux">
-            Pose ta question depuis une fiche produit : le bouton de chat en
-            bas à droite ouvre la discussion avec le vendeur.
+            Pose ta question depuis une fiche produit : le bouton de chat en bas
+            à droite ouvre la discussion avec le vendeur.
           </p>
           <Link
             href="/"

@@ -12,7 +12,10 @@ import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { BanniereErreur } from "@/components/auth/Champ";
 import { useProfil } from "@/hooks/useAuth";
-import { useCommandeParReference, useSimulerPaiement } from "@/hooks/usePaiement";
+import {
+  useCommandeParReference,
+  useSimulerPaiement,
+} from "@/hooks/usePaiement";
 import { formatFCFA } from "@/lib/format";
 
 export default function PageSimulerPaiement() {
@@ -55,8 +58,7 @@ function ContenuSimulation() {
   // Paiement déjà confirmé par une simulation précédente ?
   const statutFinal =
     paiement?.statut ?? commande?.paiement_actif?.statut ?? null;
-  const confirme =
-    statutFinal === "confirmee" || commande?.statut === "payee";
+  const confirme = statutFinal === "confirmee" || commande?.statut === "payee";
   const echoue = statutFinal === "echouee" || statutFinal === "annulee";
 
   return (
@@ -66,8 +68,8 @@ function ContenuSimulation() {
           Environnement de démonstration — aucun argent réel ne bouge
         </p>
         <p className="mt-1 text-xs leading-relaxed text-orange-700">
-          Le backend tourne en PAYDUNYA_MODE=simulation : cette page remplace
-          la page de paiement Wave / Orange Money de PayDunya le temps du
+          Le backend tourne en PAYDUNYA_MODE=simulation : cette page remplace la
+          page de paiement Wave / Orange Money de PayDunya le temps du
           développement. En mode « test » ou « live », c&apos;est la page
           sécurisée PayDunya qui s&apos;ouvre ici.
         </p>
@@ -117,9 +119,9 @@ function ContenuSimulation() {
             Paiement confirmé — fonds protégés
           </h2>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-texte-doux">
-            La commande {reference} est payée (confirmation serveur). Le
-            vendeur prépare ta commande ; l&apos;argent ne lui est versé
-            qu&apos;après ta confirmation de réception.
+            La commande {reference} est payée (confirmation serveur). Le vendeur
+            prépare ta commande ; l&apos;argent ne lui est versé qu&apos;après
+            ta confirmation de réception.
           </p>
           <Link
             href="/commandes"
@@ -134,8 +136,8 @@ function ContenuSimulation() {
             Simule un paiement sur ton téléphone
           </h2>
           <p className="mt-1 text-sm text-texte-doux">
-            Choisis ce que « ferait » le portefeuille du client pour
-            démontrer le parcours complet (CDC §16.1).
+            Choisis ce que « ferait » le portefeuille du client pour démontrer
+            le parcours complet (CDC §16.1).
           </p>
 
           {echoue ? (

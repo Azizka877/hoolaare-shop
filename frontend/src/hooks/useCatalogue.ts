@@ -1,9 +1,12 @@
 "use client";
 
-
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
-import { listerCategories, listerLocalisations, listerProduits } from "@/lib/api";
+import {
+  listerCategories,
+  listerLocalisations,
+  listerProduits,
+} from "@/lib/api";
 import { PRODUITS_PAR_PAGE } from "@/config";
 import type { TriProduits } from "@/types";
 
@@ -46,7 +49,7 @@ export function useCatalogue() {
     const minuteur = setTimeout(() => {
       const valeur = recherche.trim();
       setFiltres((f) =>
-        f.recherche === valeur ? f : { ...f, recherche: valeur }
+        f.recherche === valeur ? f : { ...f, recherche: valeur },
       );
     }, DELAI_FRAPPE_MS);
     return () => clearTimeout(minuteur);
@@ -122,13 +125,10 @@ export function useCatalogue() {
 
   // Lot 20 — un seul point d'entrée pour le panneau de filtres avancés :
   // le composant envoie les champs qu'il modifie, le reste est conservé.
-  const definirAvances = useCallback(
-    (partiel: Partial<FiltresCatalogue>) => {
-      setPage(1);
-      setFiltres((f) => ({ ...f, ...partiel }));
-    },
-    []
-  );
+  const definirAvances = useCallback((partiel: Partial<FiltresCatalogue>) => {
+    setPage(1);
+    setFiltres((f) => ({ ...f, ...partiel }));
+  }, []);
 
   // Badge du bouton « Filtres avancés » : combien de critères avancés
   // sont actifs (0 → le bouton reste neutre).

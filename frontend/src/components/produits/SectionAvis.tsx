@@ -9,11 +9,7 @@
 import { useState } from "react";
 import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
 import { useAuth } from "@/hooks/useAuth";
-import {
-  useAvis,
-  useEligibiliteAvis,
-  usePublierAvis,
-} from "@/hooks/useAvis";
+import { useAvis, useEligibiliteAvis, usePublierAvis } from "@/hooks/useAvis";
 import { messageErreur } from "@/hooks/usePanier";
 import { formatDateFR } from "@/lib/format";
 
@@ -87,7 +83,7 @@ export default function SectionAvis({
     }
     if (!reference) {
       setErreurForm(
-        "Choisissez la commande associée — c'est la preuve d'achat vérifié (RG-09)."
+        "Choisissez la commande associée — c'est la preuve d'achat vérifié (RG-09).",
       );
       return;
     }
@@ -101,7 +97,7 @@ export default function SectionAvis({
           setCommentaire("");
         },
         onError: (erreur) => setErreurForm(messageErreur(erreur)),
-      }
+      },
     );
   }
 
@@ -134,9 +130,9 @@ export default function SectionAvis({
 
       {!avisQ.isPending && total === 0 ? (
         <p className="mt-3 rounded-xl bg-marine-50 px-4 py-3 text-sm leading-relaxed text-texte-doux">
-          Aucun avis pour le moment. Les avis « vérifiés » sont réservés
-          aux acheteurs ayant reçu leur commande — impossible de publier
-          sans achat réalisé (RG-09).
+          Aucun avis pour le moment. Les avis « vérifiés » sont réservés aux
+          acheteurs ayant reçu leur commande — impossible de publier sans achat
+          réalisé (RG-09).
         </p>
       ) : null}
 

@@ -90,7 +90,10 @@ export default function TableauDeBord() {
         <div className="h-6 w-44 animate-pulse rounded-full bg-marine-100" />
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {Array.from({ length: 6 }, (_, i) => (
-            <div key={i} className="h-24 animate-pulse rounded-2xl bg-marine-50" />
+            <div
+              key={i}
+              className="h-24 animate-pulse rounded-2xl bg-marine-50"
+            />
           ))}
         </div>
         <div className="mt-7 h-24 animate-pulse rounded-2xl bg-marine-50" />
@@ -105,8 +108,7 @@ export default function TableauDeBord() {
   }
 
   const bord: DonneesTableauDeBord = bordQ.data;
-  const pourcentage =
-    String(bord.kpi.taux_annulation).replace(".", ",") + " %";
+  const pourcentage = String(bord.kpi.taux_annulation).replace(".", ",") + " %";
   const note = bord.kpi.note_moyenne
     ? bord.kpi.note_moyenne.replace(".", ",") + " / 5"
     : "—";
@@ -170,8 +172,8 @@ export default function TableauDeBord() {
       </h3>
       <p className="mt-1 text-xs leading-relaxed text-texte-doux">
         Où est mon argent ? Les montants sont calculés sur tes lignes de
-        commande uniquement — RG-08 : statuts commande, paiement et
-        livraison restent distincts.
+        commande uniquement — RG-08 : statuts commande, paiement et livraison
+        restent distincts.
       </p>
       <dl className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
         {SUIVI_PAIEMENTS.map((suivi) => (

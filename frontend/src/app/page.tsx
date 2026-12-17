@@ -59,7 +59,9 @@ export default function PageAccueil() {
   // amène le catalogue dans le champ de vision.
   const choisirCategorie = (slug: string) => {
     definirCategorie(slug);
-    document.getElementById("catalogue")?.scrollIntoView({ behavior: "smooth" });
+    document
+      .getElementById("catalogue")
+      ?.scrollIntoView({ behavior: "smooth" });
   };
 
   return (
@@ -74,7 +76,10 @@ export default function PageAccueil() {
         }
       />
       <BarreConfiance />
-      <CategoriesPopulaires categories={categories} onChoisir={choisirCategorie} />
+      <CategoriesPopulaires
+        categories={categories}
+        onChoisir={choisirCategorie}
+      />
 
       {/* --- Catalogue fonctionnel (lot 4, habillage maquettes lot 14) --- */}
       <section className="bg-fond">
@@ -87,8 +92,8 @@ export default function PageAccueil() {
               Produits en vedette
             </h2>
             <p className="mt-2 text-sm text-texte-doux sm:text-base">
-              Des annonces vérifiées de boutiques sénégalaises : chaque
-              commande est protégée du paiement jusqu&apos;à votre validation.
+              Des annonces vérifiées de boutiques sénégalaises : chaque commande
+              est protégée du paiement jusqu&apos;à votre validation.
             </p>
           </Reveal>
 

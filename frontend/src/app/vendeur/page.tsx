@@ -1,7 +1,5 @@
 "use client";
 
-
-
 import Link from "next/link";
 import { useState } from "react";
 import { useProfil } from "@/hooks/useAuth";
@@ -30,8 +28,7 @@ const POINTS_CONFIANCE = [
   },
   {
     titre: "Paiement sous séquestre",
-    detail:
-      "Les fonds de l'acheteur restent protégés jusqu'à la livraison.",
+    detail: "Les fonds de l'acheteur restent protégés jusqu'à la livraison.",
   },
 ];
 
@@ -41,13 +38,10 @@ export default function PageVendeur() {
   const produitsQ = useMesProduits();
   const [editionBoutique, setEditionBoutique] = useState(false);
 
- 
-  
   const utilisateur = profilQ.data ?? null;
   const boutique = boutiqueQ.data ?? null;
   const estVendeur = utilisateur?.role === "vendeur";
-  const chargement =
-    profilQ.isPending || (estVendeur && boutiqueQ.isPending);
+  const chargement = profilQ.isPending || (estVendeur && boutiqueQ.isPending);
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8">
@@ -153,7 +147,7 @@ export default function PageVendeur() {
           bloqué jusqu'à la décision motivée du support (RG-05, RG-10). */}
           <PanneauLitiges />
 
-           {/* Édition de la boutique dans une modale — plus de formulaire
+          {/* Édition de la boutique dans une modale — plus de formulaire
           perdu en bas de page : la boîte s'ouvre au-dessus du contenu,
           feuille plein écran sur mobile, centrée sur desktop. */}
           <Modale
@@ -259,8 +253,8 @@ export default function PageVendeur() {
               Créer ma boutique
             </h2>
             <p className="mt-1.5 text-sm leading-snug text-texte-doux">
-              Une seule boutique par vendeur — choisis bien son nom : il
-              devient son adresse publique.
+              Une seule boutique par vendeur — choisis bien son nom : il devient
+              son adresse publique.
             </p>
             <FormulaireBoutique boutique={null} />
           </div>

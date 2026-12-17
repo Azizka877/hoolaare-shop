@@ -9,22 +9,26 @@ import Reveal from "./Reveal";
 const AVANTAGES: { titre: string; texte: string; icone: IconeNom }[] = [
   {
     titre: "Votre vitrine en ligne",
-    texte: "Boutique personnalisée : nom, logo, bannière, catalogue et zones desservies.",
+    texte:
+      "Boutique personnalisée : nom, logo, bannière, catalogue et zones desservies.",
     icone: "store",
   },
   {
     titre: "Revenus sécurisés",
-    texte: "Protection contre les refus de réception abusifs grâce aux preuves horodatées.",
+    texte:
+      "Protection contre les refus de réception abusifs grâce aux preuves horodatées.",
     icone: "wallet",
   },
   {
     titre: "Badge de vérification",
-    texte: "Téléphone vérifié, identité vérifiée, boutique contrôlée : inspirez confiance.",
+    texte:
+      "Téléphone vérifié, identité vérifiée, boutique contrôlée : inspirez confiance.",
     icone: "badge-check",
   },
   {
     titre: "Tableau de bord vendeur",
-    texte: "Commandes, chiffre d'affaires, produits actifs, litiges et évaluations en un coup d'œil.",
+    texte:
+      "Commandes, chiffre d'affaires, produits actifs, litiges et évaluations en un coup d'œil.",
     icone: "trending-up",
   },
 ];

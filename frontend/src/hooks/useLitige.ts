@@ -65,7 +65,7 @@ export function useLitigesVendeur() {
 
 function invalidations(
   client: ReturnType<typeof useQueryClient>,
-  reference: string
+  reference: string,
 ) {
   void client.invalidateQueries({ queryKey: CLE_LITIGE(reference) });
   void client.invalidateQueries({ queryKey: CLE_MES_LITIGES });
@@ -89,7 +89,8 @@ export function useOuvrirLitige() {
       motif: string;
       description: string;
     }) => ouvrirLitige(reference, motif, description),
-    onSuccess: (litige: Litige) => invalidations(client, litige.commande_reference),
+    onSuccess: (litige: Litige) =>
+      invalidations(client, litige.commande_reference),
   });
 }
 
@@ -116,14 +117,10 @@ export function useAjouterPieceLitige() {
 export function useRepondreLitige() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      reference,
-      texte,
-    }: {
-      reference: string;
-      texte: string;
-    }) => repondreLitige(reference, texte),
-    onSuccess: (litige: Litige) => invalidations(client, litige.commande_reference),
+    mutationFn: ({ reference, texte }: { reference: string; texte: string }) =>
+      repondreLitige(reference, texte),
+    onSuccess: (litige: Litige) =>
+      invalidations(client, litige.commande_reference),
   });
 }
 
@@ -134,7 +131,8 @@ export function useConfirmerRetourRecu() {
   return useMutation({
     mutationFn: ({ reference }: { reference: string }) =>
       confirmerRetourRecu(reference),
-    onSuccess: (litige: Litige) => invalidations(client, litige.commande_reference),
+    onSuccess: (litige: Litige) =>
+      invalidations(client, litige.commande_reference),
   });
 }
 

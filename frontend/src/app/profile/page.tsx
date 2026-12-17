@@ -46,16 +46,31 @@ interface FormAdresse {
 }
 
 const VILLES = [
-  "Dakar", "Thiès", "M'Bour", "Saint-Louis", "Ziguinchor",
-  "Kaolack", "Touba", "Diourbel", "Louga", "Autre",
+  "Dakar",
+  "Thiès",
+  "M'Bour",
+  "Saint-Louis",
+  "Ziguinchor",
+  "Kaolack",
+  "Touba",
+  "Diourbel",
+  "Louga",
+  "Autre",
 ];
 
-function lireErreurs400(corps: unknown): { champs: ErreursChamps; globale: string } {
+function lireErreurs400(corps: unknown): {
+  champs: ErreursChamps;
+  globale: string;
+} {
   const champs: ErreursChamps = {};
   let globale = "";
   if (corps && typeof corps === "object" && !Array.isArray(corps)) {
-    for (const [cle, valeur] of Object.entries(corps as Record<string, unknown>)) {
-      const message = Array.isArray(valeur) ? String(valeur[0]) : String(valeur);
+    for (const [cle, valeur] of Object.entries(
+      corps as Record<string, unknown>,
+    )) {
+      const message = Array.isArray(valeur)
+        ? String(valeur[0])
+        : String(valeur);
       if (cle === "detail" || cle === "non_field_errors") {
         if (!globale) globale = message;
       } else {
@@ -71,7 +86,9 @@ function formaterDate(valeur?: string | null): string {
   const date = new Date(valeur);
   if (isNaN(date.getTime())) return "";
   return date.toLocaleDateString("fr-FR", {
-    day: "numeric", month: "long", year: "numeric",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
   });
 }
 
@@ -107,7 +124,8 @@ function masqueTelephone(numero?: string | null): string {
 }
 
 function infosAppareil(): { navigateur: string; systeme: string } {
-  if (typeof navigator === "undefined") return { navigateur: "Navigateur", systeme: "" };
+  if (typeof navigator === "undefined")
+    return { navigateur: "Navigateur", systeme: "" };
   const ua = navigator.userAgent;
   let navigateur = "Navigateur";
   if (ua.includes("Edg/")) navigateur = "Edge";
@@ -236,7 +254,12 @@ export default function PageProfil() {
   const [onglet, setOnglet] = useState<Onglet>("profil");
 
   // Onglet Profil
-  const [form, setForm] = useState({ prenom: "", nom: "", email: "", telephone: "" });
+  const [form, setForm] = useState({
+    prenom: "",
+    nom: "",
+    email: "",
+    telephone: "",
+  });
   const [erreursInfos, setErreursInfos] = useState<ErreursChamps>({});
   const [erreurGlobaleInfos, setErreurGlobaleInfos] = useState("");
   const [succesInfos, setSuccesInfos] = useState("");
@@ -247,8 +270,12 @@ export default function PageProfil() {
   const [erreursAdresse, setErreursAdresse] = useState<ErreursChamps>({});
   const [messageAdresses, setMessageAdresses] = useState("");
   const [adresseEnCours, setAdresseEnCours] = useState(false);
-  const [suppressionAdresse, setSuppressionAdresse] = useState<number | null>(null);
-  const minuteurSuppression = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [suppressionAdresse, setSuppressionAdresse] = useState<number | null>(
+    null,
+  );
+  const minuteurSuppression = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   // Onglet Sécurité
   const [panneauMdp, setPanneauMdp] = useState(false);
@@ -266,7 +293,9 @@ export default function PageProfil() {
   const [otpEnCours, setOtpEnCours] = useState(false);
 
   // Lot 34 : badges de vérification vendeur (téléphone / identité / boutique)
-  const [statutVerif, setStatutVerif] = useState<StatutVerification | null>(null);
+  const [statutVerif, setStatutVerif] = useState<StatutVerification | null>(
+    null,
+  );
 
   const [panneauSuppression, setPanneauSuppression] = useState(false);
   const [confirmation, setConfirmation] = useState("");
@@ -276,11 +305,14 @@ export default function PageProfil() {
   async function chargerAdresses(): Promise<boolean> {
     try {
       const reponse = await apiFetch("/auth/adresses/");
-      if (!reponse.ok) throw new ErreurApi(reponse.status, "Chargement impossible.");
+      if (!reponse.ok)
+        throw new ErreurApi(reponse.status, "Chargement impossible.");
       setAdresses((await reponse.json()) as Adresse[]);
       return true;
     } catch {
-      setMessageAdresses("Impossible de charger les adresses depuis le serveur.");
+      setMessageAdresses(
+        "Impossible de charger les adresses depuis le serveur.",
+      );
       return false;
     }
   }
@@ -314,7 +346,7 @@ export default function PageProfil() {
         setEtat("nonConnecte");
       } else {
         setMessageErreur(
-          e instanceof Error ? e.message : "Le serveur ne répond pas."
+          e instanceof Error ? e.message : "Le serveur ne répond pas.",
         );
         setEtat("erreur");
       }
@@ -325,7 +357,8 @@ export default function PageProfil() {
   useEffect(() => {
     charger();
     return () => {
-      if (minuteurSuppression.current) clearTimeout(minuteurSuppression.current);
+      if (minuteurSuppression.current)
+        clearTimeout(minuteurSuppression.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -334,7 +367,9 @@ export default function PageProfil() {
     return (
       <div className="hp31-page">
         <div className="hp31-conteneur">
-          <div className="hp31-carte hp31-attente">Chargement de votre compte…</div>
+          <div className="hp31-carte hp31-attente">
+            Chargement de votre compte…
+          </div>
         </div>
       </div>
     );
@@ -345,10 +380,17 @@ export default function PageProfil() {
       <div className="hp31-page">
         <div className="hp31-conteneur hp31-conteneur-etroit">
           <div className="hp31-carte hp31-etat">
-            <span className="hp31-icone-rond"><Icone nom="utilisateur" /></span>
+            <span className="hp31-icone-rond">
+              <Icone nom="utilisateur" />
+            </span>
             <h2>Connectez-vous pour accéder à votre compte</h2>
-            <p>Gérez vos informations, vos adresses de livraison et votre sécurité.</p>
-            <Link href="/connexion" className="hp31-btn">Se connecter</Link>
+            <p>
+              Gérez vos informations, vos adresses de livraison et votre
+              sécurité.
+            </p>
+            <Link href="/connexion" className="hp31-btn">
+              Se connecter
+            </Link>
           </div>
         </div>
       </div>
@@ -360,10 +402,14 @@ export default function PageProfil() {
       <div className="hp31-page">
         <div className="hp31-conteneur hp31-conteneur-etroit">
           <div className="hp31-carte hp31-etat">
-            <span className="hp31-icone-rond hp31-icone-rouge"><Icone nom="alerte" /></span>
+            <span className="hp31-icone-rond hp31-icone-rouge">
+              <Icone nom="alerte" />
+            </span>
             <h2>Impossible de joindre le serveur</h2>
             <p>{messageErreur}</p>
-            <button className="hp31-btn" onClick={() => charger()}>Réessayer</button>
+            <button className="hp31-btn" onClick={() => charger()}>
+              Réessayer
+            </button>
           </div>
         </div>
       </div>
@@ -383,11 +429,11 @@ export default function PageProfil() {
   if (u.role === "vendeur" && statutVerif) {
     criteres.push(
       { nom: "Identité vérifiée", ok: statutVerif.identite.verifie },
-      { nom: "Boutique contrôlée", ok: statutVerif.boutique_controlee.verifie }
+      { nom: "Boutique contrôlée", ok: statutVerif.boutique_controlee.verifie },
     );
   }
   const pourcentage = Math.round(
-    (criteres.filter((c) => c.ok).length / criteres.length) * 100
+    (criteres.filter((c) => c.ok).length / criteres.length) * 100,
   );
 
   const formInitial = JSON.stringify({
@@ -398,8 +444,9 @@ export default function PageProfil() {
   });
   const formulaireModifie = JSON.stringify(form) !== formInitial;
 
-  const attenduConfirmation = (u.email || "").trim().toLowerCase() ||
-    ("@" + (u.username || "").toLowerCase());
+  const attenduConfirmation =
+    (u.email || "").trim().toLowerCase() ||
+    "@" + (u.username || "").toLowerCase();
 
   async function enregistrerProfil(e: FormEvent) {
     e.preventDefault();
@@ -429,7 +476,7 @@ export default function PageProfil() {
       setSuccesInfos("Modifications enregistrées.");
     } catch (err) {
       setErreurGlobaleInfos(
-        err instanceof ErreurApi ? err.message : "Le serveur ne répond pas."
+        err instanceof ErreurApi ? err.message : "Le serveur ne répond pas.",
       );
     } finally {
       setInfosEnCours(false);
@@ -501,7 +548,9 @@ export default function PageProfil() {
       const analyse = lireErreurs400(await reponse.json().catch(() => null));
       if (!reponse.ok) {
         setErreursAdresse(analyse.champs);
-        setMessageAdresses(analyse.globale || "Adresse refusée — vérifiez les champs.");
+        setMessageAdresses(
+          analyse.globale || "Adresse refusée — vérifiez les champs.",
+        );
         return;
       }
       setFormAdresse(null);
@@ -509,7 +558,7 @@ export default function PageProfil() {
       await charger();
     } catch (err) {
       setMessageAdresses(
-        err instanceof ErreurApi ? err.message : "Le serveur ne répond pas."
+        err instanceof ErreurApi ? err.message : "Le serveur ne répond pas.",
       );
     } finally {
       setAdresseEnCours(false);
@@ -537,8 +586,12 @@ export default function PageProfil() {
     setMessageAdresses("");
     if (suppressionAdresse !== a.id) {
       setSuppressionAdresse(a.id);
-      if (minuteurSuppression.current) clearTimeout(minuteurSuppression.current);
-      minuteurSuppression.current = setTimeout(() => setSuppressionAdresse(null), 5000);
+      if (minuteurSuppression.current)
+        clearTimeout(minuteurSuppression.current);
+      minuteurSuppression.current = setTimeout(
+        () => setSuppressionAdresse(null),
+        5000,
+      );
       return;
     }
     if (minuteurSuppression.current) clearTimeout(minuteurSuppression.current);
@@ -577,7 +630,7 @@ export default function PageProfil() {
       setMdp({ ancien: "", nouveau: "", confirmation: "" });
     } catch (err) {
       setErreurGlobaleMdp(
-        err instanceof ErreurApi ? err.message : "Le serveur ne répond pas."
+        err instanceof ErreurApi ? err.message : "Le serveur ne répond pas.",
       );
     } finally {
       setMdpEnCours(false);
@@ -594,7 +647,9 @@ export default function PageProfil() {
       setCodeDev(donnees.code_dev || "");
     } catch (err) {
       setErreurOtp(
-        err instanceof ErreurApi ? err.message : "Impossible d'émettre le code."
+        err instanceof ErreurApi
+          ? err.message
+          : "Impossible d'émettre le code.",
       );
     } finally {
       setOtpEnCours(false);
@@ -612,7 +667,9 @@ export default function PageProfil() {
       await charger();
     } catch (err) {
       setErreurOtp(
-        err instanceof ErreurApi ? err.message : "Code refusé — vérifiez et réessayez."
+        err instanceof ErreurApi
+          ? err.message
+          : "Code refusé — vérifiez et réessayez.",
       );
     } finally {
       setOtpEnCours(false);
@@ -631,7 +688,7 @@ export default function PageProfil() {
       if (!reponse.ok) {
         const analyse = lireErreurs400(corps);
         setErreurSuppression(
-          analyse.globale || "Suppression refusée — vérifiez la confirmation."
+          analyse.globale || "Suppression refusée — vérifiez la confirmation.",
         );
         return;
       }
@@ -639,7 +696,7 @@ export default function PageProfil() {
       window.location.assign("/");
     } catch (err) {
       setErreurSuppression(
-        err instanceof ErreurApi ? err.message : "Le serveur ne répond pas."
+        err instanceof ErreurApi ? err.message : "Le serveur ne répond pas.",
       );
     } finally {
       setSuppressionEnCours(false);
@@ -654,7 +711,9 @@ export default function PageProfil() {
             <div className="hp31-hero-avatar">
               {initiales(u)}
               {u.is_phone_verified ? (
-                <span className="hp31-hero-avatar-badge"><Icone nom="coche" taille={11} /></span>
+                <span className="hp31-hero-avatar-badge">
+                  <Icone nom="coche" taille={11} />
+                </span>
               ) : null}
             </div>
             <div className="hp31-hero-infos">
@@ -670,9 +729,16 @@ export default function PageProfil() {
                 et la sécurité de votre compte.
               </p>
               <div className="hp31-hero-chips">
-                <span className={"hp31-chip" + (u.is_phone_verified ? "" : " hp31-chip-attention")}>
+                <span
+                  className={
+                    "hp31-chip" +
+                    (u.is_phone_verified ? "" : " hp31-chip-attention")
+                  }
+                >
                   <Icone nom="smartphone" taille={14} />
-                  {u.is_phone_verified ? "Téléphone vérifié" : "Téléphone non vérifié"}
+                  {u.is_phone_verified
+                    ? "Téléphone vérifié"
+                    : "Téléphone non vérifié"}
                 </span>
                 <span className="hp31-chip">
                   <Icone nom="bouclier" taille={14} /> Fonds protégés par OTP
@@ -682,7 +748,12 @@ export default function PageProfil() {
                 </span>
                 {u.role === "vendeur" && statutVerif ? (
                   <span
-                    className={"hp31-chip" + (statutVerif.vendeur_verifie ? "" : " hp31-chip-attention")}
+                    className={
+                      "hp31-chip" +
+                      (statutVerif.vendeur_verifie
+                        ? ""
+                        : " hp31-chip-attention")
+                    }
                   >
                     <Icone nom="bouclier" taille={14} />
                     {statutVerif.vendeur_verifie
@@ -704,17 +775,27 @@ export default function PageProfil() {
             </div>
             <div>
               <strong>{String(adresses.length)}</strong>
-              <span>Adresse{adresses.length > 1 ? "s" : ""} enregistrée{adresses.length > 1 ? "s" : ""}</span>
+              <span>
+                Adresse{adresses.length > 1 ? "s" : ""} enregistrée
+                {adresses.length > 1 ? "s" : ""}
+              </span>
             </div>
           </div>
         </header>
 
         <div className="hp31-grille">
           <aside className="hp31-colonne">
-            <nav className="hp31-carte hp31-nav" aria-label="Sections du compte">
+            <nav
+              className="hp31-carte hp31-nav"
+              aria-label="Sections du compte"
+            >
               <button
                 type="button"
-                className={onglet === "profil" ? "hp31-nav-item hp31-actif" : "hp31-nav-item"}
+                className={
+                  onglet === "profil"
+                    ? "hp31-nav-item hp31-actif"
+                    : "hp31-nav-item"
+                }
                 onClick={() => setOnglet("profil")}
               >
                 <Icone nom="utilisateur" />
@@ -723,7 +804,11 @@ export default function PageProfil() {
               </button>
               <button
                 type="button"
-                className={onglet === "adresses" ? "hp31-nav-item hp31-actif" : "hp31-nav-item"}
+                className={
+                  onglet === "adresses"
+                    ? "hp31-nav-item hp31-actif"
+                    : "hp31-nav-item"
+                }
                 onClick={() => setOnglet("adresses")}
               >
                 <Icone nom="epingle" />
@@ -733,12 +818,22 @@ export default function PageProfil() {
               </button>
               <button
                 type="button"
-                className={onglet === "securite" ? "hp31-nav-item hp31-actif" : "hp31-nav-item"}
+                className={
+                  onglet === "securite"
+                    ? "hp31-nav-item hp31-actif"
+                    : "hp31-nav-item"
+                }
                 onClick={() => setOnglet("securite")}
               >
                 <Icone nom="bouclier" />
                 <span>Sécurité &amp; protection</span>
-                <span className={u.is_phone_verified ? "hp31-nav-pill hp31-nav-pill-otp" : "hp31-nav-pill hp31-nav-pill-attention"}>
+                <span
+                  className={
+                    u.is_phone_verified
+                      ? "hp31-nav-pill hp31-nav-pill-otp"
+                      : "hp31-nav-pill hp31-nav-pill-attention"
+                  }
+                >
                   {u.is_phone_verified ? "OTP" : "À activer"}
                 </span>
                 <Icone nom="chevron" taille={15} />
@@ -759,11 +854,21 @@ export default function PageProfil() {
               <ul>
                 {criteres.map((critere) => (
                   <li key={critere.nom}>
-                    <span className={critere.ok ? "hp31-cercle-ok" : "hp31-cercle-vide"}>
+                    <span
+                      className={
+                        critere.ok ? "hp31-cercle-ok" : "hp31-cercle-vide"
+                      }
+                    >
                       {critere.ok ? <Icone nom="coche" taille={11} /> : null}
                     </span>
                     <span className="hp31-critere-nom">{critere.nom}</span>
-                    <span className={critere.ok ? "hp31-critere-etat hp31-etat-ok" : "hp31-critere-etat hp31-etat-attente"}>
+                    <span
+                      className={
+                        critere.ok
+                          ? "hp31-critere-etat hp31-etat-ok"
+                          : "hp31-critere-etat hp31-etat-attente"
+                      }
+                    >
                       {critere.ok ? "Validé" : "À faire"}
                     </span>
                   </li>
@@ -789,11 +894,15 @@ export default function PageProfil() {
                       <input
                         id="hp31-prenom"
                         value={form.prenom}
-                        onChange={(e) => setForm({ ...form, prenom: e.target.value })}
+                        onChange={(e) =>
+                          setForm({ ...form, prenom: e.target.value })
+                        }
                         placeholder="Votre prénom"
                       />
                       {erreursInfos.first_name && (
-                        <p className="hp31-erreur-champ">{erreursInfos.first_name}</p>
+                        <p className="hp31-erreur-champ">
+                          {erreursInfos.first_name}
+                        </p>
                       )}
                     </div>
                     <div>
@@ -801,65 +910,110 @@ export default function PageProfil() {
                       <input
                         id="hp31-nom"
                         value={form.nom}
-                        onChange={(e) => setForm({ ...form, nom: e.target.value })}
+                        onChange={(e) =>
+                          setForm({ ...form, nom: e.target.value })
+                        }
                         placeholder="Votre nom"
                       />
                       {erreursInfos.last_name && (
-                        <p className="hp31-erreur-champ">{erreursInfos.last_name}</p>
+                        <p className="hp31-erreur-champ">
+                          {erreursInfos.last_name}
+                        </p>
                       )}
                     </div>
                     <div>
                       <label htmlFor="hp31-email">Adresse e-mail</label>
                       <div className="hp31-champ-icone">
-                        <span><Icone nom="courriel" taille={15} /></span>
+                        <span>
+                          <Icone nom="courriel" taille={15} />
+                        </span>
                         <input
                           id="hp31-email"
                           type="email"
                           value={form.email}
-                          onChange={(e) => setForm({ ...form, email: e.target.value })}
+                          onChange={(e) =>
+                            setForm({ ...form, email: e.target.value })
+                          }
                           placeholder="vous@exemple.sn"
                         />
                       </div>
                       {erreursInfos.email && (
-                        <p className="hp31-erreur-champ">{erreursInfos.email}</p>
+                        <p className="hp31-erreur-champ">
+                          {erreursInfos.email}
+                        </p>
                       )}
                     </div>
                     <div>
                       <div className="hp31-label-ligne">
                         <label htmlFor="hp31-telephone">Téléphone mobile</label>
-                        <span className={u.is_phone_verified ? "hp31-note-verifie" : "hp31-note-attention"}>
+                        <span
+                          className={
+                            u.is_phone_verified
+                              ? "hp31-note-verifie"
+                              : "hp31-note-attention"
+                          }
+                        >
                           {u.is_phone_verified ? "Vérifié" : "Non vérifié"}
                         </span>
                       </div>
                       <div className="hp31-champ-icone">
-                        <span><Icone nom="smartphone" taille={15} /></span>
+                        <span>
+                          <Icone nom="smartphone" taille={15} />
+                        </span>
                         <input
                           id="hp31-telephone"
                           value={form.telephone}
-                          onChange={(e) => setForm({ ...form, telephone: e.target.value })}
+                          onChange={(e) =>
+                            setForm({ ...form, telephone: e.target.value })
+                          }
                           placeholder="+221 77 000 00 00"
                         />
                       </div>
                       {erreursInfos.phone && (
-                        <p className="hp31-erreur-champ">{erreursInfos.phone}</p>
+                        <p className="hp31-erreur-champ">
+                          {erreursInfos.phone}
+                        </p>
                       )}
                     </div>
                     <div className="hp31-champ-large">
                       <label htmlFor="hp31-username">Identifiant</label>
-                      <input id="hp31-username" value={"@" + u.username} disabled readOnly />
-                      <p className="hp31-note-champ">Votre identifiant est votre nom d&apos;utilisateur public — non modifiable.</p>
+                      <input
+                        id="hp31-username"
+                        value={"@" + u.username}
+                        disabled
+                        readOnly
+                      />
+                      <p className="hp31-note-champ">
+                        Votre identifiant est votre nom d&apos;utilisateur
+                        public — non modifiable.
+                      </p>
                     </div>
                   </div>
-                  {succesInfos && <p className="hp31-succes-ligne">{succesInfos}</p>}
-                  {erreurGlobaleInfos && <p className="hp31-erreur-globale">{erreurGlobaleInfos}</p>}
+                  {succesInfos && (
+                    <p className="hp31-succes-ligne">{succesInfos}</p>
+                  )}
+                  {erreurGlobaleInfos && (
+                    <p className="hp31-erreur-globale">{erreurGlobaleInfos}</p>
+                  )}
                   <div className="hp31-form-footer">
-                    <span>Membre depuis le {formaterDate(u.date_joined) || "—"}</span>
+                    <span>
+                      Membre depuis le {formaterDate(u.date_joined) || "—"}
+                    </span>
                     <div className="hp31-boutons-droite">
-                      <button type="button" className="hp31-btn-blanc" onClick={annulerProfil}>
+                      <button
+                        type="button"
+                        className="hp31-btn-blanc"
+                        onClick={annulerProfil}
+                      >
                         Annuler
                       </button>
-                      <button className="hp31-btn" disabled={!formulaireModifie || infosEnCours}>
-                        {infosEnCours ? "Enregistrement…" : "Enregistrer les modifications"}
+                      <button
+                        className="hp31-btn"
+                        disabled={!formulaireModifie || infosEnCours}
+                      >
+                        {infosEnCours
+                          ? "Enregistrement…"
+                          : "Enregistrer les modifications"}
                       </button>
                     </div>
                   </div>
@@ -872,86 +1026,161 @@ export default function PageProfil() {
                 <div className="hp31-carte-entete">
                   <div>
                     <h2>Adresses de livraison</h2>
-                    <p>Lieux de livraison et points de retrait de vos commandes.</p>
+                    <p>
+                      Lieux de livraison et points de retrait de vos commandes.
+                    </p>
                   </div>
-                  <button className="hp31-btn" onClick={() => ouvrirFormulaireAdresse(null)}>
+                  <button
+                    className="hp31-btn"
+                    onClick={() => ouvrirFormulaireAdresse(null)}
+                  >
                     <Icone nom="plus" taille={15} /> Ajouter une adresse
                   </button>
                 </div>
 
                 {formAdresse && (
-                  <form className="hp31-form-adresse" onSubmit={enregistrerAdresse} noValidate>
-                    <h3>{formAdresse.id ? "Modifier l'adresse" : "Nouvelle adresse"}</h3>
+                  <form
+                    className="hp31-form-adresse"
+                    onSubmit={enregistrerAdresse}
+                    noValidate
+                  >
+                    <h3>
+                      {formAdresse.id
+                        ? "Modifier l'adresse"
+                        : "Nouvelle adresse"}
+                    </h3>
                     <div className="hp31-form-grille">
                       <div>
                         <label htmlFor="hp31-ad-libelle">Libellé</label>
                         <input
                           id="hp31-ad-libelle"
                           value={formAdresse.libelle}
-                          onChange={(e) => setFormAdresse({ ...formAdresse, libelle: e.target.value })}
+                          onChange={(e) =>
+                            setFormAdresse({
+                              ...formAdresse,
+                              libelle: e.target.value,
+                            })
+                          }
                           placeholder="Maison, Atelier, Dépôt…"
                         />
-                        {erreursAdresse.libelle && <p className="hp31-erreur-champ">{erreursAdresse.libelle}</p>}
+                        {erreursAdresse.libelle && (
+                          <p className="hp31-erreur-champ">
+                            {erreursAdresse.libelle}
+                          </p>
+                        )}
                       </div>
                       <div>
-                        <label htmlFor="hp31-ad-destinataire">Destinataire</label>
+                        <label htmlFor="hp31-ad-destinataire">
+                          Destinataire
+                        </label>
                         <input
                           id="hp31-ad-destinataire"
                           value={formAdresse.destinataire}
-                          onChange={(e) => setFormAdresse({ ...formAdresse, destinataire: e.target.value })}
+                          onChange={(e) =>
+                            setFormAdresse({
+                              ...formAdresse,
+                              destinataire: e.target.value,
+                            })
+                          }
                           placeholder="Nom du destinataire"
                         />
-                        {erreursAdresse.destinataire && <p className="hp31-erreur-champ">{erreursAdresse.destinataire}</p>}
+                        {erreursAdresse.destinataire && (
+                          <p className="hp31-erreur-champ">
+                            {erreursAdresse.destinataire}
+                          </p>
+                        )}
                       </div>
                       <div>
                         <label htmlFor="hp31-ad-telephone">Téléphone</label>
                         <input
                           id="hp31-ad-telephone"
                           value={formAdresse.telephone}
-                          onChange={(e) => setFormAdresse({ ...formAdresse, telephone: e.target.value })}
+                          onChange={(e) =>
+                            setFormAdresse({
+                              ...formAdresse,
+                              telephone: e.target.value,
+                            })
+                          }
                           placeholder="+221 77 000 00 00"
                         />
-                        {erreursAdresse.telephone && <p className="hp31-erreur-champ">{erreursAdresse.telephone}</p>}
+                        {erreursAdresse.telephone && (
+                          <p className="hp31-erreur-champ">
+                            {erreursAdresse.telephone}
+                          </p>
+                        )}
                       </div>
                       <div>
                         <label htmlFor="hp31-ad-ville">Ville</label>
                         <select
                           id="hp31-ad-ville"
                           value={formAdresse.ville}
-                          onChange={(e) => setFormAdresse({ ...formAdresse, ville: e.target.value })}
+                          onChange={(e) =>
+                            setFormAdresse({
+                              ...formAdresse,
+                              ville: e.target.value,
+                            })
+                          }
                         >
                           {VILLES.map((ville) => (
-                            <option key={ville} value={ville}>{ville}</option>
+                            <option key={ville} value={ville}>
+                              {ville}
+                            </option>
                           ))}
                         </select>
-                        {erreursAdresse.ville && <p className="hp31-erreur-champ">{erreursAdresse.ville}</p>}
+                        {erreursAdresse.ville && (
+                          <p className="hp31-erreur-champ">
+                            {erreursAdresse.ville}
+                          </p>
+                        )}
                       </div>
                       <div className="hp31-champ-large">
                         <label htmlFor="hp31-ad-quartier">Quartier / rue</label>
                         <input
                           id="hp31-ad-quartier"
                           value={formAdresse.quartier}
-                          onChange={(e) => setFormAdresse({ ...formAdresse, quartier: e.target.value })}
+                          onChange={(e) =>
+                            setFormAdresse({
+                              ...formAdresse,
+                              quartier: e.target.value,
+                            })
+                          }
                           placeholder="Rue 14 X Avenue Blaise Diagne, Médina…"
                         />
-                        {erreursAdresse.quartier && <p className="hp31-erreur-champ">{erreursAdresse.quartier}</p>}
+                        {erreursAdresse.quartier && (
+                          <p className="hp31-erreur-champ">
+                            {erreursAdresse.quartier}
+                          </p>
+                        )}
                       </div>
                     </div>
                     <label className="hp31-interrupteur-ligne">
                       <input
                         type="checkbox"
                         checked={formAdresse.principale}
-                        onChange={(e) => setFormAdresse({ ...formAdresse, principale: e.target.checked })}
+                        onChange={(e) =>
+                          setFormAdresse({
+                            ...formAdresse,
+                            principale: e.target.checked,
+                          })
+                        }
                       />
                       <span>Définir comme adresse principale</span>
                     </label>
-                    {messageAdresses && <p className="hp31-erreur-globale">{messageAdresses}</p>}
+                    {messageAdresses && (
+                      <p className="hp31-erreur-globale">{messageAdresses}</p>
+                    )}
                     <div className="hp31-boutons-droite hp31-form-footer-fin">
-                      <button type="button" className="hp31-btn-blanc" onClick={() => setFormAdresse(null)}>
+                      <button
+                        type="button"
+                        className="hp31-btn-blanc"
+                        onClick={() => setFormAdresse(null)}
+                      >
                         Annuler
                       </button>
                       <button className="hp31-btn" disabled={adresseEnCours}>
-                        {adresseEnCours ? "Enregistrement…" : "Enregistrer l'adresse"}
+                        {adresseEnCours
+                          ? "Enregistrement…"
+                          : "Enregistrer l'adresse"}
                       </button>
                     </div>
                   </form>
@@ -959,42 +1188,69 @@ export default function PageProfil() {
 
                 {adresses.length === 0 && !formAdresse ? (
                   <div className="hp31-vide">
-                    <span className="hp31-icone-rond"><Icone nom="epingle" /></span>
+                    <span className="hp31-icone-rond">
+                      <Icone nom="epingle" />
+                    </span>
                     <p>Aucune adresse enregistrée pour le moment.</p>
-                    <p className="hp31-vide-sous">Ajoutez-en une pour accélérer vos prochaines commandes.</p>
+                    <p className="hp31-vide-sous">
+                      Ajoutez-en une pour accélérer vos prochaines commandes.
+                    </p>
                   </div>
                 ) : (
                   <div className="hp31-grille-adresses">
                     {adresses.map((a) => (
                       <article
                         key={a.id}
-                        className={"hp31-carte-adresse" + (a.principale ? " hp31-carte-adresse-principale" : "")}
+                        className={
+                          "hp31-carte-adresse" +
+                          (a.principale ? " hp31-carte-adresse-principale" : "")
+                        }
                       >
                         <header>
                           <h3>{a.libelle}</h3>
-                          <span className={a.principale ? "hp31-pilule-principale" : "hp31-pilule-neutre"}>
+                          <span
+                            className={
+                              a.principale
+                                ? "hp31-pilule-principale"
+                                : "hp31-pilule-neutre"
+                            }
+                          >
                             {a.principale ? "Principale" : "Adresse"}
                           </span>
                         </header>
                         <p>{a.destinataire}</p>
-                        <p>{a.quartier} — {a.ville}</p>
+                        <p>
+                          {a.quartier} — {a.ville}
+                        </p>
                         <footer>
                           <strong>{a.telephone}</strong>
                           <div className="hp31-actions-adresse">
                             {!a.principale && (
-                              <button type="button" onClick={() => definirPrincipale(a)}>
+                              <button
+                                type="button"
+                                onClick={() => definirPrincipale(a)}
+                              >
                                 Définir principale
                               </button>
                             )}
-                            <button type="button" onClick={() => ouvrirFormulaireAdresse(a)}>
+                            <button
+                              type="button"
+                              onClick={() => ouvrirFormulaireAdresse(a)}
+                            >
                               Modifier
                             </button>
                             <button
                               type="button"
-                              className={suppressionAdresse === a.id ? "hp31-lien-rouge-fort" : "hp31-lien-rouge"}
+                              className={
+                                suppressionAdresse === a.id
+                                  ? "hp31-lien-rouge-fort"
+                                  : "hp31-lien-rouge"
+                              }
                               onClick={() => supprimerAdresse(a)}
                             >
-                              {suppressionAdresse === a.id ? "Confirmer la suppression" : "Supprimer"}
+                              {suppressionAdresse === a.id
+                                ? "Confirmer la suppression"
+                                : "Supprimer"}
                             </button>
                           </div>
                         </footer>
@@ -1020,64 +1276,111 @@ export default function PageProfil() {
                   </div>
 
                   <div className="hp31-ligne-securite">
-                    <span className="hp31-icone-rond"><Icone nom="cle" /></span>
+                    <span className="hp31-icone-rond">
+                      <Icone nom="cle" />
+                    </span>
                     <div className="hp31-ligne-texte">
                       <h3>Mot de passe</h3>
-                      <p>Modifiez régulièrement votre mot de passe pour protéger votre compte.</p>
+                      <p>
+                        Modifiez régulièrement votre mot de passe pour protéger
+                        votre compte.
+                      </p>
                     </div>
                     <button
                       type="button"
                       className="hp31-btn-blanc"
-                      onClick={() => { setPanneauMdp(!panneauMdp); setPanneauOtp(false); }}
+                      onClick={() => {
+                        setPanneauMdp(!panneauMdp);
+                        setPanneauOtp(false);
+                      }}
                     >
                       Modifier le mot de passe
                     </button>
                   </div>
 
                   {panneauMdp && (
-                    <form className="hp31-panneau" onSubmit={enregistrerMdp} noValidate>
+                    <form
+                      className="hp31-panneau"
+                      onSubmit={enregistrerMdp}
+                      noValidate
+                    >
                       <div className="hp31-form-grille">
                         <div>
-                          <label htmlFor="hp31-mdp-ancien">Mot de passe actuel</label>
+                          <label htmlFor="hp31-mdp-ancien">
+                            Mot de passe actuel
+                          </label>
                           <input
                             id="hp31-mdp-ancien"
                             type="password"
                             value={mdp.ancien}
-                            onChange={(e) => setMdp({ ...mdp, ancien: e.target.value })}
+                            onChange={(e) =>
+                              setMdp({ ...mdp, ancien: e.target.value })
+                            }
                             autoComplete="current-password"
                           />
-                          {erreursMdp.ancien && <p className="hp31-erreur-champ">{erreursMdp.ancien}</p>}
+                          {erreursMdp.ancien && (
+                            <p className="hp31-erreur-champ">
+                              {erreursMdp.ancien}
+                            </p>
+                          )}
                         </div>
                         <div>
-                          <label htmlFor="hp31-mdp-nouveau">Nouveau mot de passe</label>
+                          <label htmlFor="hp31-mdp-nouveau">
+                            Nouveau mot de passe
+                          </label>
                           <input
                             id="hp31-mdp-nouveau"
                             type="password"
                             value={mdp.nouveau}
-                            onChange={(e) => setMdp({ ...mdp, nouveau: e.target.value })}
+                            onChange={(e) =>
+                              setMdp({ ...mdp, nouveau: e.target.value })
+                            }
                             autoComplete="new-password"
                           />
-                          {erreursMdp.nouveau && <p className="hp31-erreur-champ">{erreursMdp.nouveau}</p>}
+                          {erreursMdp.nouveau && (
+                            <p className="hp31-erreur-champ">
+                              {erreursMdp.nouveau}
+                            </p>
+                          )}
                         </div>
                         <div>
-                          <label htmlFor="hp31-mdp-confirmation">Confirmer le nouveau mot de passe</label>
+                          <label htmlFor="hp31-mdp-confirmation">
+                            Confirmer le nouveau mot de passe
+                          </label>
                           <input
                             id="hp31-mdp-confirmation"
                             type="password"
                             value={mdp.confirmation}
-                            onChange={(e) => setMdp({ ...mdp, confirmation: e.target.value })}
+                            onChange={(e) =>
+                              setMdp({ ...mdp, confirmation: e.target.value })
+                            }
                             autoComplete="new-password"
                           />
-                          {erreursMdp.confirmation && <p className="hp31-erreur-champ">{erreursMdp.confirmation}</p>}
+                          {erreursMdp.confirmation && (
+                            <p className="hp31-erreur-champ">
+                              {erreursMdp.confirmation}
+                            </p>
+                          )}
                         </div>
                       </div>
-                      {succesMdp && <p className="hp31-succes-ligne">{succesMdp}</p>}
-                      {erreurGlobaleMdp && <p className="hp31-erreur-globale">{erreurGlobaleMdp}</p>}
+                      {succesMdp && (
+                        <p className="hp31-succes-ligne">{succesMdp}</p>
+                      )}
+                      {erreurGlobaleMdp && (
+                        <p className="hp31-erreur-globale">
+                          {erreurGlobaleMdp}
+                        </p>
+                      )}
                       <div className="hp31-boutons-droite">
                         <button
                           type="button"
                           className="hp31-btn-blanc"
-                          onClick={() => { setPanneauMdp(false); setErreursMdp({}); setErreurGlobaleMdp(""); setSuccesMdp(""); }}
+                          onClick={() => {
+                            setPanneauMdp(false);
+                            setErreursMdp({});
+                            setErreurGlobaleMdp("");
+                            setSuccesMdp("");
+                          }}
                         >
                           Annuler
                         </button>
@@ -1089,23 +1392,34 @@ export default function PageProfil() {
                   )}
 
                   <div className="hp31-ligne-securite">
-                    <span className="hp31-icone-rond"><Icone nom="smartphone" /></span>
+                    <span className="hp31-icone-rond">
+                      <Icone nom="smartphone" />
+                    </span>
                     <div className="hp31-ligne-texte">
                       <h3>
                         Double authentification (OTP SMS)
-                        <span className={u.is_phone_verified ? "hp31-pilule-validee" : "hp31-pilule-attente"}>
+                        <span
+                          className={
+                            u.is_phone_verified
+                              ? "hp31-pilule-validee"
+                              : "hp31-pilule-attente"
+                          }
+                        >
                           {u.is_phone_verified ? "Activée" : "À activer"}
                         </span>
                       </h3>
                       <p>
-                        Un code unique est envoyé au {masqueTelephone(u.phone)} à chaque
-                        nouvelle connexion.
+                        Un code unique est envoyé au {masqueTelephone(u.phone)}{" "}
+                        à chaque nouvelle connexion.
                       </p>
                     </div>
                     <button
                       type="button"
                       className="hp31-btn-blanc"
-                      onClick={() => { setPanneauOtp(!panneauOtp); setPanneauMdp(false); }}
+                      onClick={() => {
+                        setPanneauOtp(!panneauOtp);
+                        setPanneauMdp(false);
+                      }}
                     >
                       {u.is_phone_verified ? "Gérer" : "Vérifier maintenant"}
                     </button>
@@ -1114,48 +1428,73 @@ export default function PageProfil() {
                   {panneauOtp && (
                     <div className="hp31-panneau">
                       <p className="hp31-panneau-texte">
-                        Recevez un code à 6 chiffres, puis saisissez-le pour vérifier
-                        votre numéro de téléphone.
+                        Recevez un code à 6 chiffres, puis saisissez-le pour
+                        vérifier votre numéro de téléphone.
                       </p>
                       <div className="hp31-boutons-droite">
-                        <button className="hp31-btn-blanc" onClick={demanderCode} disabled={otpEnCours}>
+                        <button
+                          className="hp31-btn-blanc"
+                          onClick={demanderCode}
+                          disabled={otpEnCours}
+                        >
                           {otpEnCours ? "Envoi…" : "Recevoir un code"}
                         </button>
                       </div>
-                      {messageOtp && <p className="hp31-succes-ligne">{messageOtp}</p>}
+                      {messageOtp && (
+                        <p className="hp31-succes-ligne">{messageOtp}</p>
+                      )}
                       {codeDev && (
                         <p className="hp31-note-dev">
-                          Mode développement — code OTP : <strong>{codeDev}</strong>
+                          Mode développement — code OTP :{" "}
+                          <strong>{codeDev}</strong>
                         </p>
                       )}
                       {codeDev && (
                         <div className="hp31-otp-ligne">
                           <input
                             value={codeOtp}
-                            onChange={(e) => setCodeOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                            onChange={(e) =>
+                              setCodeOtp(
+                                e.target.value.replace(/\D/g, "").slice(0, 6),
+                              )
+                            }
                             placeholder="Code à 6 chiffres"
                             inputMode="numeric"
                             maxLength={6}
                           />
-                          <button className="hp31-btn" onClick={validerCode} disabled={otpEnCours || codeOtp.length !== 6}>
+                          <button
+                            className="hp31-btn"
+                            onClick={validerCode}
+                            disabled={otpEnCours || codeOtp.length !== 6}
+                          >
                             Valider le code
                           </button>
                         </div>
                       )}
-                      {erreurOtp && <p className="hp31-erreur-globale">{erreurOtp}</p>}
+                      {erreurOtp && (
+                        <p className="hp31-erreur-globale">{erreurOtp}</p>
+                      )}
                     </div>
                   )}
 
                   <div className="hp31-ligne-securite">
-                    <span className="hp31-icone-rond hp31-icone-neutre"><Icone nom="bouclier" /></span>
+                    <span className="hp31-icone-rond hp31-icone-neutre">
+                      <Icone nom="bouclier" />
+                    </span>
                     <div className="hp31-ligne-texte">
                       <h3>
                         Confirmation OTP avant retrait Wave / Orange Money
                         <span className="hp31-pilule-bientot">Bientôt</span>
                       </h3>
-                      <p>Empêche tout changement de numéro de versement sans validation par SMS.</p>
+                      <p>
+                        Empêche tout changement de numéro de versement sans
+                        validation par SMS.
+                      </p>
                     </div>
-                    <span className="hp31-interrupteur hp31-interrupteur-off" aria-hidden="true">
+                    <span
+                      className="hp31-interrupteur hp31-interrupteur-off"
+                      aria-hidden="true"
+                    >
                       <span />
                     </span>
                   </div>
@@ -1163,9 +1502,14 @@ export default function PageProfil() {
                   <div className="hp31-appareils">
                     <h3>Appareils connectés récemment</h3>
                     <div className="hp31-ligne-appareil">
-                      <span className="hp31-icone-rond"><Icone nom="ordinateur" /></span>
+                      <span className="hp31-icone-rond">
+                        <Icone nom="ordinateur" />
+                      </span>
                       <div>
-                        <strong>{appareil.navigateur}{appareil.systeme ? " · " + appareil.systeme : ""}</strong>
+                        <strong>
+                          {appareil.navigateur}
+                          {appareil.systeme ? " · " + appareil.systeme : ""}
+                        </strong>
                         <span className="hp31-lien-teal">Session actuelle</span>
                       </div>
                       <time>{aujourdhui}</time>
@@ -1179,7 +1523,9 @@ export default function PageProfil() {
                 <section className="hp31-carte hp31-carte-danger">
                   <div className="hp31-carte-entete">
                     <div className="hp31-danger-entete">
-                      <span className="hp31-icone-rond hp31-icone-rouge"><Icone nom="alerte" /></span>
+                      <span className="hp31-icone-rond hp31-icone-rouge">
+                        <Icone nom="alerte" />
+                      </span>
                       <div>
                         <h2>Supprimer le compte</h2>
                         <p>La suppression est définitive et irréversible.</p>
@@ -1189,45 +1535,65 @@ export default function PageProfil() {
                       <button
                         type="button"
                         className="hp31-btn-rouge-bord"
-                        onClick={() => { setPanneauSuppression(true); setErreurSuppression(""); }}
+                        onClick={() => {
+                          setPanneauSuppression(true);
+                          setErreurSuppression("");
+                        }}
                       >
                         Supprimer mon compte
                       </button>
                     )}
                   </div>
                   <p className="hp31-danger-texte">
-                    Comme sur GitHub ou Vercel, cette action efface définitivement votre
-                    compte : informations personnelles, adresses et données associées.
-                    Elle ne peut pas être annulée.
+                    Comme sur GitHub ou Vercel, cette action efface
+                    définitivement votre compte : informations personnelles,
+                    adresses et données associées. Elle ne peut pas être
+                    annulée.
                   </p>
                   {panneauSuppression && (
                     <div className="hp31-panneau-danger">
                       <label htmlFor="hp31-confirmation">
-                        Tapez <strong>{attenduConfirmation}</strong> pour confirmer
+                        Tapez <strong>{attenduConfirmation}</strong> pour
+                        confirmer
                       </label>
                       <input
                         id="hp31-confirmation"
                         value={confirmation}
                         onChange={(e) => setConfirmation(e.target.value)}
-                        placeholder={u.email ? "Votre adresse e-mail" : "@" + u.username}
+                        placeholder={
+                          u.email ? "Votre adresse e-mail" : "@" + u.username
+                        }
                       />
                       <div className="hp31-boutons-droite">
                         <button
                           type="button"
                           className="hp31-btn-blanc"
-                          onClick={() => { setPanneauSuppression(false); setConfirmation(""); setErreurSuppression(""); }}
+                          onClick={() => {
+                            setPanneauSuppression(false);
+                            setConfirmation("");
+                            setErreurSuppression("");
+                          }}
                         >
                           Annuler
                         </button>
                         <button
                           className="hp31-btn-rouge"
-                          disabled={confirmation.trim().toLowerCase() !== attenduConfirmation || suppressionEnCours}
+                          disabled={
+                            confirmation.trim().toLowerCase() !==
+                              attenduConfirmation || suppressionEnCours
+                          }
                           onClick={supprimerCompte}
                         >
-                          {suppressionEnCours ? "Suppression…" : "Je confirme la suppression définitive"}
+                          {suppressionEnCours
+                            ? "Suppression…"
+                            : "Je confirme la suppression définitive"}
                         </button>
                       </div>
-                      {erreurSuppression && <p className="hp31-erreur-globale">{erreurSuppression}</p>}
+                      {erreurSuppression && (
+                        <p className="hp31-erreur-globale">
+                          {erreurSuppression}
+                        </p>
+                      )}
                     </div>
                   )}
                 </section>

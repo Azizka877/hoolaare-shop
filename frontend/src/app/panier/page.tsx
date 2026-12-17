@@ -37,7 +37,8 @@ export default function PagePanier() {
   const panier = panierQ.data ?? null;
   const articles = panier?.articles ?? [];
   const connecte = profilQ.data !== null;
-  const occupe = quantiteQ.isPending || retraitQ.isPending || commandeQ.isPending;
+  const occupe =
+    quantiteQ.isPending || retraitQ.isPending || commandeQ.isPending;
 
   function valider(): string {
     if (articles.length === 0) return "Ton panier est vide.";
@@ -54,14 +55,18 @@ export default function PagePanier() {
     setErreurForm(erreur);
     if (erreur) return;
     commandeQ.mutate(
-      { adresse: adresse.trim(), telephone: telephone.trim(), note: note.trim() },
+      {
+        adresse: adresse.trim(),
+        telephone: telephone.trim(),
+        note: note.trim(),
+      },
       {
         onSuccess: (commande) => {
           // Lot 8 : étape 2 du parcours — la commande créée attend son
           // paiement protégé (RG-08 : commande ≠ paiement).
           router.push("/paiement/" + encodeURIComponent(commande.reference));
         },
-      }
+      },
     );
   }
 
@@ -101,8 +106,8 @@ export default function PagePanier() {
             Connecte-toi pour voir ton panier
           </h2>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-texte-doux">
-            Le panier est rattaché à ton compte : tu le retrouves sur tous
-            tes appareils, et ton stock est réservé à la commande.
+            Le panier est rattaché à ton compte : tu le retrouves sur tous tes
+            appareils, et ton stock est réservé à la commande.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link
@@ -205,8 +210,8 @@ export default function PagePanier() {
                         {article.titre}
                       </Link>
                       <p className="mt-0.5 text-xs text-texte-doux">
-                        {article.boutique} ·{" "}
-                        {formatFCFA(article.prix_unitaire)} l&apos;unité
+                        {article.boutique} · {formatFCFA(article.prix_unitaire)}{" "}
+                        l&apos;unité
                       </p>
                     </div>
                     <button
@@ -247,8 +252,7 @@ export default function PagePanier() {
                           })
                         }
                         disabled={
-                          occupe ||
-                          article.quantite >= article.stock_disponible
+                          occupe || article.quantite >= article.stock_disponible
                         }
                         className="h-8 w-8 rounded-r-lg font-bold text-marine-700 transition hover:bg-marine-50 disabled:opacity-40"
                         aria-label="Augmenter la quantité"
@@ -313,7 +317,9 @@ export default function PagePanier() {
             <label className="block">
               <span className="mb-1.5 block text-sm font-bold text-marine-900">
                 Note pour le vendeur{" "}
-                <span className="font-medium text-texte-doux">(facultatif)</span>
+                <span className="font-medium text-texte-doux">
+                  (facultatif)
+                </span>
               </span>
               <textarea
                 value={note}

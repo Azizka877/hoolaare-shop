@@ -13,10 +13,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Fragment, Suspense, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  BanniereErreur,
-  BanniereSucces,
-} from "@/components/auth/Champ";
+import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
 import { useProfil } from "@/hooks/useAuth";
 import { useCommandeParReference } from "@/hooks/usePaiement";
 import { messageErreur } from "@/hooks/usePanier";
@@ -163,7 +160,9 @@ function ContenuSuivi() {
   const estVendeurCommande =
     livraison !== null && livraison.vendeur === profilQ.data?.username;
   const litigeActif =
-    litige !== null && litige.statut !== "clos" && litige.statut !== "rembourse";
+    litige !== null &&
+    litige.statut !== "clos" &&
+    litige.statut !== "rembourse";
 
   if (commandeQ.isPending || profilQ.isPending) {
     return (
@@ -216,7 +215,7 @@ function ContenuSuivi() {
   const colisEnCours =
     livraison !== null &&
     ["prise_en_charge", "en_transit", "arrivee", "presentee"].includes(
-      livraison.statut
+      livraison.statut,
     );
   const colisLivre = livraison?.statut === "livree";
   const fenetreRestante =
@@ -245,8 +244,8 @@ function ContenuSuivi() {
         </span>
       </div>
       <p className="mt-1 text-sm text-texte-doux">
-        Passée le {formatDateFR(commande.created_at)} ·{" "}
-        {commande.lignes.length} article
+        Passée le {formatDateFR(commande.created_at)} · {commande.lignes.length}{" "}
+        article
         {commande.lignes.length > 1 ? "s" : ""} ·{" "}
         <span className="font-extrabold text-marine-800">
           {formatFCFA(commande.total)}
@@ -341,9 +340,9 @@ function ContenuSuivi() {
               En attente d&apos;expédition
             </p>
             <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-texte-doux">
-              Ton paiement est confirmé et tes fonds sont protégés. Le
-              vendeur prépare ton colis — dès son expédition, tu pourras
-              afficher ici ton code de remise à 6 chiffres.
+              Ton paiement est confirmé et tes fonds sont protégés. Le vendeur
+              prépare ton colis — dès son expédition, tu pourras afficher ici
+              ton code de remise à 6 chiffres.
             </p>
           </div>
         ) : (
@@ -404,10 +403,10 @@ function ContenuSuivi() {
                       ))}
                     </p>
                     <p className="mt-2 text-xs leading-relaxed text-texte-doux">
-                      Donne ce code au vendeur SEULEMENT quand tu as le colis
-                      en main : il vaut ta signature. Il est affiché une
-                      seule fois — régénère-le si tu le perds, l&apos;ancien
-                      code sera annulé.
+                      Donne ce code au vendeur SEULEMENT quand tu as le colis en
+                      main : il vaut ta signature. Il est affiché une seule fois
+                      — régénère-le si tu le perds, l&apos;ancien code sera
+                      annulé.
                     </p>
                     <button
                       type="button"
@@ -433,9 +432,9 @@ function ContenuSuivi() {
                       </p>
                     ) : null}
                     <p className="mt-2 text-xs leading-relaxed text-texte-doux">
-                      La remise exige ton code : sans lui, le vendeur ne
-                      peut pas marquer le colis « livré » — c&apos;est ta
-                      preuve de réception (RG-07).
+                      La remise exige ton code : sans lui, le vendeur ne peut
+                      pas marquer le colis « livré » — c&apos;est ta preuve de
+                      réception (RG-07).
                     </p>
                   </div>
                 )}
@@ -463,9 +462,9 @@ function ContenuSuivi() {
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-texte-doux">
                       Vérifie ton colis et ton produit. S&apos;il y a un
-                      problème, ouvre un litige avant la fin de la fenêtre —
-                      tes fonds restent protégés. Passé le délai sans
-                      contestation, le reversement au vendeur est exécuté.
+                      problème, ouvre un litige avant la fin de la fenêtre — tes
+                      fonds restent protégés. Passé le délai sans contestation,
+                      le reversement au vendeur est exécuté.
                     </p>
                     <BoutonInspection
                       reference={reference}
@@ -488,8 +487,8 @@ function ContenuSuivi() {
                   </>
                 ) : (
                   <p className="text-sm font-semibold text-marine-800">
-                    Fenêtre d&apos;inspection terminée — le reversement suit
-                    son cours (hors litige).
+                    Fenêtre d&apos;inspection terminée — le reversement suit son
+                    cours (hors litige).
                   </p>
                 )}
               </div>
@@ -516,7 +515,8 @@ function ContenuSuivi() {
             {litige ? (
               <BandeLitige litige={litige} estVendeur={estVendeurCommande} />
             ) : !estVendeurCommande &&
-              (commande.statut === "expediee" || commande.statut === "livree") ? (
+              (commande.statut === "expediee" ||
+                commande.statut === "livree") ? (
               <div className="mt-4">
                 {montrerLitige ? (
                   <FormulaireOuvrirLitige
@@ -534,8 +534,8 @@ function ContenuSuivi() {
                     >
                       Signaler un litige
                     </button>{" "}
-                    — tant que le dossier est ouvert, tes fonds restent
-                    bloqués et ne partent pas au vendeur (RG-05).
+                    — tant que le dossier est ouvert, tes fonds restent bloqués
+                    et ne partent pas au vendeur (RG-05).
                   </p>
                 )}
               </div>
@@ -554,7 +554,7 @@ const LIBELLES_SUIVI = ["Payé", "Préparé", "Expédié", "Livré"] as const;
 
 function indicesSuivi(
   commandeStatut: string,
-  livraisonStatut: string | null
+  livraisonStatut: string | null,
 ): { faites: boolean[]; courante: number } {
   const faites = [false, false, false, false];
   if (
@@ -706,7 +706,7 @@ function BoutonCodeRemise({
           {
             onSuccess: (donnees) => onCode(donnees.code),
             onError: (erreur) => onErreur(messageErreur(erreur)),
-          }
+          },
         );
       }}
       className="rounded-lg bg-sarcelle-600 px-4 py-2 text-xs font-extrabold text-white shadow-md shadow-sarcelle-600/25 transition hover:bg-sarcelle-700 disabled:opacity-50"
@@ -739,12 +739,12 @@ function BoutonInspection({
           {
             onSuccess: () => {
               succes(
-                "Conformité confirmée — le reversement au vendeur a été demandé."
+                "Conformité confirmée — le reversement au vendeur a été demandé.",
               );
               void client.invalidateQueries({ queryKey: ["commande"] });
             },
             onError: (e) => erreur(messageErreur(e)),
-          }
+          },
         );
       }}
       className="mt-3 inline-block rounded-lg bg-marine-700 px-4 py-2 text-xs font-extrabold text-white shadow-md shadow-marine-900/20 transition hover:bg-marine-800 disabled:opacity-50"
@@ -783,7 +783,9 @@ function BandeLitige({
     <div
       className={
         "mt-4 rounded-2xl border p-4 " +
-        (actif ? "border-red-100 bg-red-50/40" : "border-bordure bg-marine-50/60")
+        (actif
+          ? "border-red-100 bg-red-50/40"
+          : "border-bordure bg-marine-50/60")
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -794,7 +796,9 @@ function BandeLitige({
           </span>
         </p>
         <span
-          className={"rounded-full border px-3 py-1 text-xs font-bold " + classes}
+          className={
+            "rounded-full border px-3 py-1 text-xs font-bold " + classes
+          }
         >
           {litige.statut_affiche}
         </span>
@@ -848,7 +852,10 @@ function BandeLitige({
       {/* Chronologie du dossier (même journal que le backend écrit) */}
       <ol className="mt-3 space-y-1.5">
         {[...litige.evenements].reverse().map((evenement) => (
-          <li key={evenement.created_at + evenement.type} className="flex items-start gap-2">
+          <li
+            key={evenement.created_at + evenement.type}
+            className="flex items-start gap-2"
+          >
             <span
               className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-400"
               aria-hidden="true"
@@ -868,11 +875,16 @@ function BandeLitige({
       {reponsePossible ? (
         <FormulaireReponseVendeur reference={litige.commande_reference} />
       ) : null}
-      {retourEnCours ? <BoutonRetourRecu reference={litige.commande_reference} /> : null}
+      {retourEnCours ? (
+        <BoutonRetourRecu reference={litige.commande_reference} />
+      ) : null}
 
       {/* Dépôt de preuves pour les deux parties tant que le dossier vit */}
       {actif ? (
-        <DepotPieces reference={litige.commande_reference} estVendeur={estVendeur} />
+        <DepotPieces
+          reference={litige.commande_reference}
+          estVendeur={estVendeur}
+        />
       ) : (
         <p className="mt-3 text-[11px] font-semibold text-marine-600">
           Dossier clos — merci, la décision est appliquée aux fonds.
@@ -907,13 +919,13 @@ function FormulaireOuvrirLitige({
         setErreur(null);
         if (description.trim().length < 15) {
           setErreur(
-            "Décris le problème en au moins 15 caractères — le support en a besoin pour trancher équitablement."
+            "Décris le problème en au moins 15 caractères — le support en a besoin pour trancher équitablement.",
           );
           return;
         }
         mutation.mutate(
           { reference, motif, description: description.trim() },
-          { onSuccess: succes, onError: (e2) => setErreur(messageErreur(e2)) }
+          { onSuccess: succes, onError: (e2) => setErreur(messageErreur(e2)) },
         );
       }}
     >
@@ -989,12 +1001,13 @@ function FormulaireReponseVendeur({ reference }: { reference: string }) {
           {
             onSuccess: () => setTexte(""),
             onError: (e2) => setErreur(messageErreur(e2)),
-          }
+          },
         );
       }}
     >
       <p className="text-xs font-extrabold text-marine-900">
-        Ta réponse au litige (elle est visible par l&apos;acheteur et le support)
+        Ta réponse au litige (elle est visible par l&apos;acheteur et le
+        support)
       </p>
       <textarea
         value={texte}
@@ -1039,7 +1052,7 @@ function BoutonRetourRecu({ reference }: { reference: string }) {
           setErreur(null);
           mutation.mutate(
             { reference },
-            { onError: (e) => setErreur(messageErreur(e)) }
+            { onError: (e) => setErreur(messageErreur(e)) },
           );
         }}
         className="mt-2 rounded-lg bg-sarcelle-600 px-4 py-2 text-xs font-extrabold text-white shadow-md shadow-sarcelle-600/25 transition hover:bg-sarcelle-700 disabled:opacity-50"
@@ -1092,7 +1105,7 @@ function DepotPieces({
               setSuccesMsg("Preuve déposée sur le dossier.");
             },
             onError: (e2) => setErreur(messageErreur(e2)),
-          }
+          },
         );
       }}
     >
@@ -1126,7 +1139,9 @@ function DepotPieces({
         <p className="mt-2 text-xs font-semibold text-red-700">{erreur}</p>
       ) : null}
       {succesMsg ? (
-        <p className="mt-2 text-xs font-semibold text-sarcelle-700">{succesMsg}</p>
+        <p className="mt-2 text-xs font-semibold text-sarcelle-700">
+          {succesMsg}
+        </p>
       ) : null}
     </form>
   );

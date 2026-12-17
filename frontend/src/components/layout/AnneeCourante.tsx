@@ -11,9 +11,7 @@ export function AnneeCourante() {
   useEffect(() => {
     // Une frame d'attente : eslint react-hooks v6 interdit le
     // setState synchrone dans un effet (set-state-in-effect).
-    const id = requestAnimationFrame(() =>
-      setAnnee(new Date().getFullYear())
-    );
+    const id = requestAnimationFrame(() => setAnnee(new Date().getFullYear()));
     return () => cancelAnimationFrame(id);
   }, []);
   return <>{annee ?? ""}</>;

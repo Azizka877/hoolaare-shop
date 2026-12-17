@@ -51,7 +51,7 @@ export function useLitigesAdmin(active = true) {
 
 function invalider(
   client: ReturnType<typeof useQueryClient>,
-  reference: string
+  reference: string,
 ) {
   void client.invalidateQueries({ queryKey: CLE_LITIGE(reference) });
   void client.invalidateQueries({ queryKey: CLE_MES_LITIGES });

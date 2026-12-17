@@ -1,14 +1,11 @@
 "use client";
 
-// Lot 6 — ajout de produit : création JSON puis upload séquentiel des
-// photos sélectionnées. Côté page, UNE seule mutation (useCreerProduit
-// enchaîne les deux appels) ; les champs sont réinitialisés au succès.
 
 import { FormEvent, useRef, useState } from "react";
 import { useCategories, useCreerProduit } from "@/hooks/useVendeur";
 import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
 
-// Même style de saisie que partout ailleurs (Champ des pages auth).
+
 const CLASSE_CHAMP =
   "w-full rounded-xl border border-bordure bg-white px-4 py-2.5 text-sm text-marine-900 transition placeholder:text-texte-doux/60 focus:border-sarcelle-600 focus:outline-none focus:ring-4 focus:ring-sarcelle-600/15";
 
@@ -25,6 +22,7 @@ export default function FormulaireProduit() {
   const [stock, setStock] = useState("1");
   const [statut, setStatut] = useState<"brouillon" | "publie">("publie");
   const [description, setDescription] = useState("");
+  const [motsCles, setMotsCles] = useState("");
   const [photos, setPhotos] = useState<File[]>([]);
   const [video, setVideo] = useState<File | null>(null);
 
@@ -45,6 +43,7 @@ export default function FormulaireProduit() {
           title: titre,
           price: prix,
           description,
+          mots_cles: motsCles,
           etat,
           stock: Number(stock || "0"),
           statut,
@@ -58,6 +57,7 @@ export default function FormulaireProduit() {
           setTitre("");
           setPrix("");
           setDescription("");
+          setMotsCles("");
           setStock("1");
           setStatut("publie");
           setPhotos([]);
@@ -65,7 +65,7 @@ export default function FormulaireProduit() {
           if (champFichiers.current) champFichiers.current.value = "";
           if (champVideo.current) champVideo.current.value = "";
         },
-      }
+      },
     );
   }
 
@@ -163,7 +163,9 @@ export default function FormulaireProduit() {
           <select
             className={CLASSE_CHAMP}
             value={statut}
-            onChange={(e) => setStatut(e.target.value as "brouillon" | "publie")}
+            onChange={(e) =>
+              setStatut(e.target.value as "brouillon" | "publie")
+            }
           >
             <option value="publie">Publier tout de suite</option>
             <option value="brouillon">Garder en brouillon</option>
@@ -183,7 +185,22 @@ export default function FormulaireProduit() {
           placeholder="Matière, dimensions, entretien…"
         />
       </label>
-
+       <label className="block">
+      <span className="mb-1.5 block text-sm font-bold text-marine-900">
+        Mots-clés 
+      </span>
+      <input
+        className={CLASSE_CHAMP}
+        value={motsCles}
+        onChange={(e) => setMotsCles(e.target.value)}
+        placeholder="Ex. troupeau, troupeaux, animal, ladoum, tabaski"
+        maxLength={300}
+      />
+      <span className="mt-1 block text-xs text-texte-doux">
+        Synonymes que les acheteurs peuvent taper : ton produit sort même si le
+        mot n&apos;est pas dans le titre. Mets le singulier ET le pluriel.
+      </span>
+    </label>
       <label className="block">
         <span className="mb-1.5 block text-sm font-bold text-marine-900">
           Photos

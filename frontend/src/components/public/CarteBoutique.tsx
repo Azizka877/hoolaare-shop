@@ -16,7 +16,13 @@ export const LIBELLES_STATUT_BOUTIQUE: Record<string, string> = {
   en_attente: "Vérification en cours",
 };
 
-function BadgeConfiance({ titre, explication }: { titre: string; explication: string }) {
+function BadgeConfiance({
+  titre,
+  explication,
+}: {
+  titre: string;
+  explication: string;
+}) {
   return (
     <span
       className="flex items-center gap-1 rounded-full bg-sarcelle-50 px-2 py-0.5 text-[10px] font-bold text-sarcelle-700"

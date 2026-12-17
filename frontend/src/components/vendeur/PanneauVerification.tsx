@@ -98,13 +98,17 @@ export default function PanneauVerification() {
     mutationFn: envoyerCodeTelephone,
     onSuccess: (donnees) => {
       setErreur("");
-      setMessage("Code envoyé par SMS — saisis-le ci-dessous (valable 10 minutes).");
+      setMessage(
+        "Code envoyé par SMS — saisis-le ci-dessous (valable 10 minutes).",
+      );
       setNoteDev(donnees.code_dev ?? "");
       setCodeEnvoye(true);
     },
     onError: (err) => {
       setMessage("");
-      setErreur(err instanceof Error ? err.message : "Échec de l'envoi du code.");
+      setErreur(
+        err instanceof Error ? err.message : "Échec de l'envoi du code.",
+      );
     },
   });
 
@@ -128,14 +132,16 @@ export default function PanneauVerification() {
   const deposerDemande = useMutation({
     mutationFn: () => {
       if (!fichier) {
-        throw new Error("Choisis ta pièce justificative (image ou PDF, 5 Mo max).");
+        throw new Error(
+          "Choisis ta pièce justificative (image ou PDF, 5 Mo max).",
+        );
       }
       return demanderVerificationVendeur(typePiece, fichier);
     },
     onSuccess: (donnees) => {
       setErreur("");
       setMessage(
-        "Demande envoyée — l'équipe va contrôler ta pièce. La décision apparaîtra ici."
+        "Demande envoyée — l'équipe va contrôler ta pièce. La décision apparaîtra ici.",
       );
       setFichier(null);
       setJetonFichier((n) => n + 1);
@@ -143,7 +149,9 @@ export default function PanneauVerification() {
     },
     onError: (err) => {
       setMessage("");
-      setErreur(err instanceof Error ? err.message : "Échec de l'envoi de la demande.");
+      setErreur(
+        err instanceof Error ? err.message : "Échec de l'envoi de la demande.",
+      );
     },
   });
 
@@ -207,7 +215,9 @@ export default function PanneauVerification() {
       ) : null}
       {statut.statut_demande === "rejetee" && statut.motif_rejet ? (
         <div className="mt-4 rounded-2xl border border-bordure bg-marine-50 p-4 text-sm text-marine-700">
-          <span className="font-bold">Demande rejetée — {statut.motif_rejet}</span>
+          <span className="font-bold">
+            Demande rejetée — {statut.motif_rejet}
+          </span>
           <span className="mt-1 block text-xs">
             Corrige le point indiqué puis redépose ta pièce ci-dessous.
           </span>
@@ -286,7 +296,9 @@ export default function PanneauVerification() {
         {/* 2. Identité vérifiée — dépôt de pièce, décision par l'équipe */}
         <div className="rounded-2xl border border-bordure p-4 sm:p-5">
           <div className="flex items-center gap-2">
-            <p className="text-sm font-bold text-marine-900">2. Identité vérifiée</p>
+            <p className="text-sm font-bold text-marine-900">
+              2. Identité vérifiée
+            </p>
             {identiteOk ? (
               <Pastille variante="ok">Vérifiée</Pastille>
             ) : (
@@ -300,8 +312,8 @@ export default function PanneauVerification() {
           {statut.statut_demande === "en_attente" && !identiteOk ? (
             <p className="mt-2 text-xs font-bold text-marine-700">
               Demande déposée (
-              {LIBELLES_DEMANDE[statut.statut_demande] ?? statut.statut_demande})
-              — la décision apparaîtra ici.
+              {LIBELLES_DEMANDE[statut.statut_demande] ?? statut.statut_demande}
+              ) — la décision apparaîtra ici.
             </p>
           ) : null}
           {!identiteOk && statut.statut_demande !== "en_attente" ? (
@@ -335,14 +347,18 @@ export default function PanneauVerification() {
                 />
               </div>
               {fichier ? (
-                <p className="text-xs text-texte-doux">Fichier choisi : {fichier.name}</p>
+                <p className="text-xs text-texte-doux">
+                  Fichier choisi : {fichier.name}
+                </p>
               ) : null}
               <button
                 type="submit"
                 disabled={deposerDemande.isPending}
                 className="rounded-xl bg-sarcelle-600 px-4 py-2 text-sm font-bold text-white shadow-md shadow-sarcelle-600/25 transition hover:bg-sarcelle-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {deposerDemande.isPending ? "Envoi…" : "Déposer ma demande de vérification"}
+                {deposerDemande.isPending
+                  ? "Envoi…"
+                  : "Déposer ma demande de vérification"}
               </button>
             </form>
           ) : null}
@@ -351,7 +367,9 @@ export default function PanneauVerification() {
         {/* 3. Boutique contrôlée — décision par l'équipe après création */}
         <div className="rounded-2xl border border-bordure p-4 sm:p-5">
           <div className="flex items-center gap-2">
-            <p className="text-sm font-bold text-marine-900">3. Boutique contrôlée</p>
+            <p className="text-sm font-bold text-marine-900">
+              3. Boutique contrôlée
+            </p>
             {boutiqueOk ? (
               <Pastille variante="ok">Contrôlée</Pastille>
             ) : (
@@ -370,7 +388,8 @@ export default function PanneauVerification() {
             <p className="mt-2 text-xs text-texte-doux">
               Statut de ta boutique :{" "}
               <span className="font-bold text-marine-900">
-                {LIBELLES_BOUTIQUE[statut.boutique_statut] ?? statut.boutique_statut}
+                {LIBELLES_BOUTIQUE[statut.boutique_statut] ??
+                  statut.boutique_statut}
               </span>
             </p>
           ) : null}

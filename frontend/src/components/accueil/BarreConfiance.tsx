@@ -8,32 +8,33 @@ import Reveal from "./Reveal";
 const GARANTIES: { titre: string; texte: string; icone: IconeNom }[] = [
   {
     titre: "Paiement protégé",
-    texte: "Vos fonds restent bloqués chez le prestataire partenaire jusqu'à la validation de la réception.",
+    texte:
+      "Vos fonds restent bloqués chez le prestataire partenaire jusqu'à la validation de la réception.",
     icone: "shield-check",
   },
   {
     titre: "Preuve de préparation",
-    texte: "Photo ou vidéo du produit et de son emballage avant chaque expédition.",
+    texte:
+      "Photo ou vidéo du produit et de son emballage avant chaque expédition.",
     icone: "package-check",
   },
   {
     titre: "Code OTP de livraison",
-    texte: "Un code unique confirme la remise réelle du colis : fini les fausses confirmations.",
+    texte:
+      "Un code unique confirme la remise réelle du colis : fini les fausses confirmations.",
     icone: "key-round",
   },
   {
     titre: "Fenêtre d'inspection",
-    texte: "Un délai défini pour vérifier le produit avant le reversement au vendeur.",
+    texte:
+      "Un délai défini pour vérifier le produit avant le reversement au vendeur.",
     icone: "timer",
   },
 ];
 
 export default function BarreConfiance() {
   return (
-    <section
-      aria-label="Garanties Hoolaare"
-      className="bg-marine-50/70"
-    >
+    <section aria-label="Garanties Hoolaare" className="bg-marine-50/70">
       <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {GARANTIES.map((garantie, index) => (

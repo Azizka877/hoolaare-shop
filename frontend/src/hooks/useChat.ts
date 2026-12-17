@@ -51,7 +51,7 @@ export function useConversations(options?: { enabled?: boolean }) {
 function invalidations(
   client: ReturnType<typeof useQueryClient>,
   produitId: number,
-  avecId?: number
+  avecId?: number,
 ) {
   void client.invalidateQueries({ queryKey: CLE_MESSAGES(produitId, avecId) });
   // Le polling utilise la même clé avec avecId=null côté acheteur et

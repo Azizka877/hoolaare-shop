@@ -60,7 +60,10 @@ export default function PiedDePage() {
           <ul className="mt-3 space-y-2 text-sm">
             {LIENS_NAVIGATION.map((lien) => (
               <li key={lien.href}>
-                <Link href={lien.href} className="transition hover:text-sarcelle-300">
+                <Link
+                  href={lien.href}
+                  className="transition hover:text-sarcelle-300"
+                >
                   {lien.libelle}
                 </Link>
               </li>

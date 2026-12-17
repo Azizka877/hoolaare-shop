@@ -16,7 +16,6 @@ import { formatFCFA } from "@/lib/format";
 import type { CanalPaiement } from "@/lib/api";
 import Image from "next/image";
 
-
 export default function PagePaiement() {
   return (
     <Suspense
@@ -30,7 +29,6 @@ export default function PagePaiement() {
     </Suspense>
   );
 }
-
 
 const CANAUX: {
   valeur: CanalPaiement;
@@ -109,7 +107,8 @@ function ContenuPaiement() {
 
   // Retour depuis PayDunya : on relaie la confirmation au serveur
   // (polling ; le backend relit la facture avant chaque réponse, RG-02).
-  const paiementId = retour === "1" ? commande?.paiement_actif?.id ?? null : null;
+  const paiementId =
+    retour === "1" ? (commande?.paiement_actif?.id ?? null) : null;
   const paiementQ = usePaiement(paiementId);
   const statutLu = paiementQ.data?.statut ?? null;
   const statutFait = statutLu === "confirmee" || commande?.statut === "payee";
@@ -182,8 +181,8 @@ function ContenuPaiement() {
         Payer la commande {commande.reference}
       </h1>
       <p className="mt-1 text-sm text-texte-doux">
-        Les fonds restent bloqués jusqu&apos;à la livraison confirmée
-        (fenêtre d&apos;inspection) — c&apos;est la promesse Hoolaare Shop.
+        Les fonds restent bloqués jusqu&apos;à la livraison confirmée (fenêtre
+        d&apos;inspection) — c&apos;est la promesse Hoolaare Shop.
       </p>
 
       {bandeauRetour}
@@ -211,8 +210,8 @@ function ContenuPaiement() {
             </h2>
             <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-texte-doux">
               {formatFCFA(commande.total)} encaissés via le prestataire et
-              cantonnés. Le vendeur prépare ta commande ; l&apos;argent ne
-              lui est versé qu&apos;après ta confirmation de réception.
+              cantonnés. Le vendeur prépare ta commande ; l&apos;argent ne lui
+              est versé qu&apos;après ta confirmation de réception.
             </p>
             {/* Lot 9 : le suivi de livraison affichera le code de remise
             puis la fenêtre d'inspection (CDC §8). */}
@@ -259,8 +258,13 @@ function ContenuPaiement() {
             Un paiement est déjà en cours
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-texte-doux">
-            Ta tentative de paiement est ouverte ({commande.paiement_actif.canal === "wave" ? "Wave" : commande.paiement_actif.canal === "orange_money" ? "Orange Money" : "canal libre"}).
-            Reprends-la sur la page sécurisée du prestataire — la
+            Ta tentative de paiement est ouverte (
+            {commande.paiement_actif.canal === "wave"
+              ? "Wave"
+              : commande.paiement_actif.canal === "orange_money"
+                ? "Orange Money"
+                : "canal libre"}
+            ). Reprends-la sur la page sécurisée du prestataire — la
             confirmation est faite côté serveur, jamais dans le navigateur.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
@@ -298,7 +302,7 @@ function ContenuPaiement() {
                   // simulation → page interne ; test/live → page PayDunya.
                   window.location.assign(paiement.url_facture);
                 },
-              }
+              },
             );
           }}
           className="mt-8 space-y-5 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5 sm:p-8"
@@ -339,7 +343,11 @@ function ContenuPaiement() {
                   />
                   {/* Bloc logo : la couleur de marque suffit à reconnaître
                   le canal, même sans savoir lire. */}
-                  <span className={"flex h-28 items-center justify-center " + c.fond}>
+                  <span
+                    className={
+                      "flex h-28 items-center justify-center " + c.fond
+                    }
+                  >
                     {c.logo ? (
                       <Image
                         src={c.logo}
@@ -420,8 +428,8 @@ function ContenuPaiement() {
               >
                 <path d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75M3.75 21h16.5A1.5 1.5 0 0021.75 19.5v-9A1.5 1.5 0 0020.25 9H3.75A1.5 1.5 0 002.25 10.5v9A1.5 1.5 0 003.75 21z" />
               </svg>
-              Tu paies sur la page sécurisée du prestataire — Hoolaare Shop
-              ne voit jamais tes identifiants de portefeuille.
+              Tu paies sur la page sécurisée du prestataire — Hoolaare Shop ne
+              voit jamais tes identifiants de portefeuille.
             </li>
             <li className="flex gap-2">
               <svg
@@ -436,8 +444,8 @@ function ContenuPaiement() {
               >
                 <path d="M4.5 12.75l6 6 9-13.5" />
               </svg>
-              Confirmation par le serveur uniquement : le retour navigateur
-              ne suffit jamais à valider un paiement.
+              Confirmation par le serveur uniquement : le retour navigateur ne
+              suffit jamais à valider un paiement.
             </li>
             <li className="flex gap-2">
               <svg

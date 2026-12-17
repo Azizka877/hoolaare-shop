@@ -49,7 +49,7 @@ export default function PageConnexion() {
     e.preventDefault();
     connexionM.mutate(
       { username, password },
-      { onSuccess: () => setPassword("") }
+      { onSuccess: () => setPassword("") },
     );
   }
 
@@ -63,7 +63,7 @@ export default function PageConnexion() {
     if (!utilisateur) return;
     verificationOtpM.mutate(
       { identifiant: utilisateur.username, code: otpCode },
-      { onSuccess: () => setOtpCode("") }
+      { onSuccess: () => setOtpCode("") },
     );
   }
 
@@ -169,10 +169,7 @@ export default function PageConnexion() {
                 </button>
                 {otpMessage ? <BanniereSucces message={otpMessage} /> : null}
                 {otpErreur ? <BanniereErreur message={otpErreur} /> : null}
-                <form
-                  onSubmit={validerCode}
-                  className="flex items-end gap-3"
-                >
+                <form onSubmit={validerCode} className="flex items-end gap-3">
                   <div className="flex-1">
                     <ChampCode
                       placeholder="Code à 6 chiffres"

@@ -23,8 +23,6 @@ class ProduitListSerializer(serializers.ModelSerializer):
     boutique = serializers.CharField(source="store.name", read_only=True)
     categorie = serializers.CharField(source="category.name", read_only=True)
     medias = MediaSerializer(source="media", many=True, read_only=True)
-    # Lot 19 — avis vérifiés : moyenne et nombre d'avis (annotés par les
-    # vues ; getattr rend le serializer sûr même sans annotation).
     note_moyenne = serializers.SerializerMethodField()
     nb_avis = serializers.SerializerMethodField()
 
@@ -40,8 +38,18 @@ class ProduitListSerializer(serializers.ModelSerializer):
         fields = (
             "id", "title", "slug", "price", "etat", "stock", "is_available",
             "statut", "boutique", "categorie", "created_at", "medias",
-            "note_moyenne", "nb_avis",
+            "note_moyenne", "nb_avis","description", "mots_cles",
         )
+        
+        extra_kwargs = {
+            "price": {"min_value": Decimal("0.01")},
+            "description": {"required": False, "allow_blank": True, "default": ""},
+            "mots_cles": {"required": False, "allow_blank": True, "default": ""},
+            "stock": {"min_value": 0, "default": 0},
+            "is_available": {"default": True},
+            "statut": {"default": "brouillon"},
+            
+        }
         read_only_fields = fields
 
 

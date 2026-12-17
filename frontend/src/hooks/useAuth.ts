@@ -43,7 +43,10 @@ async function chargerProfil(): Promise<Utilisateur | null> {
   try {
     return await profil();
   } catch (err) {
-    if (err instanceof ErreurApi && (err.statut === 401 || err.statut === 403)) {
+    if (
+      err instanceof ErreurApi &&
+      (err.statut === 401 || err.statut === 403)
+    ) {
       deconnexion(); // access ET refresh invalides : on repart propre
       return null;
     }

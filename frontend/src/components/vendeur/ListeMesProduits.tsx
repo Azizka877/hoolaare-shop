@@ -15,7 +15,11 @@ import BadgeStatut from "@/components/vendeur/BadgeStatut";
 import type { Produit } from "@/types";
 import Image from "next/image";
 
-export default function ListeMesProduits({ produits }: { produits: Produit[] }) {
+export default function ListeMesProduits({
+  produits,
+}: {
+  produits: Produit[];
+}) {
   const statutM = useChangerStatutProduit();
   const archivageM = useArchiverProduit();
   const enCours = statutM.isPending || archivageM.isPending;
@@ -24,7 +28,7 @@ export default function ListeMesProduits({ produits }: { produits: Produit[] }) 
   function archiver(p: Produit) {
     if (
       window.confirm(
-        "Archiver « " + p.title + " » ? Il sera retiré du catalogue."
+        "Archiver « " + p.title + " » ? Il sera retiré du catalogue.",
       )
     ) {
       archivageM.mutate(p.id);
@@ -87,7 +91,9 @@ export default function ListeMesProduits({ produits }: { produits: Produit[] }) 
                   <button
                     type="button"
                     disabled={enCours}
-                    onClick={() => statutM.mutate({ id: p.id, statut: "publie" })}
+                    onClick={() =>
+                      statutM.mutate({ id: p.id, statut: "publie" })
+                    }
                     className="rounded-xl bg-sarcelle-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-sarcelle-700 disabled:opacity-50"
                   >
                     Publier

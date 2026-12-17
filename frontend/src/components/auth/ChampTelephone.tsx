@@ -139,7 +139,7 @@ export default function ChampTelephone({
   // une seule fois — la table est constante).
   const options = useMemo<PaysOption[]>(() => {
     const tries = [...PAYS_BRUT].sort((a, b) =>
-      a.nom.localeCompare(b.nom, "fr")
+      a.nom.localeCompare(b.nom, "fr"),
     );
     return [SENEGAL, ...tries.filter((p) => p.code !== "SN")];
   }, []);
@@ -150,7 +150,7 @@ export default function ChampTelephone({
     return options.filter(
       (p) =>
         p.nom.toLowerCase().includes(q) ||
-        p.indicatif.replace("+", "").includes(q)
+        p.indicatif.replace("+", "").includes(q),
     );
   }, [options, recherche]);
 

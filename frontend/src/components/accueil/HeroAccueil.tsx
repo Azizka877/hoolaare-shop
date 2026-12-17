@@ -44,7 +44,7 @@ export default function HeroAccueil({
 
       <div className="relative mx-auto grid w-full max-w-7xl items-center gap-12 px-4 pb-16 pt-12 sm:px-6 lg:grid-cols-2 lg:gap-8 lg:px-8 lg:pb-24 lg:pt-20">
         {/* Colonne texte */}
-          <Reveal>
+        <Reveal>
           <form
             className="relative max-w-xl"
             role="search"
@@ -221,7 +221,10 @@ export default function HeroAccueil({
               <div className="mt-6 rounded-xl border border-dashed border-sarcelle-300/60 bg-sarcelle-50/60 p-3.5">
                 <div className="flex items-center justify-between">
                   <p className="flex items-center gap-2 text-xs font-medium text-marine-700">
-                    <Icone nom="key-round" className="h-4 w-4 text-sarcelle-600" />
+                    <Icone
+                      nom="key-round"
+                      className="h-4 w-4 text-sarcelle-600"
+                    />
                     Code de remise (OTP)
                   </p>
                   <p className="font-mono text-sm font-bold tracking-[0.3em] text-sarcelle-700">
@@ -249,7 +252,10 @@ export default function HeroAccueil({
             {/* Badge flottant : vendeur vérifié */}
             <div className="absolute -right-4 -top-9 hidden rounded-xl border border-bordure bg-white px-3.5 py-2.5 shadow-xl shadow-marine-900/10 sm:block">
               <p className="flex items-center gap-2 text-xs font-semibold text-marine-700">
-                <Icone nom="badge-check" className="h-4 w-4 text-sarcelle-600" />
+                <Icone
+                  nom="badge-check"
+                  className="h-4 w-4 text-sarcelle-600"
+                />
                 Vendeur vérifié
               </p>
               <p className="mt-0.5 flex items-center gap-1 text-[11px] text-texte-doux">
@@ -261,7 +267,10 @@ export default function HeroAccueil({
             {/* Badge flottant : protection des deux parties */}
             <div className="absolute -bottom-9 -left-4 hidden rounded-xl border border-bordure bg-white px-3.5 py-2.5 shadow-xl shadow-marine-900/10 sm:block">
               <p className="flex items-center gap-2 text-xs font-semibold text-marine-700">
-                <Icone nom="shield-check" className="h-4 w-4 text-sarcelle-600" />
+                <Icone
+                  nom="shield-check"
+                  className="h-4 w-4 text-sarcelle-600"
+                />
                 Protection des deux parties
               </p>
               <p className="mt-0.5 text-[11px] text-texte-doux">

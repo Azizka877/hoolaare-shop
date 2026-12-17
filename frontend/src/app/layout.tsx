@@ -39,7 +39,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               laisse s'hydrater après le shell statique (lot 7). */}
           <Suspense
             fallback={
-              <div className="h-16 border-b border-marine-950/40 bg-marine-700" aria-hidden="true" />
+              <div
+                className="h-16 border-b border-marine-950/40 bg-marine-700"
+                aria-hidden="true"
+              />
             }
           >
             <EnTete />

@@ -98,9 +98,7 @@ export default function PanneauBoutique({
         ) : null}
 
         <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs text-texte-doux">
-          {boutique.phone ? (
-            <span>Téléphone : {boutique.phone}</span>
-          ) : null}
+          {boutique.phone ? <span>Téléphone : {boutique.phone}</span> : null}
           <span>Vendeur : {boutique.vendeur}</span>
         </div>
       </div>

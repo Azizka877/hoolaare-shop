@@ -6,8 +6,7 @@
 
 import { forwardRef } from "react";
 
-interface ProprietesChamp
-  extends React.InputHTMLAttributes<HTMLInputElement> {
+interface ProprietesChamp extends React.InputHTMLAttributes<HTMLInputElement> {
   label: string;
   aide?: string;
 }
@@ -29,7 +28,7 @@ export const Champ = forwardRef<HTMLInputElement, ProprietesChamp>(
         ) : null}
       </label>
     );
-  }
+  },
 );
 
 // Variante zone de saisieOTP : lettres espacées, centré.

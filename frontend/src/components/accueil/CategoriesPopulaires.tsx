@@ -14,12 +14,17 @@ function iconesPour(nom: string): IconeNom {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
-  if (/(telephon|smartphone|mobile|tablette)/.test(sansAccents)) return "smartphone";
-  if (/(informat|ordinateur|laptop|pc\b|bureau)/.test(sansAccents)) return "laptop";
-  if (/(electron|son\b|audio|tv\b|hifi|electro)/.test(sansAccents)) return "headphones";
-  if (/(mode|vetement|pret|fashion|chaussure)/.test(sansAccents)) return "shirt";
+  if (/(telephon|smartphone|mobile|tablette)/.test(sansAccents))
+    return "smartphone";
+  if (/(informat|ordinateur|laptop|pc\b|bureau)/.test(sansAccents))
+    return "laptop";
+  if (/(electron|son\b|audio|tv\b|hifi|electro)/.test(sansAccents))
+    return "headphones";
+  if (/(mode|vetement|pret|fashion|chaussure)/.test(sansAccents))
+    return "shirt";
   if (/(beaut|cosmet|soin|parfum)/.test(sansAccents)) return "sparkles";
-  if (/(maison|cuisine|electromenager|decoration)/.test(sansAccents)) return "cooking-pot";
+  if (/(maison|cuisine|electromenager|decoration)/.test(sansAccents))
+    return "cooking-pot";
   if (/(auto|moto|vehicule|voiture)/.test(sansAccents)) return "car";
   if (/(sport|loisir|fitness|jeux)/.test(sansAccents)) return "dumbbell";
   return "package";
@@ -83,7 +88,10 @@ export default function CategoriesPopulaires({
                   <span
                     className={`flex h-12 w-12 items-center justify-center rounded-xl transition-transform group-hover:scale-110 ${tuile.fond} ${tuile.texte}`}
                   >
-                    <Icone nom={iconesPour(categorie.name)} className="h-6 w-6" />
+                    <Icone
+                      nom={iconesPour(categorie.name)}
+                      className="h-6 w-6"
+                    />
                   </span>
                   <div>
                     <p className="text-xs font-semibold leading-tight text-marine-900">

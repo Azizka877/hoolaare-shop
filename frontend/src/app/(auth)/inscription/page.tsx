@@ -9,16 +9,17 @@ import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useInscription, useProfil } from "@/hooks/useAuth";
 import DispositionAuth from "@/components/auth/DispositionAuth";
-import {
-  BanniereErreur,
-  BanniereSucces,
-  Champ,
-} from "@/components/auth/Champ";
+import { BanniereErreur, BanniereSucces, Champ } from "@/components/auth/Champ";
 import ChampTelephone from "@/components/auth/ChampTelephone";
 
 type Role = "acheteur" | "vendeur";
 
-const ROLES: { valeur: Role; titre: string; detail: string; icone: React.ReactNode }[] = [
+const ROLES: {
+  valeur: Role;
+  titre: string;
+  detail: string;
+  icone: React.ReactNode;
+}[] = [
   {
     valeur: "acheteur",
     titre: "Acheteur",
@@ -77,13 +78,15 @@ export default function PageInscription() {
     e.preventDefault();
     inscriptionM.mutate(
       { username, password, role, email, phone },
-      { onSuccess: () => setPassword("") }
+      { onSuccess: () => setPassword("") },
     );
   }
 
   return (
     <DispositionAuth
-      titre={utilisateur ? "Bienvenue chez Hoolaare Shop" : "Rejoindre Hoolaare Shop"}
+      titre={
+        utilisateur ? "Bienvenue chez Hoolaare Shop" : "Rejoindre Hoolaare Shop"
+      }
       sousTitre={
         utilisateur
           ? "Votre compte est créé et vous êtes connecté."
@@ -98,7 +101,8 @@ export default function PageInscription() {
           {utilisateur.role === "vendeur" ? (
             <>
               <p className="text-sm text-texte-doux">
-                Prochaine étape : créez votre boutique pour publier vos produits.
+                Prochaine étape : créez votre boutique pour publier vos
+                produits.
               </p>
               <Link
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-sarcelle-600 px-4 py-3 text-sm font-bold text-white shadow-md shadow-sarcelle-600/25 transition hover:bg-sarcelle-700"
@@ -246,8 +250,8 @@ export default function PageInscription() {
                 (role === "vendeur" ? "vendeur" : "acheteur")}
           </button>
           <p className="text-center text-xs leading-relaxed text-texte-doux">
-            En créant un compte, vous acceptez les conditions d&apos;utilisation de
-            Hoolaare Shop : intermédiation, paiement protégé et litiges.
+            En créant un compte, vous acceptez les conditions d&apos;utilisation
+            de Hoolaare Shop : intermédiation, paiement protégé et litiges.
           </p>
           <p className="text-center text-sm text-texte-doux">
             Déjà inscrit ?{" "}

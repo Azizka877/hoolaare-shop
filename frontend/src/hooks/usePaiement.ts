@@ -41,7 +41,11 @@ export function usePaiement(paiementId: number | null) {
     enabled: paiementId !== null,
     refetchInterval: (requete) => {
       const statut = requete.state.data?.statut;
-      if (statut === "confirmee" || statut === "echouee" || statut === "annulee") {
+      if (
+        statut === "confirmee" ||
+        statut === "echouee" ||
+        statut === "annulee"
+      ) {
         return false; // terminal : on arrête le polling
       }
       return 3_000;

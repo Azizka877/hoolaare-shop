@@ -100,7 +100,9 @@ export default function DispositionAuth({
                     </svg>
                   </span>
                   <div>
-                    <p className="text-sm font-bold text-white">{point.titre}</p>
+                    <p className="text-sm font-bold text-white">
+                      {point.titre}
+                    </p>
                     <p className="mt-0.5 text-sm leading-snug text-marine-100/90">
                       {point.detail}
                     </p>

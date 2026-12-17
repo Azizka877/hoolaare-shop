@@ -111,7 +111,7 @@ async function rafraichirToken(): Promise<boolean> {
 
 export async function apiFetch(
   chemin: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
 ): Promise<Response> {
   const entetes = new Headers(options.headers);
   const access = obtenirAccess();
@@ -120,7 +120,10 @@ export async function apiFetch(
   if (corps && !(corps instanceof FormData) && !entetes.has("Content-Type")) {
     entetes.set("Content-Type", "application/json");
   }
-  let reponse = await fetch(API_BASE + chemin, { ...options, headers: entetes });
+  let reponse = await fetch(API_BASE + chemin, {
+    ...options,
+    headers: entetes,
+  });
   if (reponse.status === 401 && access && (await rafraichirToken())) {
     const nouveau = obtenirAccess();
     if (nouveau) entetes.set("Authorization", "Bearer " + nouveau);
@@ -131,7 +134,7 @@ export async function apiFetch(
 
 export async function apiJson<T>(
   chemin: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
 ): Promise<T> {
   const reponse = await apiFetch(chemin, options);
   if (!reponse.ok) {
@@ -157,14 +160,14 @@ export async function profil(): Promise<Utilisateur> {
 
 export async function connexion(
   username: string,
-  password: string
+  password: string,
 ): Promise<Utilisateur> {
   const donnees = await apiJson<{ access: string; refresh: string }>(
     "/auth/token/",
     {
       method: "POST",
       body: JSON.stringify({ username: username, password: password }),
-    }
+    },
   );
   stockerTokens(donnees.access, donnees.refresh);
   return profil();
@@ -184,7 +187,7 @@ export async function inscription(donnees: {
 }
 
 export async function demanderOtp(
-  identifiant: string
+  identifiant: string,
 ): Promise<{ detail: string; code_dev?: string }> {
   return apiJson<{ detail: string; code_dev?: string }>("/auth/otp/request/", {
     method: "POST",
@@ -194,7 +197,7 @@ export async function demanderOtp(
 
 export async function verifierOtp(
   identifiant: string,
-  code: string
+  code: string,
 ): Promise<string> {
   const donnees = await apiJson<{ detail: string }>("/auth/otp/verify/", {
     method: "POST",
@@ -230,7 +233,7 @@ export interface FiltresProduits {
 }
 
 export async function listerProduits(
-  filtres: FiltresProduits = {}
+  filtres: FiltresProduits = {},
 ): Promise<ResultatProduits> {
   const params = new URLSearchParams();
   if (filtres.recherche) params.set("search", filtres.recherche);
@@ -244,7 +247,8 @@ export async function listerProduits(
   if (filtres.localisation) params.set("localisation", filtres.localisation);
   if (filtres.disponible) params.set("disponible", "1");
   if (filtres.verifies) params.set("verifies", "1");
-  if (filtres.page && filtres.page > 1) params.set("page", String(filtres.page));
+  if (filtres.page && filtres.page > 1)
+    params.set("page", String(filtres.page));
   const suffixe = params.toString() ? "?" + params.toString() : "";
   return apiJson<ResultatProduits>("/catalog/products/" + suffixe);
 }
@@ -254,7 +258,7 @@ export async function listerProduits(
  * jamais codée en dur côté client. */
 export async function listerLocalisations(): Promise<string[]> {
   const donnees = await apiJson<{ localisations: string[] }>(
-    "/catalog/localisations/"
+    "/catalog/localisations/",
   );
   return donnees.localisations;
 }
@@ -268,11 +272,12 @@ export interface FiltresAnnuaire {
 
 /** Annuaire public des boutiques visibles (vérifiées + en attente). */
 export async function annuaireBoutiques(
-  filtres: FiltresAnnuaire = {}
+  filtres: FiltresAnnuaire = {},
 ): Promise<ResultatBoutiques> {
   const params = new URLSearchParams();
   if (filtres.recherche) params.set("search", filtres.recherche);
-  if (filtres.page && filtres.page > 1) params.set("page", String(filtres.page));
+  if (filtres.page && filtres.page > 1)
+    params.set("page", String(filtres.page));
   const suffixe = params.toString() ? "?" + params.toString() : "";
   return apiJson<ResultatBoutiques>("/stores/annuaire/" + suffixe);
 }
@@ -280,7 +285,7 @@ export async function annuaireBoutiques(
 /** Profil vendeur public par slug ; null si la boutique est inconnue
  * ou fermée (404) — une panne réseau reste une erreur. */
 export async function boutiquePublique(
-  slug: string
+  slug: string,
 ): Promise<BoutiquePublique | null> {
   try {
     return await apiJson<BoutiquePublique>("/stores/publiques/" + slug + "/");
@@ -294,7 +299,7 @@ export async function boutiquePublique(
  * DRF) — le prix vient toujours du backend (RG-01). */
 export async function produitsBoutique(
   slug: string,
-  page = 1
+  page = 1,
 ): Promise<ResultatProduits> {
   const params = new URLSearchParams({ store: slug });
   if (page > 1) params.set("page", String(page));
@@ -341,7 +346,7 @@ export async function maBoutique(): Promise<Boutique | null> {
 
 /** Création (multipart pour le logo et la bannière, CDC §7). */
 export async function creerBoutique(
-  donnees: DonneesBoutique
+  donnees: DonneesBoutique,
 ): Promise<Boutique> {
   return apiJson<Boutique>("/stores/", {
     method: "POST",
@@ -351,7 +356,7 @@ export async function creerBoutique(
 
 /** Modification partielle des informations de sa boutique. */
 export async function modifierBoutique(
-  donnees: DonneesBoutique
+  donnees: DonneesBoutique,
 ): Promise<Boutique> {
   return apiJson<Boutique>("/stores/mine/", {
     method: "PATCH",
@@ -397,6 +402,7 @@ export interface DonneesProduit {
   title: string;
   price: string;
   description?: string;
+  mots_cles?: string;
   etat: "neuf" | "occasion";
   stock: number;
   statut: "brouillon" | "publie";
@@ -412,7 +418,7 @@ export async function creerProduit(donnees: DonneesProduit): Promise<Produit> {
 /** Publication, remise en brouillon… (PATCH réservé au propriétaire). */
 export async function changerStatutProduit(
   id: number,
-  statut: "brouillon" | "publie" | "archive"
+  statut: "brouillon" | "publie" | "archive",
 ): Promise<Produit> {
   return apiJson<Produit>("/catalog/products/" + id + "/", {
     method: "PATCH",
@@ -430,7 +436,7 @@ export async function ajouterMediaProduit(
   produitId: number,
   fichier: File,
   position: number,
-  mediaType: "image" | "video" = "image"
+  mediaType: "image" | "video" = "image",
 ): Promise<void> {
   const corps = new FormData();
   corps.append("file", fichier);
@@ -452,7 +458,7 @@ export async function monPanier(): Promise<Panier | null> {
 /** Ajoute (ou cumule) un produit ; le backend renvoie le panier à jour. */
 export async function ajouterAuPanier(
   produitId: number,
-  quantite = 1
+  quantite = 1,
 ): Promise<Panier> {
   return apiJson<Panier>("/orders/panier/articles/", {
     method: "POST",
@@ -463,7 +469,7 @@ export async function ajouterAuPanier(
 /** Change la quantité d'une ligne (renvoie le panier à jour). */
 export async function changerQuantitePanier(
   articleId: number,
-  quantite: number
+  quantite: number,
 ): Promise<Panier> {
   return apiJson<Panier>("/orders/panier/articles/" + articleId + "/", {
     method: "PATCH",
@@ -487,7 +493,7 @@ export interface DonneesCommande {
 /** RG-01 : le contenu de la commande vient du panier côté backend —
  * le front n'envoie que la livraison souhaitée (adresse, téléphone). */
 export async function passerCommande(
-  donnees: DonneesCommande
+  donnees: DonneesCommande,
 ): Promise<Commande> {
   return apiJson<Commande>("/orders/commandes/", {
     method: "POST",
@@ -505,9 +511,11 @@ export async function mesCommandes(): Promise<Commande[]> {
 export type CanalPaiement = "wave" | "orange_money" | "auto";
 
 /** Une commande du compte connecté, par référence (page /paiement/<ref>). */
-export async function commandeParReference(reference: string): Promise<Commande> {
+export async function commandeParReference(
+  reference: string,
+): Promise<Commande> {
   return apiJson<Commande>(
-    "/orders/commandes/reference/" + encodeURIComponent(reference) + "/"
+    "/orders/commandes/reference/" + encodeURIComponent(reference) + "/",
   );
 }
 
@@ -515,7 +523,7 @@ export async function commandeParReference(reference: string): Promise<Commande>
  * En mode simulation l'URL est interne, sinon c'est la page PayDunya. */
 export async function initierPaiement(
   commandeId: number,
-  canal: CanalPaiement
+  canal: CanalPaiement,
 ): Promise<Paiement> {
   return apiJson<Paiement>("/payments/initier/", {
     method: "POST",
@@ -533,7 +541,7 @@ export async function statutPaiement(paiementId: number): Promise<Paiement> {
  * un paiement sans prestataire réel — verrouillé côté backend. */
 export async function simulerPaiement(
   paiementId: number,
-  resultat: "succes" | "echec"
+  resultat: "succes" | "echec",
 ): Promise<Paiement> {
   return apiJson<Paiement>("/payments/" + paiementId + "/simulation/", {
     method: "POST",
@@ -545,11 +553,9 @@ export async function simulerPaiement(
 
 /** La livraison d'une commande par sa référence (acheteur OU vendeur).
  * 400 si la commande n'est pas encore expédiée — null si 404 (étranger). */
-export async function livraisonCommande(
-  reference: string
-): Promise<Livraison> {
+export async function livraisonCommande(reference: string): Promise<Livraison> {
   return apiJson<Livraison>(
-    "/shipments/commande/" + encodeURIComponent(reference) + "/"
+    "/shipments/commande/" + encodeURIComponent(reference) + "/",
   );
 }
 
@@ -569,7 +575,7 @@ export async function commandesAExpedier(): Promise<CommandeAExpedier[]> {
 export async function expedierLivraison(reference: string): Promise<Livraison> {
   return apiJson<Livraison>(
     "/shipments/commande/" + encodeURIComponent(reference) + "/expedier/",
-    { method: "POST" }
+    { method: "POST" },
   );
 }
 
@@ -585,11 +591,11 @@ export type EtapeLivraison =
  * « Livrée » n'est PAS possible ici : elle exige le code de remise. */
 export async function transitionLivraison(
   reference: string,
-  statut: EtapeLivraison
+  statut: EtapeLivraison,
 ): Promise<Livraison> {
   return apiJson<Livraison>(
     "/shipments/commande/" + encodeURIComponent(reference) + "/transition/",
-    { method: "POST", body: JSON.stringify({ statut: statut }) }
+    { method: "POST", body: JSON.stringify({ statut: statut }) },
   );
 }
 
@@ -597,35 +603,35 @@ export async function transitionLivraison(
  * seule route qui peut marquer le colis « livré » (RG-07). */
 export async function verifierCodeRemise(
   reference: string,
-  code: string
+  code: string,
 ): Promise<Livraison> {
   return apiJson<Livraison>(
     "/shipments/commande/" + encodeURIComponent(reference) + "/otp/verifier/",
-    { method: "POST", body: JSON.stringify({ code: code }) }
+    { method: "POST", body: JSON.stringify({ code: code }) },
   );
 }
 
 /** ACHETEUR : (re)génère son code de remise — renvoyé UNE fois, comme un
  * SMS ; l'ancien code est invalidé et le verrou anti brute force levé. */
 export async function regenererCodeRemise(
-  reference: string
+  reference: string,
 ): Promise<CodeRemise> {
   return apiJson<CodeRemise>(
     "/shipments/commande/" + encodeURIComponent(reference) + "/otp/regenerer/",
-    { method: "POST" }
+    { method: "POST" },
   );
 }
 
 /** ACHETEUR : confirme la conformité pendant la fenêtre d'inspection →
  * le reversement des fonds est demandé immédiatement (CDC §5.1). */
 export async function confirmerInspection(
-  reference: string
+  reference: string,
 ): Promise<Livraison> {
   return apiJson<Livraison>(
     "/shipments/commande/" +
       encodeURIComponent(reference) +
       "/inspection/confirmer/",
-    { method: "POST" }
+    { method: "POST" },
   );
 }
 
@@ -635,7 +641,7 @@ export async function confirmerInspection(
  * même dossier (transparence CDC §3 « Neutralité »). */
 export async function litigeCommande(reference: string): Promise<Litige> {
   return apiJson<Litige>(
-    "/disputes/commande/" + encodeURIComponent(reference) + "/"
+    "/disputes/commande/" + encodeURIComponent(reference) + "/",
   );
 }
 
@@ -654,11 +660,11 @@ export async function litigesVendeur(): Promise<LitigeListe[]> {
 export async function ouvrirLitige(
   reference: string,
   motif: string,
-  description: string
+  description: string,
 ): Promise<Litige> {
   return apiJson<Litige>(
     "/disputes/commande/" + encodeURIComponent(reference) + "/ouvrir/",
-    { method: "POST", body: JSON.stringify({ motif, description }) }
+    { method: "POST", body: JSON.stringify({ motif, description }) },
   );
 }
 
@@ -668,25 +674,25 @@ export async function ouvrirLitige(
 export async function ajouterPieceLitige(
   reference: string,
   fichier: File,
-  legende: string
+  legende: string,
 ): Promise<PieceLitige> {
   const corps = new FormData();
   corps.append("fichier", fichier);
   corps.append("legende", legende);
   return apiJson<PieceLitige>(
     "/disputes/commande/" + encodeURIComponent(reference) + "/pieces/",
-    { method: "POST", body: corps }
+    { method: "POST", body: corps },
   );
 }
 
 /** VENDEUR : répond au litige (texte) → passe en examen. */
 export async function repondreLitige(
   reference: string,
-  texte: string
+  texte: string,
 ): Promise<Litige> {
   return apiJson<Litige>(
     "/disputes/commande/" + encodeURIComponent(reference) + "/repondre/",
-    { method: "POST", body: JSON.stringify({ texte }) }
+    { method: "POST", body: JSON.stringify({ texte }) },
   );
 }
 
@@ -695,7 +701,7 @@ export async function repondreLitige(
 export async function confirmerRetourRecu(reference: string): Promise<Litige> {
   return apiJson<Litige>(
     "/disputes/commande/" + encodeURIComponent(reference) + "/retour-recu/",
-    { method: "POST" }
+    { method: "POST" },
   );
 }
 
@@ -715,7 +721,7 @@ export async function litigesAdmin(): Promise<LitigeListe[]> {
 export async function examenLitige(reference: string): Promise<Litige> {
   return apiJson<Litige>(
     "/disputes/commande/" + encodeURIComponent(reference) + "/examen/",
-    { method: "POST" }
+    { method: "POST" },
   );
 }
 
@@ -725,14 +731,14 @@ export async function examenLitige(reference: string): Promise<Litige> {
 export async function trancherLitige(
   reference: string,
   issue: string,
-  decision: string
+  decision: string,
 ): Promise<Litige> {
   return apiJson<Litige>(
     "/disputes/commande/" + encodeURIComponent(reference) + "/trancher/",
     {
       method: "POST",
       body: JSON.stringify({ issue, decision }),
-    }
+    },
   );
 }
 
@@ -743,7 +749,7 @@ export async function trancherLitige(
  * choisi depuis /messages). Le backend marque « lus » au chargement (C-6). */
 export async function listerMessages(
   produitId: number,
-  avecId?: number
+  avecId?: number,
 ): Promise<MessageChat[]> {
   const params = new URLSearchParams({ produit: String(produitId) });
   if (avecId) params.set("avec", String(avecId));
@@ -754,7 +760,7 @@ export async function listerMessages(
  * dérivé côté serveur — le front n'envoie jamais un receiver, C-2). */
 export async function envoyerMessage(
   produitId: number,
-  content: string
+  content: string,
 ): Promise<MessageChat> {
   return apiJson<MessageChat>("/chat/messages/", {
     method: "POST",
@@ -767,19 +773,22 @@ export async function envoyerMessage(
 export async function envoyerVocal(
   produitId: number,
   fichier: File,
-  duree: number
+  duree: number,
 ): Promise<MessageChat> {
   const corps = new FormData();
   corps.append("produit", String(produitId));
   corps.append("fichier_audio", fichier);
   corps.append("duree", String(Math.round(duree)));
-  return apiJson<MessageChat>("/chat/messages/", { method: "POST", body: corps });
+  return apiJson<MessageChat>("/chat/messages/", {
+    method: "POST",
+    body: corps,
+  });
 }
 
 /** Corrige son propre message texte (C-5) — les vocaux ne se modifient pas. */
 export async function modifierMessage(
   id: number,
-  content: string
+  content: string,
 ): Promise<MessageChat> {
   return apiJson<MessageChat>("/chat/messages/" + id + "/", {
     method: "PATCH",
@@ -801,15 +810,15 @@ export async function mesConversations(): Promise<Conversation[]> {
 
 /** Les 50 dernières notifications du compte connecté (cloche). */
 export async function listerNotifications(): Promise<NotificationItem[]> {
-  const data = await apiJson<NotificationItem[] | { results?: NotificationItem[] }>(
-    "/notifications/"
-  );
+  const data = await apiJson<
+    NotificationItem[] | { results?: NotificationItem[] }
+  >("/notifications/");
   return Array.isArray(data) ? data : (data.results ?? []);
 }
 
 /** Marque une notification lue (PATCH {"lu": true}). */
 export async function marquerNotificationLue(
-  id: number
+  id: number,
 ): Promise<NotificationItem> {
   return apiJson<NotificationItem>("/notifications/" + id + "/", {
     method: "PATCH",
@@ -829,20 +838,20 @@ export async function toutMarquerLu(): Promise<{ marquees: number }> {
 /** Liste publique et paginée des avis d'un produit (RG-01). */
 export async function listerAvis(
   produitId: number,
-  page = 1
+  page = 1,
 ): Promise<ResultatAvis> {
   return apiJson<ResultatAvis>(
-    "/catalog/products/" + produitId + "/avis/?page=" + page
+    "/catalog/products/" + produitId + "/avis/?page=" + page,
   );
 }
 
 /** RG-09 : cet utilisateur peut-il évaluer ce produit, et avec quelle
  * commande ? (endpoint authentifié ; ne sonde que si connecté). */
 export async function eligibiliteAvis(
-  produitId: number
+  produitId: number,
 ): Promise<EligibiliteAvis> {
   return apiJson<EligibiliteAvis>(
-    "/catalog/products/" + produitId + "/avis/eligibilite/"
+    "/catalog/products/" + produitId + "/avis/eligibilite/",
   );
 }
 
@@ -850,14 +859,13 @@ export async function eligibiliteAvis(
  * réalisée (RG-09) avec une ErreurApi 400 explicite. */
 export async function publierAvis(
   produitId: number,
-  corps: { reference: string; note: number; commentaire?: string }
+  corps: { reference: string; note: number; commentaire?: string },
 ): Promise<AvisItem> {
   return apiJson<AvisItem>("/catalog/products/" + produitId + "/avis/", {
     method: "POST",
     body: JSON.stringify(corps),
   });
 }
-
 
 // --- Lot 34 : vérification plateforme (numéro + vendeur) ---------------------
 
@@ -882,17 +890,20 @@ export interface StatutVerification {
 }
 
 // Code OTP pour SON propre numéro (endpoint authentifié — Lot 34).
-export async function envoyerCodeTelephone(): Promise<{ detail: string; code_dev?: string }> {
+export async function envoyerCodeTelephone(): Promise<{
+  detail: string;
+  code_dev?: string;
+}> {
   return apiJson<{ detail: string; code_dev?: string }>(
     "/auth/verifier-telephone/envoyer/",
-    { method: "POST" }
+    { method: "POST" },
   );
 }
 
 export async function verifierCodeTelephone(code: string): Promise<string> {
   const donnees = await apiJson<{ detail: string }>(
     "/auth/verifier-telephone/verifier/",
-    { method: "POST", body: JSON.stringify({ code: code }) }
+    { method: "POST", body: JSON.stringify({ code: code }) },
   );
   return donnees.detail;
 }
@@ -904,7 +915,7 @@ export async function statutVerification(): Promise<StatutVerification> {
 // Dépôt de la demande de vérification vendeur (multipart : pièce justificative).
 export async function demanderVerificationVendeur(
   idType: string,
-  fichier: File
+  fichier: File,
 ): Promise<StatutVerification> {
   const formulaire = new FormData();
   formulaire.append("id_type", idType);

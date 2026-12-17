@@ -53,36 +53,41 @@ const GARANTIES = [
 const FAQ = [
   {
     q: "Quand le vendeur reçoit-il son argent ?",
-    a: "Uniquement après ta validation, ou après la fenêtre d'inspection de " +
-       "48 h sans litige ouvert. C'est le principe du paiement protégé : " +
-       "les fonds ne sortent du séquestre qu'une fois la livraison confirmée.",
+    a:
+      "Uniquement après ta validation, ou après la fenêtre d'inspection de " +
+      "48 h sans litige ouvert. C'est le principe du paiement protégé : " +
+      "les fonds ne sortent du séquestre qu'une fois la livraison confirmée.",
   },
   {
     q: "Que se passe-t-il si le produit ne correspond pas à l'annonce ?",
-    a: "Tu refuses la remise ou tu ouvres un litige pendant l'inspection, " +
-       "avec photos ou vidéos à l'appui. L'équipe Hoolaare examine les " +
-       "preuves des deux parties puis tranche : remboursement intégral, " +
-       "partiel, ou retour du produit.",
+    a:
+      "Tu refuses la remise ou tu ouvres un litige pendant l'inspection, " +
+      "avec photos ou vidéos à l'appui. L'équipe Hoolaare examine les " +
+      "preuves des deux parties puis tranche : remboursement intégral, " +
+      "partiel, ou retour du produit.",
   },
   {
     q: "Puis-je changer d'avis après avoir payé ?",
-    a: "Avant l'expédition, la commande peut encore être annulée selon son " +
-       "statut. Après la livraison, un changement d'avis est un motif de " +
-       "litige particulier : les frais de retour sont définis à l'avance et " +
-       "l'historique des refus est conservé.",
+    a:
+      "Avant l'expédition, la commande peut encore être annulée selon son " +
+      "statut. Après la livraison, un changement d'avis est un motif de " +
+      "litige particulier : les frais de retour sont définis à l'avance et " +
+      "l'historique des refus est conservé.",
   },
   {
     q: "Comment savoir si un vendeur est fiable ?",
-    a: "Chaque boutique affiche des indicateurs de confiance : téléphone " +
-       "vérifié, identité vérifiée, boutique contrôlée, ancienneté et " +
-       "catalogue réel. L'annuaire /boutiques liste toutes les boutiques " +
-       "visibles avec leurs badges.",
+    a:
+      "Chaque boutique affiche des indicateurs de confiance : téléphone " +
+      "vérifié, identité vérifiée, boutique contrôlée, ancienneté et " +
+      "catalogue réel. L'annuaire /boutiques liste toutes les boutiques " +
+      "visibles avec leurs badges.",
   },
   {
     q: "Les avis sont-ils authentiques ?",
-    a: "Oui — c'est la règle RG-09 de la plateforme : un avis ne peut être " +
-       "publié que par un acheteur dont la commande a été effectivement " +
-       "réalisée. Les avis vérifiés arrivent dans le prochain lot.",
+    a:
+      "Oui — c'est la règle RG-09 de la plateforme : un avis ne peut être " +
+      "publié que par un acheteur dont la commande a été effectivement " +
+      "réalisée. Les avis vérifiés arrivent dans le prochain lot.",
   },
 ];
 

@@ -14,7 +14,12 @@ interface RevealProps {
   y?: number;
 }
 
-export function Reveal({ children, delay = 0, className, y = 18 }: RevealProps) {
+export function Reveal({
+  children,
+  delay = 0,
+  className,
+  y = 18,
+}: RevealProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
 
@@ -43,7 +48,7 @@ export function Reveal({ children, delay = 0, className, y = 18 }: RevealProps) 
           }
         }
       },
-      { rootMargin: "-60px 0px" }
+      { rootMargin: "-60px 0px" },
     );
     observateur.observe(el);
     return () => observateur.disconnect();

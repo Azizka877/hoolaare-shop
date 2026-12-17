@@ -14,25 +14,29 @@ const ETAPES: {
   {
     numero: "1",
     titre: "Commandez et payez en sécurité",
-    texte: "Vous payez via le prestataire partenaire : les fonds sont bloqués et le vendeur ne les touche pas encore.",
+    texte:
+      "Vous payez via le prestataire partenaire : les fonds sont bloqués et le vendeur ne les touche pas encore.",
     icone: "lock",
   },
   {
     numero: "2",
     titre: "Le vendeur prépare avec preuve",
-    texte: "Photo ou vidéo du produit et du colis scellé avant expédition : la preuve de préparation est archivée.",
+    texte:
+      "Photo ou vidéo du produit et du colis scellé avant expédition : la preuve de préparation est archivée.",
     icone: "camera",
   },
   {
     numero: "3",
     titre: "Livraison avec code OTP",
-    texte: "À la remise, un code unique à usage unique confirme que le colis vous est bien présenté.",
+    texte:
+      "À la remise, un code unique à usage unique confirme que le colis vous est bien présenté.",
     icone: "key-round",
   },
   {
     numero: "4",
     titre: "Inspectez, puis validez",
-    texte: "Conforme → les fonds sont reversés au vendeur. Problème → vous ouvrez un litige avec preuves.",
+    texte:
+      "Conforme → les fonds sont reversés au vendeur. Problème → vous ouvrez un litige avec preuves.",
     icone: "badge-check",
   },
 ];

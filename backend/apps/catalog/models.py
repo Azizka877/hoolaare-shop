@@ -54,6 +54,13 @@ class Product(models.Model):
     title = models.CharField("Titre", max_length=150)
     slug = models.SlugField(max_length=170, blank=True, db_index=True)
     description = models.TextField(blank=True)
+    mots_cles = models.CharField(
+        "Mots-clés",
+        max_length=300,
+        blank=True,
+        default="",
+        help_text="Synonymes séparés par des virgules : troupeau, troupeaux, animal…",
+    )
     price = models.DecimalField("Prix (FCFA)", max_digits=12, decimal_places=2)
     etat = models.CharField("État", max_length=10, choices=Etat.choices, default=Etat.NEUF)
     stock = models.PositiveIntegerField("Quantité disponible", default=0)

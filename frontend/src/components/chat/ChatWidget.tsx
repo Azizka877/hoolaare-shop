@@ -35,7 +35,13 @@ interface ChatWidgetProps {
 
 const DUREE_MAX_S = 120; // le serveur accepte jusqu'à 300 s ; le front coupe à 2 min
 
-function Icone({ d, className = "h-5 w-5" }: { d: string; className?: string }) {
+function Icone({
+  d,
+  className = "h-5 w-5",
+}: {
+  d: string;
+  className?: string;
+}) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -54,17 +60,34 @@ function Icone({ d, className = "h-5 w-5" }: { d: string; className?: string }) 
 
 const D_MESSAGE =
   "M2.25 12.76c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.076-4.076a1.526 1.526 0 011.037-.443 48.282 48.282 0 005.68-.494c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z";
-const D_ENVOYER = "M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5";
-const D_MIC = "M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z";
-const D_CRAYON = "M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10";
-const D_POUBELLE = "M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0";
+const D_ENVOYER =
+  "M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5";
+const D_MIC =
+  "M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z";
+const D_CRAYON =
+  "M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10";
+const D_POUBELLE =
+  "M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0";
 const D_COCHE = "M4.5 12.75l6 6 9-13.5";
 const D_CROIX = "M6 18L18 6M6 6l12 12";
 
 function Spinner({ className = "h-4 w-4" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" className={"animate-spin " + className} aria-hidden="true">
-      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" strokeDasharray="42 15" strokeLinecap="round" />
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      className={"animate-spin " + className}
+      aria-hidden="true"
+    >
+      <circle
+        cx="12"
+        cy="12"
+        r="9"
+        stroke="currentColor"
+        strokeWidth="3"
+        strokeDasharray="42 15"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -180,7 +203,7 @@ export default function ChatWidget({
     if (editantId != null) {
       modifier.mutate(
         { id: editantId, content: texte },
-        { onSuccess: () => annulerEdition() }
+        { onSuccess: () => annulerEdition() },
       );
     } else {
       envoyerTexte.mutate({ content: texte });
@@ -240,7 +263,10 @@ export default function ChatWidget({
           : MediaRecorder.isTypeSupported("audio/ogg;codecs=opus")
             ? "audio/ogg;codecs=opus"
             : "";
-      const rec = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      const rec = new MediaRecorder(
+        stream,
+        mimeType ? { mimeType } : undefined,
+      );
       chunksRef.current = [];
       rec.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
@@ -268,7 +294,9 @@ export default function ChatWidget({
         if (secondesRef.current >= DUREE_MAX_S) arreterEnregistrement();
       }, 1000);
     } catch {
-      setErreurMicro("Micro inaccessible. Autorise le microphone dans ton navigateur.");
+      setErreurMicro(
+        "Micro inaccessible. Autorise le microphone dans ton navigateur.",
+      );
       setTimeout(() => setErreurMicro(""), 4000);
     }
   };
@@ -379,7 +407,9 @@ export default function ChatWidget({
                 return (
                   <div
                     key={msg.id}
-                    className={"flex " + (estMien ? "justify-end" : "justify-start")}
+                    className={
+                      "flex " + (estMien ? "justify-end" : "justify-start")
+                    }
                   >
                     <div
                       className={
@@ -389,7 +419,9 @@ export default function ChatWidget({
                           : estMien
                             ? "rounded-br-md bg-marine-700 text-white"
                             : "rounded-bl-md border border-bordure bg-white text-texte") +
-                        (enEdition ? " opacity-60 ring-1 ring-sarcelle-500/40" : "")
+                        (enEdition
+                          ? " opacity-60 ring-1 ring-sarcelle-500/40"
+                          : "")
                       }
                     >
                       {enSuppression ? (
@@ -405,7 +437,7 @@ export default function ChatWidget({
                               onClick={() =>
                                 supprimer.mutate(
                                   { id: msg.id },
-                                  { onSettled: () => setEnSuppressionId(null) }
+                                  { onSettled: () => setEnSuppressionId(null) },
                                 )
                               }
                               className="flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
@@ -460,7 +492,10 @@ export default function ChatWidget({
                                   onClick={() => commencerEdition(msg)}
                                   className="rounded-full bg-white p-1.5 shadow-md ring-1 ring-bordure hover:bg-marine-50"
                                 >
-                                  <Icone d={D_CRAYON} className="h-3 w-3 text-marine-700" />
+                                  <Icone
+                                    d={D_CRAYON}
+                                    className="h-3 w-3 text-marine-700"
+                                  />
                                 </button>
                               ) : null}
                               <button
@@ -469,7 +504,10 @@ export default function ChatWidget({
                                 onClick={() => setEnSuppressionId(msg.id)}
                                 className="rounded-full bg-white p-1.5 shadow-md ring-1 ring-bordure hover:bg-red-50"
                               >
-                                <Icone d={D_POUBELLE} className="h-3 w-3 text-red-500" />
+                                <Icone
+                                  d={D_POUBELLE}
+                                  className="h-3 w-3 text-red-500"
+                                />
                               </button>
                             </div>
                           ) : null}
@@ -563,7 +601,11 @@ export default function ChatWidget({
                       toutFermer();
                       return;
                     }
-                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    if (
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing
+                    ) {
                       e.preventDefault();
                       envoyer();
                     }
@@ -578,7 +620,11 @@ export default function ChatWidget({
 
                 <button
                   type="submit"
-                  disabled={!input.trim() || envoyerTexte.isPending || modifier.isPending}
+                  disabled={
+                    !input.trim() ||
+                    envoyerTexte.isPending ||
+                    modifier.isPending
+                  }
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-marine-700 text-white transition hover:bg-marine-800 disabled:opacity-50"
                   aria-label="Envoyer"
                 >

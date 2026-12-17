@@ -57,7 +57,7 @@ export default function PageAdmin() {
   const litiges = litigesQ.data ?? [];
   const actifs = litiges.filter((l) => STATUTS_ACTIFS.includes(l.statut));
   const clos = litiges.filter(
-    (l) => l.statut === "clos" || l.statut === "rembourse"
+    (l) => l.statut === "clos" || l.statut === "rembourse",
   );
   const affiches =
     filtre === "actifs" ? actifs : filtre === "clos" ? clos : litiges;
@@ -71,8 +71,8 @@ export default function PageAdmin() {
         Tableau de bord Hoolaare
       </h1>
       <p className="mt-1 text-sm text-texte-doux">
-        Vue d&apos;ensemble de la plateforme et centre de résolution des
-        litiges — chaque décision est motivée et tracée (RG-10).
+        Vue d&apos;ensemble de la plateforme et centre de résolution des litiges
+        — chaque décision est motivée et tracée (RG-10).
       </p>
 
       {/* Chargement du profil : squelettes aux couleurs de la marque */}
@@ -90,9 +90,9 @@ export default function PageAdmin() {
             Connecte-toi avec un compte administrateur
           </h2>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-texte-doux">
-            La console d&apos;administration est réservée aux comptes
-            « admin » : supervision des transactions et résolution des
-            litiges avec preuves.
+            La console d&apos;administration est réservée aux comptes « admin »
+            : supervision des transactions et résolution des litiges avec
+            preuves.
           </p>
           <div className="mt-6">
             <Link
@@ -113,8 +113,8 @@ export default function PageAdmin() {
           </h2>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-texte-doux">
             La supervision des transactions et des litiges est réservée à
-            l&apos;équipe Hoolaare (RG-10). Chaque action sensible exige un
-            rôle autorisé et une trace d&apos;audit.
+            l&apos;équipe Hoolaare (RG-10). Chaque action sensible exige un rôle
+            autorisé et une trace d&apos;audit.
           </p>
           <div className="mt-6">
             <Link
@@ -194,10 +194,9 @@ export default function PageAdmin() {
                   Fonds de la plateforme
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-texte-doux">
-                  Montants en FCFA, calculés côté backend — les statuts
-                  paiement / livraison / reversement restent distincts
-                  (RG-08) et une décision de litige bloque le reversement
-                  (RG-05).
+                  Montants en FCFA, calculés côté backend — les statuts paiement
+                  / livraison / reversement restent distincts (RG-08) et une
+                  décision de litige bloque le reversement (RG-05).
                 </p>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                   <CarteMontant
@@ -234,9 +233,9 @@ export default function PageAdmin() {
                   Centre de résolution
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-texte-doux">
-                  Les dossiers des deux parties : preuves, journal et
-                  décision motivée. Ouvre un dossier pour l&apos;examiner
-                  puis le trancher.
+                  Les dossiers des deux parties : preuves, journal et décision
+                  motivée. Ouvre un dossier pour l&apos;examiner puis le
+                  trancher.
                 </p>
               </div>
               <div className="flex gap-1 rounded-xl bg-marine-50 p-1">
@@ -340,7 +339,9 @@ function CarteMontant({
     <div
       className={
         "rounded-2xl border px-4 py-3 " +
-        (accent ? "border-red-200 bg-red-50/70" : "border-bordure bg-marine-50/40")
+        (accent
+          ? "border-red-200 bg-red-50/70"
+          : "border-bordure bg-marine-50/40")
       }
     >
       <p className="text-[11px] font-bold uppercase tracking-wide text-texte-doux">
@@ -384,7 +385,9 @@ function CarteLitigeAdmin({ litige }: { litige: LitigeListe }) {
           </p>
           <p className="mt-1 text-xs font-semibold text-marine-800">
             Motif : {litige.motif_affiche}
-            {litige.issue_affiche ? " · Décision : " + litige.issue_affiche : ""}
+            {litige.issue_affiche
+              ? " · Décision : " + litige.issue_affiche
+              : ""}
           </p>
         </div>
         <span
@@ -398,8 +401,7 @@ function CarteLitigeAdmin({ litige }: { litige: LitigeListe }) {
       <div className="mt-3">
         <Link
           href={
-            "/admin/litiges/" +
-            encodeURIComponent(litige.commande_reference)
+            "/admin/litiges/" + encodeURIComponent(litige.commande_reference)
           }
           className="rounded-lg bg-marine-700 px-4 py-2 text-xs font-extrabold text-white shadow-md shadow-marine-900/20 transition hover:bg-marine-800"
         >

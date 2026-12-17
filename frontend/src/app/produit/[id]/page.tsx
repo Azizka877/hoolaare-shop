@@ -86,7 +86,7 @@ function ContenuFiche() {
           // du parcours (panier) pour confirmer puis payer (étape 2).
           if (acheterMaintenant) router.push("/panier");
         },
-      }
+      },
     );
   }
 
@@ -244,7 +244,7 @@ function ContenuFiche() {
                       height={80}
                     />
                   </button>
-                )
+                ),
               )}
             </div>
           ) : null}
@@ -280,7 +280,9 @@ function ContenuFiche() {
                 <path d="M13.5 21v-7.5a.75.75 0 01.75-.75h3a.75.75 0 01.75.75V21m-4.5 0H2.36m11.14 0H18m0 0h3.64m-1.39 0V9.349m-16.5 11.65V9.35m0 0a3.001 3.001 0 003.75-.615A3.001 3.001 0 009.75 9.75c.896 0 1.7-.393 2.25-1.016a3.001 3.001 0 002.25 1.016c.896 0 1.7-.393 2.25-1.016a3.001 3.001 0 003.75.614m-16.5 0a3.004 3.004 0 01-.621-4.72L4.318 3.44A1.5 1.5 0 015.378 3h13.243a1.5 1.5 0 011.06.44l1.19 1.189a3 3 0 01-.621 4.72" />
               </svg>
               Vendu par la boutique{" "}
-              <span className="font-bold text-marine-800">{produit.boutique}</span>
+              <span className="font-bold text-marine-800">
+                {produit.boutique}
+              </span>
             </p>
             <p className="mt-4 text-3xl font-extrabold text-marine-700">
               {formatFCFA(produit.price)}
@@ -316,19 +318,25 @@ function ContenuFiche() {
                 </dd>
               </div>
               <div className="flex justify-between gap-3 rounded-xl bg-marine-50 px-4 py-2.5">
-                <dt className="text-xs font-semibold text-texte-doux">Catégorie</dt>
+                <dt className="text-xs font-semibold text-texte-doux">
+                  Catégorie
+                </dt>
                 <dd className="text-xs font-extrabold text-marine-900">
                   {produit.categorie}
                 </dd>
               </div>
               <div className="flex justify-between gap-3 rounded-xl bg-marine-50 px-4 py-2.5">
-                <dt className="text-xs font-semibold text-texte-doux">Boutique</dt>
+                <dt className="text-xs font-semibold text-texte-doux">
+                  Boutique
+                </dt>
                 <dd className="truncate text-xs font-extrabold text-marine-900">
                   {produit.boutique}
                 </dd>
               </div>
               <div className="flex justify-between gap-3 rounded-xl bg-marine-50 px-4 py-2.5">
-                <dt className="text-xs font-semibold text-texte-doux">Disponibles</dt>
+                <dt className="text-xs font-semibold text-texte-doux">
+                  Disponibles
+                </dt>
                 <dd className="text-xs font-extrabold text-marine-900">
                   {produit.stock} en stock
                 </dd>
@@ -343,14 +351,32 @@ function ContenuFiche() {
             </h2>
             <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-texte">
               <li className="flex gap-2">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sarcelle-700" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sarcelle-700"
+                  aria-hidden="true"
+                >
                   <path d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75M3.75 21h16.5A1.5 1.5 0 0021.75 19.5v-9A1.5 1.5 0 0020.25 9H3.75A1.5 1.5 0 002.25 10.5v9A1.5 1.5 0 003.75 21z" />
                 </svg>
                 Tu paies via Wave ou Orange Money sur la page sécurisée du
                 prestataire ; tes identifiants ne passent jamais par ce site.
               </li>
               <li className="flex gap-2">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sarcelle-700" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sarcelle-700"
+                  aria-hidden="true"
+                >
                   <path d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
                 Fonds bloqués jusqu&apos;à la livraison ; tu vérifies le colis
@@ -358,7 +384,16 @@ function ContenuFiche() {
                 vendeur.
               </li>
               <li className="flex gap-2">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sarcelle-700" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sarcelle-700"
+                  aria-hidden="true"
+                >
                   <path d="M2.25 12.76c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.076-4.076a1.526 1.526 0 011.037-.443 48.282 48.282 0 005.68-.494c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z" />
                 </svg>
                 Désaccord ? Tu ouvres un litige avec photos — les fonds restent
@@ -372,7 +407,9 @@ function ContenuFiche() {
             {!epuise ? (
               <>
                 <div className="flex items-center gap-4">
-                  <span className="text-sm font-bold text-marine-900">Quantité</span>
+                  <span className="text-sm font-bold text-marine-900">
+                    Quantité
+                  </span>
                   <div className="flex items-center rounded-xl border border-bordure">
                     <button
                       type="button"

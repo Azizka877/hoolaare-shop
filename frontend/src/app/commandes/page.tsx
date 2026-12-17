@@ -80,7 +80,9 @@ function ContenuCommandes() {
         <div className="mt-6">
           <BanniereSucces
             message={
-              "Commande " + payeeReference + " payée — fonds protégés ! " +
+              "Commande " +
+              payeeReference +
+              " payée — fonds protégés ! " +
               "Le vendeur est notifié et prépare ta commande. Retrouve-la ci-dessous."
             }
           />
@@ -111,8 +113,7 @@ function ContenuCommandes() {
             Aucune commande pour l&apos;instant
           </h2>
           <p className="mt-2 text-sm text-texte-doux">
-            Ta première commande apparaîtra ici dès que tu confirmes un
-            panier.
+            Ta première commande apparaîtra ici dès que tu confirmes un panier.
           </p>
           <Link
             href="/"
@@ -147,7 +148,8 @@ function ContenuCommandes() {
                   <div className="flex items-center gap-3">
                     <span
                       className={
-                        "rounded-full border px-3 py-1 text-xs font-bold " + classes
+                        "rounded-full border px-3 py-1 text-xs font-bold " +
+                        classes
                       }
                     >
                       {commande.statut_affiche}
@@ -170,8 +172,7 @@ function ContenuCommandes() {
                           {ligne.titre}
                         </p>
                         <p className="mt-0.5 text-xs text-texte-doux">
-                          {ligne.quantite} ×{" "}
-                          {formatFCFA(ligne.prix_unitaire)}
+                          {ligne.quantite} × {formatFCFA(ligne.prix_unitaire)}
                         </p>
                       </div>
                       <span className="shrink-0 text-sm font-extrabold text-marine-800">
@@ -202,7 +203,9 @@ function ContenuCommandes() {
                         pour lancer la livraison.
                       </p>
                       <Link
-                        href={"/paiement/" + encodeURIComponent(commande.reference)}
+                        href={
+                          "/paiement/" + encodeURIComponent(commande.reference)
+                        }
                         className="rounded-lg bg-marine-700 px-4 py-2 text-xs font-extrabold text-white shadow-md shadow-marine-900/20 transition hover:bg-marine-800"
                       >
                         Payer {formatFCFA(commande.total)}
@@ -214,7 +217,9 @@ function ContenuCommandes() {
                   {commande.statut !== "en_attente_paiement" ? (
                     <div className="mt-3 flex justify-end">
                       <Link
-                        href={"/commandes/" + encodeURIComponent(commande.reference)}
+                        href={
+                          "/commandes/" + encodeURIComponent(commande.reference)
+                        }
                         className="rounded-lg border border-bordure bg-white px-4 py-2 text-xs font-extrabold text-marine-700 transition hover:bg-marine-50"
                       >
                         Suivre la livraison →

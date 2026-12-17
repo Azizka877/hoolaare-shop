@@ -53,7 +53,9 @@ function BadgeNiveau({
     <span
       className={
         "flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold " +
-        (actif ? "bg-sarcelle-50 text-sarcelle-700" : "bg-marine-50 text-texte-doux")
+        (actif
+          ? "bg-sarcelle-50 text-sarcelle-700"
+          : "bg-marine-50 text-texte-doux")
       }
       title={explication}
     >

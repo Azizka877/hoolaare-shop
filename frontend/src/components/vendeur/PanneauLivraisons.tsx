@@ -43,21 +43,21 @@ export default function PanneauLivraisons() {
   const aExpedier = aExpedierQ.data ?? [];
   const aTraiter = livraisons.filter((l) =>
     ["prise_en_charge", "en_transit", "arrivee", "presentee"].includes(
-      l.statut
-    )
+      l.statut,
+    ),
   );
   const terminees = livraisons.filter(
     (l) =>
       !["prise_en_charge", "en_transit", "arrivee", "presentee"].includes(
-        l.statut
-      )
+        l.statut,
+      ),
   );
 
   const expédier = (reference: string) => {
     setErreur(null);
     expedierQ.mutate(
       { reference: reference },
-      { onError: (e) => setErreur(e.message) }
+      { onError: (e) => setErreur(e.message) },
     );
   };
 
@@ -65,13 +65,11 @@ export default function PanneauLivraisons() {
     <section className="rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5 sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-extrabold text-marine-900">
-            Livraisons
-          </h2>
+          <h2 className="text-lg font-extrabold text-marine-900">Livraisons</h2>
           <p className="mt-1 text-xs leading-relaxed text-texte-doux">
-            Expédie tes commandes payées, fais avancer le colis, puis
-            demande le code de remise à l&apos;acheteur : sans ce code, la
-            plateforme refuse la livraison — il protège les deux parties.
+            Expédie tes commandes payées, fais avancer le colis, puis demande le
+            code de remise à l&apos;acheteur : sans ce code, la plateforme
+            refuse la livraison — il protège les deux parties.
           </p>
         </div>
         <span className="rounded-full bg-marine-50 px-3 py-1 text-xs font-bold text-marine-700">
@@ -123,7 +121,10 @@ export default function PanneauLivraisons() {
                     </p>
                     <ul className="mt-1.5 space-y-0.5">
                       {commande.lignes.map((ligne) => (
-                        <li key={ligne.titre} className="text-xs text-marine-700">
+                        <li
+                          key={ligne.titre}
+                          className="text-xs text-marine-700"
+                        >
                           {ligne.quantite} × {ligne.titre}
                         </li>
                       ))}
@@ -160,8 +161,7 @@ export default function PanneauLivraisons() {
             {terminees.length > 0 ? (
               <details className="rounded-2xl border border-bordure px-4 py-3">
                 <summary className="cursor-pointer text-xs font-extrabold text-marine-700">
-                  {terminees.length} livraison(s) terminée(s) ou
-                  interrompue(s)
+                  {terminees.length} livraison(s) terminée(s) ou interrompue(s)
                 </summary>
                 <ul className="mt-3 space-y-3">
                   {terminees.map((livraison) => (
@@ -205,7 +205,7 @@ function CarteLivraison({
     onErreur(null);
     transitionQ.mutate(
       { reference: reference, statut: statut },
-      { onError: (e) => onErreur(e.message) }
+      { onError: (e) => onErreur(e.message) },
     );
   };
 
@@ -216,7 +216,7 @@ function CarteLivraison({
       {
         onSuccess: () => setCode(""),
         onError: (e) => onErreur(e.message),
-      }
+      },
     );
   };
 
@@ -256,13 +256,19 @@ function CarteLivraison({
               ] as const
             ).map(([statut, etiquette]) => {
               const dejaFait =
-                ETAPES_AVANCEES.indexOf(livraison.statut as (typeof ETAPES_AVANCEES)[number]) >
-                ETAPES_AVANCEES.indexOf(statut);
+                ETAPES_AVANCEES.indexOf(
+                  livraison.statut as (typeof ETAPES_AVANCEES)[number],
+                ) > ETAPES_AVANCEES.indexOf(statut);
               const estActuelle = livraison.statut === statut;
-              const rangActuel = livraison.statut === "prise_en_charge"
-                ? -1
-                : ETAPES_AVANCEES.indexOf(livraison.statut as (typeof ETAPES_AVANCEES)[number]);
-              const accessible = rangActuel >= 0 && ETAPES_AVANCEES.indexOf(statut) === rangActuel + 1;
+              const rangActuel =
+                livraison.statut === "prise_en_charge"
+                  ? -1
+                  : ETAPES_AVANCEES.indexOf(
+                      livraison.statut as (typeof ETAPES_AVANCEES)[number],
+                    );
+              const accessible =
+                rangActuel >= 0 &&
+                ETAPES_AVANCEES.indexOf(statut) === rangActuel + 1;
               return (
                 <button
                   key={statut}
@@ -320,9 +326,9 @@ function CarteLivraison({
                 </button>
               </div>
               <p className="mt-2 text-[11px] leading-relaxed text-texte-doux">
-                5 codes faux bloquent la vérification 15 minutes (anti
-                fraude). Si l&apos;acheteur s&apos;est trompé, il régénère
-                son code depuis sa page de suivi.
+                5 codes faux bloquent la vérification 15 minutes (anti fraude).
+                Si l&apos;acheteur s&apos;est trompé, il régénère son code
+                depuis sa page de suivi.
               </p>
             </div>
           ) : null}
