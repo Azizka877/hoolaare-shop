@@ -64,7 +64,15 @@ export default function PageAccueil() {
 
   return (
     <>
-      <HeroAccueil recherche={recherche} setRecherche={setRecherche} />
+      <HeroAccueil
+        recherche={recherche}
+        setRecherche={setRecherche}
+        onRechercher={() =>
+          document
+            .getElementById("catalogue")
+            ?.scrollIntoView({ behavior: "smooth" })
+        }
+      />
       <BarreConfiance />
       <CategoriesPopulaires categories={categories} onChoisir={choisirCategorie} />
 

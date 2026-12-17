@@ -26,9 +26,14 @@ const FIL_DU_SUIVI = [
 interface HeroAccueilProps {
   recherche: string;
   setRecherche: (valeur: string) => void;
+  onRechercher: () => void;
 }
 
-export default function HeroAccueil({ recherche, setRecherche }: HeroAccueilProps) {
+export default function HeroAccueil({
+  recherche,
+  setRecherche,
+  onRechercher,
+}: HeroAccueilProps) {
   return (
     <section className="relative overflow-hidden border-b border-bordure/70 bg-white">
       {/* Formes décoratives d'arrière-plan */}
@@ -39,29 +44,45 @@ export default function HeroAccueil({ recherche, setRecherche }: HeroAccueilProp
 
       <div className="relative mx-auto grid w-full max-w-7xl items-center gap-12 px-4 pb-16 pt-12 sm:px-6 lg:grid-cols-2 lg:gap-8 lg:px-8 lg:pb-24 lg:pt-20">
         {/* Colonne texte */}
-        <Reveal>
-          <div className="relative max-w-xl">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-marine-400"
-              aria-hidden="true"
+          <Reveal>
+          <form
+            className="relative max-w-xl"
+            role="search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onRechercher();
+            }}
+          >
+            {/* La loupe devient un bouton : clic = validation ; la touche
+            Entrée soumet le formulaire. Le filtrage temps réel (350 ms)
+            continue de fonctionner pendant la saisie. */}
+            <button
+              type="submit"
+              aria-label="Lancer la recherche"
+              className="absolute left-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-marine-400 transition hover:bg-marine-50 hover:text-sarcelle-600"
             >
-              <path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-            </svg>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-5 w-5"
+                aria-hidden="true"
+              >
+                <path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+              </svg>
+            </button>
             <input
               type="search"
               value={recherche}
               onChange={(e) => setRecherche(e.target.value)}
               placeholder="Rechercher un produit…"
               aria-label="Rechercher un produit"
-              className="w-full rounded-xl border border-bordure bg-white py-3.5 pl-11 pr-4 text-sm text-marine-900 shadow-md shadow-marine-900/5 placeholder:text-texte-doux focus:outline-none focus:ring-2 focus:ring-sarcelle-500"
+              className="w-full rounded-xl border border-bordure bg-white py-3.5 pl-12 pr-4 text-sm text-marine-900 shadow-md shadow-marine-900/5 placeholder:text-texte-doux focus:outline-none focus:ring-2 focus:ring-sarcelle-500"
             />
-          </div>
+          </form>
 
           <span className="mt-6 inline-flex items-center gap-2 rounded-full border border-sarcelle-200 bg-sarcelle-50 px-3.5 py-1.5 text-xs font-semibold text-sarcelle-700">
             <Icone nom="shield-check" className="h-3.5 w-3.5" />
