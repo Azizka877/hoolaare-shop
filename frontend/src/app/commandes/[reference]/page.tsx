@@ -159,10 +159,7 @@ function ContenuSuivi() {
   // preuves depuis la même page que l'acheteur (transparence CDC §3).
   const estVendeurCommande =
     livraison !== null && livraison.vendeur === profilQ.data?.username;
-  const litigeActif =
-    litige !== null &&
-    litige.statut !== "clos" &&
-    litige.statut !== "rembourse";
+ 
 
   if (commandeQ.isPending || profilQ.isPending) {
     return (

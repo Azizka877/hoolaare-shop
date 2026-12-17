@@ -1,0 +1,102 @@
+# Intégration continue Hoolaare Shop — gratuite (GitHub Actions).
+#
+# À chaque push / PR sur main :
+#   1. backend  : Postgres 16 réel, vérifications Django, détection de
+#      migrations manquantes, puis TOUTE la suite de tests (dont les
+#      flux d'argent : séquestre, OTP de remise, reversement) ;
+#   2. frontend : types Next.js générés, vérification stricte TypeScript
+#      (tsc --noEmit), puis ESLint.
+#
+# Un commit qui casse le build ou un test est refusé AVANT Render/Vercel.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend — Django (check + tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    # Une vraie base PostgreSQL (même moteur que Neon/Render) :
+    # les contraintes, verrous et types se comportent comme en prod.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: hoolaare
+          POSTGRES_PASSWORD: hoolaare_dev_password
+          POSTGRES_DB: hoolaare
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U hoolaare"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://hoolaare:hoolaare_dev_password@localhost:5433/hoolaare
+      SECRET_KEY: ci-cle-de-test-uniquement
+      PAYDUNYA_MODE: simulation
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements/*.txt
+
+      - name: Installer les dépendances
+        run: pip install -r requirements/dev.txt
+
+      - name: Vérifications Django
+        run: python manage.py check --fail-level WARNING
+
+      - name: Détecter une migration manquante
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Appliquer les migrations
+        run: python manage.py migrate --noinput
+
+      - name: Suite de tests (séquestre, OTP, reversement…)
+        run: python manage.py test apps --verbosity 1
+
+  frontend:
+    name: Frontend — TypeScript strict + ESLint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Installer les dépendances
+        run: pnpm install --frozen-lockfile
+
+      # next-env.d.ts et .next/types ne sont pas versionnés : on génère
+      # les types de routes avant la vérification statique.
+      - name: Générer les types Next.js
+        run: pnpm exec next typegen
+
+      - name: Vérification des types (tsc --noEmit)
+        run: pnpm exec tsc --noEmit
+
+      - name: Lint ESLint
+        run: pnpm lint

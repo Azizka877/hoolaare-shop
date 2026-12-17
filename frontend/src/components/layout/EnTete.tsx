@@ -1,25 +1,9 @@
 "use client";
 
-// En-tête global : marine #1F3A5F, sticky, responsive.
-// Lot 36 — mobile-first : menu hamburger sous 1024px (lg), liens
-// inline au-delà : la barre bureau déborde entre 768 et 1024 (libellés
-// cassés sur deux lignes, nom d'utilisateur coupé), le menu mobile
-// existant prend le relais sur toute cette bande.
-// L'état d'authentification vient de la requête TanStack ['profil'] (aucune recopie).
-// Lot 7 — icône panier avec badge (nb d'articles, requête ['panier'])
-// et lien « Mes commandes » pour les comptes connectés ; la ligne
-// useState du lot 4 est réparée au passage.
-// Lot 12 — lien « Messages » (fil des échanges acheteur ↔ vendeur),
-// visible pour tout compte connecté (acheteur comme vendeur).
-// Lot 18 — navbar épurée : « Comment ça marche » quitte la barre
-// (il reste au pied de page et sur l'accueil) ; « Messages » devient
-// une icône enveloppe à badge de non-lus côté bureau et une entrée
-// dédiée du menu mobile.
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { NOM_APPLICATION } from "@/config";
 import PopoverNotifications from "@/components/layout/PopoverNotifications";
 import { useAuth } from "@/hooks/useAuth";
 import { usePanier } from "@/hooks/usePanier";

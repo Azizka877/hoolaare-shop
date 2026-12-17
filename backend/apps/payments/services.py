@@ -15,6 +15,7 @@ Règles appliquées (CDC §13.1 + §14) :
 
 import hashlib
 import json
+import uuid
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -33,7 +34,17 @@ CANALS_AUTORISES = frozenset(Paiement.Canal.values)
 
 def _journaliser(paiement, type_evenement, *, empreinte="", **detail):
     """Écrit un événement (RG-06). Le doublon d'empreinte est ignoré :
-    l'IPN peut être rejoué par le prestataire sans créer de double état."""
+    l'IPN peut être rejoué par le prestataire sans créer de double état.
+
+    Correctif (trouvé par la suite de tests apps.payments) : les
+    événements de TRANSITION (création, confirmation, écart de montant,
+    échec…) ne portent pas d'empreinte de déduplication — ils étaient
+    tous écrits avec empreinte="" et se recouvraient mutuellement.
+    Sans empreinte explicite, on en génère une UNIQUE par écrit :
+    l'audit garde chaque étape. Les flux destinés à la déduplication
+    (IPN rejoué) passent toujours une empreinte calculée."""
+    if not empreinte:
+        empreinte = f"{type_evenement}:{uuid.uuid4().hex[:12]}"
     EvenementPaiement.objects.get_or_create(
         paiement=paiement,
         empreinte=empreinte,
@@ -140,9 +151,12 @@ def initier_paiement(utilisateur, *, commande_id, canal=Paiement.Canal.AUTO):
     )
 
     if mode == Paiement.ModePrestataire.SIMULATION:
-        # Sandbox local : token factice — l'url_facture interne est posée
-        # APRÈS le save (elle embarque l'id du paiement créé).
-        paiement.token_prestataire = f"sim_{commande.reference}"
+        # Token factice UNIQUE par tentative : une relance après un
+        # paiement échoué crée un NOUVEAU paiement (le token fixe
+        # « sim_{reference} » provoquait une violation d'unicité → 500).
+        paiement.token_prestataire = (
+            f"sim_{commande.reference}_{uuid.uuid4().hex[:8]}"
+        )
     else:
         urls = _urls_prestataire(commande)
         try:
@@ -280,12 +294,13 @@ def traiter_ipn(*, token, hash_recu, payload):
         payload=payload,
     )
     if not verifier_hash(hash_recu, token):
-        # Empreinte dérivée, bornée à 64 (limite de la colonne) : distingue
-        # un IPN « hash invalide » d'un IPN légitime dans le journal.
+        # Empreinte dérivée DISTINCTE : « (empreinte + ":hash")[:64] »
+        # rendait la chaîne originale (un SHA-256 fait 64 caractères) —
+        # l'événement « IPN rejeté » n'était jamais journalisé.
         _journaliser(
             paiement,
             EvenementPaiement.Type.IPN_REJETE,
-            empreinte=(empreinte + ":hash")[:64],
+            empreinte=(empreinte[:56] + ":hash"),
             motif="hash invalide",
         )
         return paiement, "hash_invalide", "Signature invalide."

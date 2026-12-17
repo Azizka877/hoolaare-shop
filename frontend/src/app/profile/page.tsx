@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   ErreurApi,
   StatutVerification,
@@ -252,7 +253,7 @@ export default function PageProfil() {
   const [infos, setInfos] = useState<InfosProfil | null>(null);
   const [adresses, setAdresses] = useState<Adresse[]>([]);
   const [onglet, setOnglet] = useState<Onglet>("profil");
-
+  const router = useRouter();
   // Onglet Profil
   const [form, setForm] = useState({
     prenom: "",
@@ -318,8 +319,7 @@ export default function PageProfil() {
   }
 
   async function charger(): Promise<boolean> {
-    setMessageErreur("");
-    try {
+    try {                      
       const u: InfosProfil = await profil();
       setInfos(u);
       setForm({
@@ -340,6 +340,7 @@ export default function PageProfil() {
         setStatutVerif(null);
       }
       setEtat("pret");
+      setMessageErreur("");
       return true;
     } catch (e) {
       if (e instanceof ErreurApi && e.statut === 401) {
@@ -349,18 +350,19 @@ export default function PageProfil() {
           e instanceof Error ? e.message : "Le serveur ne répond pas.",
         );
         setEtat("erreur");
+        
       }
       return false;
     }
   }
 
   useEffect(() => {
-    charger();
+    charger()
     return () => {
       if (minuteurSuppression.current)
         clearTimeout(minuteurSuppression.current);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    
   }, []);
 
   if (etat === "chargement") {
@@ -693,7 +695,7 @@ export default function PageProfil() {
         return;
       }
       effacerTokens();
-      window.location.assign("/");
+      router.push("/");
     } catch (err) {
       setErreurSuppression(
         err instanceof ErreurApi ? err.message : "Le serveur ne répond pas.",
