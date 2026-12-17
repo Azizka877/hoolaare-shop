@@ -106,7 +106,7 @@ export default function SectionAvis({
   }
 
   return (
-    <section className="rounded-2xl border border-bordure bg-white p-5 shadow-sm">
+    <section className="rounded-2xl mt-3 border border-bordure bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-extrabold uppercase tracking-wide text-marine-900">
           Avis vérifiés
