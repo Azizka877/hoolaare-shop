@@ -1,13 +1,3 @@
-# Intégration continue Hoolaare Shop — gratuite (GitHub Actions).
-#
-# À chaque push / PR sur main :
-#   1. backend  : Postgres 16 réel, vérifications Django, détection de
-#      migrations manquantes, puis TOUTE la suite de tests (dont les
-#      flux d'argent : séquestre, OTP de remise, reversement) ;
-#   2. frontend : types Next.js générés, vérification stricte TypeScript
-#      (tsc --noEmit), puis ESLint.
-#
-# Un commit qui casse le build ou un test est refusé AVANT Render/Vercel.
 
 name: CI
 

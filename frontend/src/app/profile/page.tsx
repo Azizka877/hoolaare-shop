@@ -356,13 +356,16 @@ export default function PageProfil() {
     }
   }
 
-  useEffect(() => {
+    useEffect(() => {
+    // Faux positif : `charger` est async, ses setState ne partent qu'après le
+    // premier `await` (réponse réseau). La règle ne trace pas à travers les
+    // frontières async et croit à un setState synchrone. Fetch initial voulu.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     charger()
     return () => {
       if (minuteurSuppression.current)
         clearTimeout(minuteurSuppression.current);
     };
-    
   }, []);
 
   if (etat === "chargement") {
