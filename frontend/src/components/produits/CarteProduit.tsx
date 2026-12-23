@@ -19,7 +19,7 @@ export default function CarteProduit({ produit }: { produit: Produit }) {
   return (
     <Link
       href={"/produit/" + produit.id}
-      className="group flex flex-col overflow-hidden rounded-2xl border border-bordure bg-white shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-xl hover:shadow-marine-900/10"
+      className="group flex flex-col t overflow-hidden rounded-2xl border border-bordure bg-white shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-xl hover:shadow-marine-900/10"
       aria-label={"Voir la fiche de " + produit.title}
     >
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-marine-50">
