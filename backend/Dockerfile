@@ -22,4 +22,4 @@ EXPOSE 8000
 # Au démarrage : statiques + migrations + superuser, puis le serveur.
 # Les variables d'environnement ne sont injectées qu'au démarrage,
 # donc ces étapes ne peuvent pas tourner au build.
-CMD ["sh", "-c", "python manage.py collectstatic --noinput && python manage.py migrate --noinput && (python manage.py createsuperuser --noinput || true) && exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT} --workers ${WEB_CONCURRENCY:-1} --timeout 60"]
+CMD ["sh", "-c", "python manage.py collectstatic --noinput && python manage.py migrate --noinput && (python manage.py createsuperuser --noinput || true) && exec gunicorn monagence.wsgi:application --bind 0.0.0.0:${PORT:-8000}"]
