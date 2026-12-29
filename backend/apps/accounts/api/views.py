@@ -18,6 +18,8 @@ from ..services import (  # noqa: F401 — Lot 34 : vérification plateforme
     statut_verification,
     trouver_utilisateur,
     verifier_otp,
+    verifier_otp,
+    revoquer_sessions,
 )
 
 
@@ -195,17 +197,8 @@ class SuppressionCompteView(APIView):
                 {"detail": "La confirmation ne correspond pas à votre " + champ + "."},
                 status=400,
             )
-        try:
-            # SEC-006 : les refresh tokens du compte deviennent inutilisables.
-            from rest_framework_simplejwt.token_blacklist.models import (
-                BlacklistedToken,
-                OutstandingToken,
-            )
-
-            for jeton in OutstandingToken.objects.filter(user=request.user):
-                BlacklistedToken.objects.get_or_create(token=jeton)
-        except Exception:  # noqa: BLE001 — blacklist absente : la suppression prime
-            pass
+        # SEC-006 : les refresh tokens du compte deviennent inutilisables.
+        revoquer_sessions(request.user)
         try:
             request.user.delete()
         except ProtectedError:
@@ -217,8 +210,6 @@ class SuppressionCompteView(APIView):
                 status=400,
             )
         return Response({"detail": "Compte supprimé définitivement."})
-
-
 # --- Lot 34 : vérification plateforme (CDC §14) ------------------------------
 
 from ..permissions import EstAdministrateur

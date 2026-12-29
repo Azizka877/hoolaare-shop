@@ -1,14 +1,12 @@
 "use client";
 
-// Client HTTP de l'API Hoolaare Shop (lots 4, 6, 7 et 12).
-// Tokens JWT dans localStorage ; en cas de 401, tentative de refresh
-// puis la requête est rejouée une seule fois.
-// Les URLs vivent dans @/config, les types dans @/types.
 
 import { API_BASE, CLE_ACCESS, CLE_REFRESH, ORIGINE } from "@/config";
 import type {
+  AbonnementItem,
   AvisItem,
   Boutique,
+  BoutiqueSuivie,
   BoutiquePublique,
   Categorie,
   CodeRemise,
@@ -16,6 +14,7 @@ import type {
   CommandeAExpedier,
   Conversation,
   EligibiliteAvis,
+  FavoriItem,
   Litige,
   LitigeListe,
   Livraison,
@@ -25,6 +24,7 @@ import type {
   Panier,
   PieceLitige,
   Produit,
+  ResumeFavoris,
   ResultatAvis,
   ResultatBoutiques,
   ResultatProduits,
@@ -32,18 +32,19 @@ import type {
   VueEnsembleAdmin,
 } from "@/types";
 
-// Ré-exports : les pages des lots précédents importent encore
-// `Produit` etc. depuis "@/lib/api" — la compatibilité est gardée.
-// Lot 19 — ré-export des types avis.
+
 export type {
+  AbonnementItem,
   AvisItem,
   Boutique,
+  BoutiqueSuivie,
   Categorie,
   CodeRemise,
   Commande,
   CommandeAExpedier,
   Conversation,
-  EligibiliteAvis, // compat. ré-export lot 19
+  EligibiliteAvis, 
+  FavoriItem,
   Litige,
   LitigeListe,
   Livraison,
@@ -53,7 +54,8 @@ export type {
   Panier,
   PieceLitige,
   Produit,
-  ResultatAvis, // compat. ré-export lot 19
+  ResumeFavoris,
+  ResultatAvis, 
   ResultatProduits,
   Utilisateur,
 } from "@/types";
@@ -83,7 +85,7 @@ export function effacerTokens(): void {
   window.localStorage.removeItem(CLE_REFRESH);
 }
 
-// Le backend renvoie "/media/produits/..." (avec ou sans / initial).
+
 export function urlMedia(chemin: string | null): string | null {
   if (!chemin) return null;
   if (chemin.startsWith("http")) return chemin;
@@ -106,8 +108,7 @@ async function rafraichirToken(): Promise<boolean> {
       return false;
     }
     if (!reponse.ok) return false;
-    // SEC-006 : rotation activée côté backend — le refresh n'est utilisable
-    // qu'une fois, la réponse contient le NOUVEAU refresh à conserver.
+    
     const donnees: { access: string; refresh?: string } = await reponse.json();
     window.localStorage.setItem(CLE_ACCESS, donnees.access);
     if (donnees.refresh) {
@@ -231,9 +232,7 @@ export interface FiltresProduits {
   categorie?: string;
   etat?: string;
   tri?: string;
-  // Lot 20 — filtres avancés (CDC §6) : prix, localisation, disponibilité,
-  // niveau de vérification. Les prix restent des chaînes (saisie libre),
-  // le backend ignore une valeur non numérique sans erreur.
+ 
   prixMin?: string;
   prixMax?: string;
   localisation?: string;
@@ -263,9 +262,7 @@ export async function listerProduits(
   return apiJson<ResultatProduits>("/catalog/products/" + suffixe);
 }
 
-/** Lot 20 — villes distinctes des boutiques ayant au moins un produit
- * publié : la liste du filtre « localisation » vient du backend (RG-01),
- * jamais codée en dur côté client. */
+
 export async function listerLocalisations(): Promise<string[]> {
   const donnees = await apiJson<{ localisations: string[] }>(
     "/catalog/localisations/",
@@ -273,7 +270,7 @@ export async function listerLocalisations(): Promise<string[]> {
   return donnees.localisations;
 }
 
-// --- Pages publiques (lot 17) : annuaire + profil boutique (CDC §15) ------
+
 
 export interface FiltresAnnuaire {
   recherche?: string;
@@ -305,8 +302,7 @@ export async function boutiquePublique(
   }
 }
 
-/** Catalogue PUBLIÉ d'une boutique (filtre `store` = slug du catalogue
- * DRF) — le prix vient toujours du backend (RG-01). */
+
 export async function produitsBoutique(
   slug: string,
   page = 1,
@@ -400,9 +396,7 @@ export interface TableauDeBord {
   };
 }
 
-/** KPI du tableau de bord : les montants sont agrégés PAR LIGNE de
- * commande côté backend (une commande peut mélanger plusieurs boutiques)
- * — RG-01 : le front n'effectue aucun calcul d'argent. */
+
 export async function tableauDeBord(): Promise<TableauDeBord> {
   return apiJson<TableauDeBord>("/stores/tableau-bord/");
 }
@@ -665,8 +659,7 @@ export async function litigesVendeur(): Promise<LitigeListe[]> {
   return apiJson<LitigeListe[]>("/disputes/vendeur/");
 }
 
-/** ACHETEUR : ouvre un litige dans les délais (RG-05). Le backend valide
- * motif, description et fenêtre de contestation — jamais le front. */
+
 export async function ouvrirLitige(
   reference: string,
   motif: string,
@@ -752,11 +745,7 @@ export async function trancherLitige(
   );
 }
 
-// --- Chat acheteur ↔ vendeur (lot 12, CDC §12 : échanges internes) ----------
 
-/** Les messages d'une conversation autour d'un produit. ACHETEUR : avec
- * implicite (le vendeur du produit). VENDEUR : `avecId` requis (l'acheteur
- * choisi depuis /messages). Le backend marque « lus » au chargement (C-6). */
 export async function listerMessages(
   produitId: number,
   avecId?: number,
@@ -766,8 +755,7 @@ export async function listerMessages(
   return apiJson<MessageChat[]>("/chat/messages/?" + params.toString());
 }
 
-/** Envoie un message TEXTE au vendeur du produit (le destinataire est
- * dérivé côté serveur — le front n'envoie jamais un receiver, C-2). */
+
 export async function envoyerMessage(
   produitId: number,
   content: string,
@@ -934,4 +922,68 @@ export async function demanderVerificationVendeur(
     method: "POST",
     body: formulaire,
   });
+}
+
+
+// --- Favoris et abonnements boutique (lot 40) ------------------------------
+
+/** La wishlist du compte connecté (produits complets, gabarit catalogue). */
+export async function listerFavoris(): Promise<FavoriItem[]> {
+  return apiJson<FavoriItem[]>("/favorites/products/");
+}
+
+/** Bascule un produit en favori : ajoute s'il est absent, retire sinon.
+ * La valeur de retour est l'ÉTAT FINAL (true = maintenant favori). */
+export async function basculerFavori(
+  produitId: number,
+): Promise<{ favori: boolean }> {
+  return apiJson<{ favori: boolean }>(
+    "/favoris/produits/" + produitId + "/bascule/",
+    { method: "POST" },
+  );
+}
+
+/** Les boutiques suivies (gabarit public, sans téléphone du vendeur). */
+export async function listerAbonnements(): Promise<AbonnementItem[]> {
+  return apiJson<AbonnementItem[]>("/favorites/stores/");
+}
+
+
+
+/** Les deux listes d'identifiants (cœurs + boutons « S'abonner »). */
+export async function resumeFavoris(): Promise<ResumeFavoris> {
+  return apiJson<ResumeFavoris>("/favorites/resume/");
+}
+
+
+
+/** Mes produits favoris, les plus récents d'abord (null si visiteur). */
+export async function mesFavoris(): Promise<FavoriItem[]> {
+  return apiJson<FavoriItem[]>("/favoris/");
+}
+
+
+
+/** Le produit est-il dans mes favoris ? (peinture du cœur de fiche). */
+export async function statutFavori(
+  produitId: number,
+): Promise<{ favori: boolean }> {
+  return apiJson<{ favori: boolean }>(
+    "/favoris/produits/" + produitId + "/statut/",
+  );
+}
+
+/** Mes boutiques suivies (null si visiteur). */
+export async function mesBoutiquesSuivies(): Promise<BoutiqueSuivie[]> {
+  return apiJson<BoutiqueSuivie[]>("/favoris/boutiques/");
+}
+
+/** Suivre / ne plus suivre une boutique (bascule idempotente). */
+export async function basculerAbonnement(
+  boutiqueId: number,
+): Promise<{ suivie: boolean }> {
+  return apiJson<{ suivie: boolean }>(
+    "/favoris/boutiques/" + boutiqueId + "/bascule/",
+    { method: "POST" },
+  );
 }

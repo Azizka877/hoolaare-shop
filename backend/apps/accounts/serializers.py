@@ -1,9 +1,9 @@
 import re
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
-
+from .services import creer_utilisateur, revoquer_sessions
 from .models import Adresse, User
-from .services import creer_utilisateur
+
 
 
 class InscriptionSerializer(serializers.Serializer):
@@ -158,18 +158,9 @@ class ChangementMotDePasseSerializer(serializers.Serializer):
         self.instance.set_password(self.validated_data["nouveau"])
         self.instance.save(update_fields=["password"])
         # SEC-006 (audit 2026-12) : un changement de mot de passe révoque
-        # TOUTES les sessions actives (refresh tokens blacklistés) — un
-        # token volé ne survit pas à la reprise du compte par son propriétaire.
-        try:
-            from rest_framework_simplejwt.token_blacklist.models import (
-                BlacklistedToken,
-                OutstandingToken,
-            )
-
-            for jeton in OutstandingToken.objects.filter(user=self.instance):
-                BlacklistedToken.objects.get_or_create(token=jeton)
-        except Exception:  # noqa: BLE001 — blacklist absente : le mot de passe prime
-            pass
+        # TOUTES les sessions actives — un token volé ne survit pas à la
+        # reprise du compte par son propriétaire.
+        revoquer_sessions(self.instance)
         return self.instance
 
 

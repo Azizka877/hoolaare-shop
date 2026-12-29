@@ -7,6 +7,8 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.urls import reverse
 from rest_framework.test import APIClient, APITestCase
+from rest_framework.test import APIClient, APITestCase
+from rest_framework.throttling import SimpleRateThrottle
 
 User = get_user_model()
 
@@ -40,6 +42,10 @@ class VerrouillageConnexionTests(APITestCase):
     """SEC-004 : verrouillage PAR COMPTE après 5 échecs (indépendant de l'IP)."""
 
     def setUp(self):
+        # On teste le verrouillage PAR COMPTE (cache du view), pas l'écran
+        
+        self._taux_connexion = SimpleRateThrottle.THROTTLE_RATES["connexion"]
+        SimpleRateThrottle.THROTTLE_RATES["connexion"] = "1000/min"
         cache.clear()
         self.client = APIClient()
         self.user = User.objects.create_user(
@@ -48,6 +54,7 @@ class VerrouillageConnexionTests(APITestCase):
         self.url = reverse("token-obtain")
 
     def tearDown(self):
+        SimpleRateThrottle.THROTTLE_RATES["connexion"] = self._taux_connexion
         cache.clear()
 
     def test_5_echecs_puis_429_puis_deblocage_apres_succes(self):

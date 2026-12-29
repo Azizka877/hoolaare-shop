@@ -96,10 +96,7 @@ export interface ResultatProduits {
   results: Produit[];
 }
 
-// --- Panier et commande (lot 7, CDC §6 : panier + commande récapitulée) ----
 
-/** Ligne du panier : titre, prix et image sont LUS du produit par le
- * backend — le front n'invente jamais un prix ni une photo. */
 export interface ArticlePanier {
   id: number;
   produit_id: number;
@@ -121,8 +118,7 @@ export interface Panier {
   detail?: string;
 }
 
-/** Ligne de commande : INSTANTANÉ RG-01 — ce qui a été vendu au moment
- * de l'achat, même si la fiche produit a changé depuis (RG-03). */
+
 export interface LigneCommande {
   id: number;
   titre: string;
@@ -143,14 +139,11 @@ export interface Commande {
   total: number;
   created_at: string;
   lignes: LigneCommande[];
-  /** Lot 8 : le paiement en cours de cette commande (ou null). */
+ 
   paiement_actif?: PaiementActif | null;
 }
 
-/** Lot 8 — paiement protégé (CDC §6 : « Paiement protégé via prestataire »).
- * Le montant affiché vient de la commande (RG-01) ; les statuts suivent
- * le CDC §11 : initiée / en attente / confirmée — fonds protégés /
- * échouée / annulée. */
+
 export interface Paiement {
   id: number;
   reference: string;
@@ -170,7 +163,7 @@ export interface Paiement {
   created_at: string;
 }
 
-/** Paiement en cours attaché à une commande (CommandeSerializer). */
+
 export interface PaiementActif {
   id: number;
   statut: string;
@@ -179,16 +172,13 @@ export interface PaiementActif {
   url_facture: string;
 }
 
-// Valeurs littérales utilisées par les filtres et les badges.
+
 export type RoleUtilisateur = "acheteur" | "vendeur" | "admin";
 export type EtatProduit = "neuf" | "occasion";
 
-// Tri transmis au paramètre `ordering` de DRF (OrderingFilter).
+
 export type TriProduits = "" | "price" | "-price";
-
-// --- Livraison protégée (lot 9, CDC §8 : expédition, OTP, inspection) ------
-
-/** Événement de suivi (CDC §8 : date, acteur, preuve — journal RG-06). */
+ 
 export interface EvenementSuivi {
   type: string;
   type_affiche: string;
@@ -209,9 +199,7 @@ export interface Reversement {
   created_at: string;
 }
 
-/** Livraison d'une commande (RG-08 : statut DISTINCT commande/paiement).
- * L'OTP n'y figure JAMAIS : seulement son état (aucun / émis / vérifié) —
- * le code est renvoyé une seule fois par la route de régénération. */
+
 export interface Livraison {
   reference: string;
   commande_reference: string;
@@ -236,15 +224,14 @@ export interface Livraison {
   created_at: string;
 }
 
-/** Code de remise — renvoyé UNE fois par POST …/otp/regenerer/ (acheteur). */
+
 export interface CodeRemise {
   reference: string;
   code: string;
   expire_le: string | null;
 }
 
-/** Commande payée du vendeur, pas encore expédiée (file de travail
- * espace vendeur — l'adresse est exposée au seul vendeur concerné). */
+
 export interface CommandeAExpedier {
   reference: string;
   statut_affiche: string;
@@ -256,9 +243,7 @@ export interface CommandeAExpedier {
   lignes: { titre: string; quantite: number; prix_unitaire: number }[];
 }
 
-// --- Litiges protégés (lot 10, CDC §5.3/§9/§11/§16.1 + RG-05/06/08/10) ------
 
-/** Motifs fermés du CDC §5.3 — leurs conséquences diffèrent. */
 export type MotifLitige =
   | "produit_non_recu"
   | "colis_endommage"
@@ -276,9 +261,7 @@ export const MOTIFS_LITIGE: { valeur: MotifLitige; libelle: string }[] = [
   { valeur: "changement_davis", libelle: "Simple changement d'avis" },
 ];
 
-/** Preuve déposée (CDC §6 : photos, vidéos) — validée en profondeur côté
- * backend (extension, taille, signature binaire) ; le front n'accepte que
- * les mêmes formats et affiche le fichier servi par le backend. */
+
 export interface PieceLitige {
   id: number;
   nom_original: string;
@@ -291,7 +274,7 @@ export interface PieceLitige {
   created_at: string;
 }
 
-/** Journal immuable du litige (RG-06 : empreinte dédupliquée). */
+
 export interface EvenementLitige {
   type: string;
   acteur: string | null;
@@ -299,8 +282,7 @@ export interface EvenementLitige {
   created_at: string;
 }
 
-/** Remboursement de l'acheteur (CDC §12 : Refund) — issue « réclamation
- * fondée » ; montant relu de la commande (RG-01), idempotent (RG-06). */
+
 export interface RemboursementLitige {
   reference: string;
   montant: number;
@@ -312,8 +294,7 @@ export interface RemboursementLitige {
   created_at: string;
 }
 
-/** Litige d'une commande (CDC §11 : ouvert → preuves attendues → en
- * examen → décision prise → retour en cours → remboursé → clos). */
+
 export interface Litige {
   reference: string;
   commande_reference: string;
@@ -339,7 +320,7 @@ export interface Litige {
   created_at: string;
 }
 
-/** Version compacte pour les listes (mes litiges, panneau vendeur). */
+
 export interface LitigeListe {
   reference: string;
   commande_reference: string;
@@ -355,11 +336,7 @@ export interface LitigeListe {
   created_at: string;
 }
 
-// --- Console d'administration (lot 15, CDC §9 + RG-10) ----------------------
 
-/** Compteurs du tableau de bord global (GET /api/v1/admin/overview/).
- * Tous les nombres viennent d'agrégats SQL du backend (RG-01) — le front
- * n'en déduit RIEN tout seul ; il affiche (RG-08 : statuts distincts). */
 export interface VueEnsembleAdmin {
   generes_le: string;
   utilisateurs: {
@@ -392,12 +369,7 @@ export interface VueEnsembleAdmin {
   reversements: { par_statut: Record<string, number> };
 }
 
-// --- Chat acheteur ↔ vendeur (lot 12, CDC §12 : « échanges internes ») ------
 
-/** Un message du chat : texte OU vocal (jamais les deux, C-3). Le
- * destinataire est dérivé côté serveur (le vendeur du produit, C-2) —
- * il n'apparaît ici que pour l'affichage. `is_read` est posé par le
- * backend quand le destinataire charge la conversation (C-6). */
 export interface MessageChat {
   id: number;
   produit: number;
@@ -414,8 +386,7 @@ export interface MessageChat {
   created_at: string;
 }
 
-/** Résumé d'une conversation (GET /chat/conversations/) : le vendeur y
- * voit ses acheteurs, l'acheteur ses vendeurs — toujours par produit. */
+
 export interface Conversation {
   produit_id: number;
   produit_titre: string;
@@ -429,12 +400,7 @@ export interface Conversation {
   dernier_le: string;
 }
 
-// --- Notifications du compte (lot 13, CDC §12 : « Notification ») ----------
 
-/** Une alerte de la cloche de l'en-tête : titre, corps, lien relatif du
- * front et drapeau « lu ». La liste vient du backend (GET /notifications/
- * plafonné à 50) — le compteur de non-lues est calculé côté client. Le nom
- * est « NotificationItem » : « Notification » existe déjà dans le DOM TS. */
 export interface NotificationItem {
   id: number;
   type_notification: string;
@@ -445,12 +411,7 @@ export interface NotificationItem {
   cree_le: string;
 }
 
-// --- Pages publiques (lot 17, CDC §15 : annuaire + profil vendeur) ------
 
-/** Boutique telle que la voit un VISITEUR : indicateurs de confiance
- * (badges à plusieurs niveaux, CDC §17) et nb_produits publiés —
- * calculés côté backend (RG-01). Sans téléphone ni e-mail (vie
- * privée) ; les avis vérifiés (RG-09) arriveront avec le lot 18. */
 export interface BoutiquePublique {
   id: number;
   name: string;
@@ -473,4 +434,51 @@ export interface ResultatBoutiques {
   next: string | null;
   previous: string | null;
   results: BoutiquePublique[];
+}
+
+
+
+export interface FavoriItem {
+  id: number;
+  produit: Produit;
+  created_at: string;
+}
+
+
+export interface AbonnementItem {
+  id: number;
+  boutique: BoutiquePublique;
+  created_at: string;
+}
+
+
+export interface ResumeFavoris {
+  produits: number[];
+  boutiques: number[];
+}
+
+
+// --- Favoris et boutiques suivies (fonctionnalité n°1) ----------------------
+
+
+
+/** Boutique compacte embarquée dans un abonnement — champs publics
+ * uniquement (sans téléphone ni e-mail, vie privée). */
+export interface BoutiqueSuivieCompacte {
+  id: number;
+  name: string;
+  slug: string;
+  location: string;
+  logo: string | null;
+  banner: string | null;
+  statut: string;
+}
+
+/** Une boutique « suivie » : fiche publique + nombre de produits
+ * publiés (agrégat backend) pour l'onglet Boutiques de /favoris. */
+export interface BoutiqueSuivie {
+  id: number;
+  boutique: BoutiqueSuivieCompacte;
+  nb_produits: number;
+  created_at: string;
 }

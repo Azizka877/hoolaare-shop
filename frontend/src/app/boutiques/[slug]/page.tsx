@@ -1,10 +1,6 @@
 "use client";
 
-// Lot 17 — profil vendeur public (CDC §10 : identité, description,
-// catalogue, ancienneté et statut de vérification ; §17 : badges à
-// plusieurs niveaux, chacun expliqué au survol). Le catalogue vient du
-// filtre `store` du catalogue DRF. Les évaluations (RG-09) arrivent au
-// lot 18 — aucune zone d'avis factice dans cette page.
+
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -16,6 +12,7 @@ import { urlMedia } from "@/lib/api";
 import { formatDateFR } from "@/lib/format";
 import { useBoutiquePublique, useProduitsBoutique } from "@/hooks/useBoutiques";
 import type { BoutiquePublique } from "@/types";
+import BoutonAbonnement from "@/components/produits/BoutonAbonnement";
 import Image from "next/image";
 
 const NIVEAUX_CONFIANCE: {
@@ -255,8 +252,7 @@ function ContenuProfil() {
             </span>
           </p>
 
-          {/* Badges à plusieurs niveaux (CDC §17) — chacun expliqué au
-              survol via title. */}
+          
           <div className="mt-4 flex flex-wrap gap-2">
             {NIVEAUX_CONFIANCE.map((niveau) => (
               <BadgeNiveau
@@ -267,7 +263,10 @@ function ContenuProfil() {
               />
             ))}
           </div>
-
+           {/*  suivre la boutique : alerte à chaque nouveauté publiée */}
+          <div className="mt-5">
+            <BoutonAbonnement boutiqueId={boutique.id} />
+          </div>
           {boutique.description ? (
             <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-texte">
               {boutique.description}
