@@ -23,6 +23,7 @@ urlpatterns = [
     path("api/v1/admin/", include("apps.adminconsole.api.urls")),
     path("api/v1/catalog/", include("apps.reviews.api.urls")),
     path("api/v1/favorites/", include("apps.favorites.api.urls")),
+    path("api/v1/reports/", include("apps.reports.api.urls")),
 ]
 
 

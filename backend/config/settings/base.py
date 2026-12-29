@@ -61,6 +61,7 @@ INSTALLED_APPS = [
    
     "apps.reviews",
     "apps.favorites",
+    "apps.reports",
 ]
 
 MIDDLEWARE = [
@@ -134,6 +135,7 @@ REST_FRAMEWORK = {
         "otp_remise": "10/min",  # vérification + régénération du code de remise
         "litiges": "30/min",     # ouverture, réponses et preuves de litige
         "chat": "120/min",       # polling 10 s + envois (lot 12)
+        "signalements": "10/min",  # dépôt de signalements (anti-spam)
     },
 }
 

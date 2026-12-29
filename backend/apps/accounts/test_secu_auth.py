@@ -7,7 +7,6 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.urls import reverse
 from rest_framework.test import APIClient, APITestCase
-from rest_framework.test import APIClient, APITestCase
 from rest_framework.throttling import SimpleRateThrottle
 
 User = get_user_model()
@@ -43,7 +42,10 @@ class VerrouillageConnexionTests(APITestCase):
 
     def setUp(self):
         # On teste le verrouillage PAR COMPTE (cache du view), pas l'écran
-        
+        # IP « connexion » : ce module envoie ~14 requêtes /auth/token/
+        # d'affilée, le throttle 8/min l'écrêterait lui-même (429 parasites
+        # dès la 9e requête). Mutation EN PLACE : SimpleRateThrottle fige
+        # THROTTLE_RATES à l'import, override_settings ne l'atteint pas.
         self._taux_connexion = SimpleRateThrottle.THROTTLE_RATES["connexion"]
         SimpleRateThrottle.THROTTLE_RATES["connexion"] = "1000/min"
         cache.clear()
