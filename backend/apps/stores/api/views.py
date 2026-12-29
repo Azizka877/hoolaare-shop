@@ -15,13 +15,20 @@ from ..services import creer_boutique, tableau_de_bord
 
 
 class BoutiqueListCreateView(generics.ListCreateAPIView):
-    """GET public : liste des boutiques actives · POST : création (vendeur)."""
+    """GET public : liste des boutiques actives · POST : création (vendeur).
 
-    queryset = Store.objects.filter(is_active=True).select_related("seller")
+    SEC-008 (audit 2026-12) : la liste publique ne montre QUE les statuts
+    visibles (vérifiées / en attente), comme l'annuaire — les boutiques
+    rejetées ou suspendues ne sont plus exposées, même via ?statut=.
+    """
+
+    queryset = Store.objects.filter(
+        is_active=True,
+        statut__in=(Store.Statut.VERIFIEE, Store.Statut.EN_ATTENTE),
+    ).select_related("seller")
     serializer_class = BoutiqueSerializer
     permission_classes = [AllowAny]
     pagination_class = HoolaarePagination
-    filterset_fields = ["statut"]
 
     def get_permissions(self):
         if self.request.method == "POST":

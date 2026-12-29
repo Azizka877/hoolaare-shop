@@ -1,10 +1,19 @@
 from rest_framework import serializers
 
+from apps.core.validation import nettoyer_texte
+
 from .models import Store
 
 
 class BoutiqueSerializer(serializers.ModelSerializer):
     vendeur = serializers.CharField(source="seller.username", read_only=True)
+
+    # SEC-002 (audit 2026-12) : jamais de HTML stocké dans les champs libres.
+    def validate_name(self, value):
+        return nettoyer_texte(value, longueur_max=120)
+
+    def validate_description(self, value):
+        return nettoyer_texte(value, longueur_max=2000)
 
     # --- Lot 34 : badges de vérification du vendeur (CDC §157, §162) ---------
     vendeur_telephone_verifie = serializers.SerializerMethodField()

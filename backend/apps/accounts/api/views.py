@@ -1,7 +1,8 @@
 from django.conf import settings
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db.models import ProtectedError
-from rest_framework import generics
+from rest_framework import generics, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -23,13 +24,70 @@ from ..services import (  # noqa: F401 — Lot 34 : vérification plateforme
 class ConnexionView(TokenObtainPairView):
     """POST /api/v1/auth/token/ — connexion JWT écrêtée (CDC §14).
 
-    Le throttling scoped « connexion » (8/min par IP, settings base)
-    limite le brute force de mot de passe ; les erreurs restent volontairement
-    génériques (« No active account found ») pour ne pas révéler si le
-    compte existe.
+    Deux barrières anti brute force (audit 2026-12, SEC-004) :
+      1. throttling scoped « connexion » (8/min par IP, settings base) ;
+      2. verrouillage PAR COMPTE (cache) : au-delà de 5 échecs en 15 min,
+         le compte refuse toute tentative 15 min — indépendant de l'IP
+         (derrière un ingress multi-instances, la limite par IP seule peut
+         être contournée). Le compteur est effacé à la réussite.
+    Les erreurs restent volontairement génériques (« No active account
+    found ») pour ne pas révéler si le compte existe.
     """
 
     throttle_scope = "connexion"
+
+    def post(self, request, *args, **kwargs):
+        identifiant = str(request.data.get("username") or "").strip().lower()
+        cle = f"connexion:echecs:{identifiant}" if identifiant else None
+        if cle and cache.get(cle, 0) >= 5:
+            return Response(
+                {
+                    "detail": "Trop de tentatives de connexion — "
+                    "réessayez dans un quart d'heure."
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+        try:
+            # Un échec de connexion LÈVE AuthenticationFailed (traduite en
+            # 401 par DRF au niveau dispatch) : le compteur doit être
+            # incrémenté dans le except, pas après le return.
+            reponse = super().post(request, *args, **kwargs)
+        except Exception:
+            if cle:
+                echecs = cache.get(cle, 0) + 1
+                cache.set(cle, echecs, 15 * 60)
+            raise
+        if cle:
+            if reponse.status_code < 400:
+                cache.delete(cle)
+            else:
+                echecs = cache.get(cle, 0) + 1
+                cache.set(cle, echecs, 15 * 60)
+        return reponse
+
+
+class OtpRequestView(APIView):
+    """POST /api/v1/auth/otp/request/ — émet un code OTP (dev : renvoyé + console).
+
+    SEC-001 (audit 2026-12) : la réponse est IDENTIQUE que le compte existe
+    ou non — plus d'énumération de usernames / téléphones via le 404.
+    """
+
+    permission_classes = [AllowAny]
+    throttle_scope = "otp"
+
+    def post(self, request):
+        identifiant = (request.data.get("identifiant") or "").strip()
+        user = trouver_utilisateur(identifiant) if identifiant else None
+        if user is not None:
+            emettre_otp(user)
+        reponse = {
+            "detail": "Si un compte correspond à cet identifiant, "
+            "un code vient d'être envoyé."
+        }
+        if settings.DEBUG and user is not None:
+            reponse["code_dev"] = user.otp_code  # uniquement en développement
+        return Response(reponse)
 
 
 class InscriptionView(APIView):
@@ -43,26 +101,6 @@ class InscriptionView(APIView):
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
         return Response(UtilisateurSerializer(user).data, status=201)
-
-
-class OtpRequestView(APIView):
-    """POST /api/v1/auth/otp/request/ — émet un code OTP (dev : renvoyé + console)."""
-
-    permission_classes = [AllowAny]
-    throttle_scope = "otp"
-
-    def post(self, request):
-        identifiant = (request.data.get("identifiant") or "").strip()
-        user = trouver_utilisateur(identifiant) if identifiant else None
-        if user is None:
-            return Response(
-                {"detail": "Compte introuvable pour cet identifiant."}, status=404
-            )
-        code = emettre_otp(user)
-        reponse = {"detail": "Code OTP émis, valable 10 minutes."}
-        if settings.DEBUG:
-            reponse["code_dev"] = code  # uniquement en développement
-        return Response(reponse)
 
 
 class OtpVerifyView(APIView):
@@ -157,6 +195,17 @@ class SuppressionCompteView(APIView):
                 {"detail": "La confirmation ne correspond pas à votre " + champ + "."},
                 status=400,
             )
+        try:
+            # SEC-006 : les refresh tokens du compte deviennent inutilisables.
+            from rest_framework_simplejwt.token_blacklist.models import (
+                BlacklistedToken,
+                OutstandingToken,
+            )
+
+            for jeton in OutstandingToken.objects.filter(user=request.user):
+                BlacklistedToken.objects.get_or_create(token=jeton)
+        except Exception:  # noqa: BLE001 — blacklist absente : la suppression prime
+            pass
         try:
             request.user.delete()
         except ProtectedError:
