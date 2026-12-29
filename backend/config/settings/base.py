@@ -14,12 +14,7 @@ SECRET_KEY = os.environ.get(
 DEBUG = False
 ALLOWED_HOSTS = []
 
-# --- Cache (SEC-004, audit 2026-12) -----------------------------------------
-# Les compteurs anti brute force et verrouillages par compte DOIVENT être
-# partagés entre tous les workers/instances : avec le cache locmem par
-# processus, chaque instance compte seule et les écrêtages ne se déclenchent
-# jamais. En production, positionner REDIS_URL (addon Northflank) ; sans
-# cette variable (dev local, tests), on retombe sur locmem.
+
 _REDIS_URL = os.environ.get("REDIS_URL", "").strip()
 CACHES = {
     "default": (
@@ -61,12 +56,11 @@ INSTALLED_APPS = [
     "apps.shipments",
     "apps.disputes",
     "apps.notifications",
-    # Lot 12 — échanges internes acheteur ↔ vendeur (CDC §12)
     "apps.chat",
-    # Lot 15 — console d'administration (CDC §9 : vue d'ensemble RG-10)
     "apps.adminconsole",
-    # Lot 19 — avis vérifiés (CDC §16 « Review », RG-09)
+   
     "apps.reviews",
+    "apps.favorites",
 ]
 
 MIDDLEWARE = [

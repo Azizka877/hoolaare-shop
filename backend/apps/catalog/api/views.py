@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 from apps.accounts.permissions import EstVendeur
 from apps.core.pagination import HoolaarePagination
 from apps.stores.models import Store
-
+from apps.favorites.services import prevenir_abonnes
 from ..models import Category, Product
 from ..serializers import (
     CategorieSerializer,
@@ -179,8 +179,17 @@ class ProduitDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def destroy(self, request, *args, **kwargs):
         produit = self.get_object()
-        archiver_produit(produit)  # soft delete, jamais de perte de trace
+        archiver_produit(produit)  
         return Response(status=204)
+    
+    def perform_update(self, serializer):
+        """Lot 40 — alerte nouveautés : le passage à « publie » prévient
+        les abonnés de la boutique (best effort, jamais une erreur — la
+        notification n'est pas le cœur du PUT)."""
+        avant = serializer.instance.statut
+        produit = serializer.save()
+        if avant != "publie" and produit.statut == "publie":
+            prevenir_abonnes(produit)    
 
 
 class ProduitMediaCreateView(APIView):
