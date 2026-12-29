@@ -342,7 +342,7 @@ function formDataBoutique(donnees: DonneesBoutique): FormData {
  * ou s'il n'est pas connecté (401/403). Une panne réseau reste une erreur. */
 export async function maBoutique(): Promise<Boutique | null> {
   try {
-    return apiJson<Boutique>("/stores/mine/");
+    return await apiJson<Boutique>("/stores/mine/");
   } catch (erreur) {
     if (
       erreur instanceof ErreurApi &&
