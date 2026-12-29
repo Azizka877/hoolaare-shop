@@ -1,4 +1,6 @@
 """Routage racine Hoolaare Shop : admin Django + API v1 + Swagger."""
+import os
+
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
@@ -24,11 +26,20 @@ urlpatterns = [
 
     # Lot 19 — avis vérifiés (CDC §16 « Review », RG-09)
     path("api/v1/catalog/", include("apps.reviews.api.urls")),
-
-    # OpenAPI / Swagger
-    path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),
-    path("api/v1/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"),
 ]
+
+# --- SEC-007 (audit 2026-12) : OpenAPI/Swagger n'est plus public -------------
+# L'inventaire complet des 64 endpoints ne doit pas être servi en production
+# sans opt-in. DEBUG (dev) ou EXPOSE_API_DOCS=true le réactivent.
+if settings.DEBUG or os.environ.get("EXPOSE_API_DOCS", "") == "true":
+    urlpatterns += [
+        path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),
+        path(
+            "api/v1/docs/",
+            SpectacularSwaggerView.as_view(url_name="schema"),
+            name="docs",
+        ),
+    ]
 
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

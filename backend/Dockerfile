@@ -8,6 +8,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# SEC-011 (audit 2026-12) : settings explicites — sans cette variable, le
+# défaut (config.settings) charge les réglages de DÉVELOPPEMENT (DEBUG=True).
+ENV DJANGO_SETTINGS_MODULE=config.settings.prod
+
 # psycopg[binary] et Pillow fournissent des wheels pré-compilées :
 # aucun compilateur nécessaire, build rapide et léger
 COPY requirements/base.txt requirements/

@@ -52,11 +52,13 @@ MEDIA_ROOT = BACKEND_DIR / "media"
 
 from datetime import timedelta
 
+# Dev : access plus long pour le confort local, MAIS on garde rotation +
+# blacklist (SEC-006) — le comportement doit être identique à la prod.
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+    "UPDATE_LAST_LOGIN": True,
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
-
-# --- Lot 30/31 : date réelle de dernière connexion (page profil) ---
-SIMPLE_JWT["UPDATE_LAST_LOGIN"] = True
