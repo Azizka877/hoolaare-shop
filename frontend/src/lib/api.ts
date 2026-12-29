@@ -100,9 +100,19 @@ async function rafraichirToken(): Promise<boolean> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refresh: refresh }),
     });
+    // SEC-006 : refresh révoqué (blacklist) ou expiré → reconnexion propre.
+    if (reponse.status === 401) {
+      effacerTokens();
+      return false;
+    }
     if (!reponse.ok) return false;
-    const donnees: { access: string } = await reponse.json();
+    // SEC-006 : rotation activée côté backend — le refresh n'est utilisable
+    // qu'une fois, la réponse contient le NOUVEAU refresh à conserver.
+    const donnees: { access: string; refresh?: string } = await reponse.json();
     window.localStorage.setItem(CLE_ACCESS, donnees.access);
+    if (donnees.refresh) {
+      window.localStorage.setItem(CLE_REFRESH, donnees.refresh);
+    }
     return true;
   } catch {
     return false;
@@ -332,7 +342,7 @@ function formDataBoutique(donnees: DonneesBoutique): FormData {
  * ou s'il n'est pas connecté (401/403). Une panne réseau reste une erreur. */
 export async function maBoutique(): Promise<Boutique | null> {
   try {
-    return await apiJson<Boutique>("/stores/mine/");
+    return apiJson<Boutique>("/stores/mine/");
   } catch (erreur) {
     if (
       erreur instanceof ErreurApi &&
