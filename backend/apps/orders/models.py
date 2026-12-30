@@ -107,6 +107,24 @@ class Order(TimeStampedModel):
     # Total calculé au moment de la commande depuis les instantanés des
     # lignes — une seule source de vérité, jamais recalculée après coup.
     total = models.DecimalField("Total (FCFA)", max_digits=12, decimal_places=2)
+    # Coupons (Niveau 2) : la remise est DÉJÀ dans les lignes (prix
+    # unitaires réduits) — ces deux champs sont la TRACE lisible de
+    # l'opération pour l'acheteur et la boutique. RG-03 : figés à la
+    # commande, même si le code est désactivé ensuite.
+    coupon = models.ForeignKey(
+        "coupons.Coupon",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="commandes",
+        verbose_name="Coupon appliqué",
+    )
+    remise = models.DecimalField(
+        "Remise du coupon (FCFA)",
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+    )
 
     class Meta:
         verbose_name = "Commande"

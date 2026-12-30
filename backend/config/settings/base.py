@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     "apps.reviews",
     "apps.favorites",
     "apps.reports",
+    "apps.coupons",  # Niveau 2 : coupons & ventes flash
 ]
 
 MIDDLEWARE = [
@@ -136,6 +137,7 @@ REST_FRAMEWORK = {
         "litiges": "30/min",     # ouverture, réponses et preuves de litige
         "chat": "120/min",       # polling 10 s + envois (lot 12)
         "signalements": "10/min",  # dépôt de signalements (anti-spam)
+        "coupons": "10/min",  # essais de codes promo (anti-énumération)
     },
 }
 

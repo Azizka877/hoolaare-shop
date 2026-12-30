@@ -9,6 +9,7 @@ lignes : ce qui a été vendu, pas ce que la fiche est devenue.
 from rest_framework import serializers
 
 from apps.catalog.models import ProductMedia
+from apps.catalog.services import prix_effectif
 from apps.core.validation import nettoyer_texte, normaliser_telephone
 
 from .models import Cart, CartItem, Order, OrderItem
@@ -17,13 +18,8 @@ from .models import Cart, CartItem, Order, OrderItem
 class ArticlePanierSerializer(serializers.ModelSerializer):
     produit_id = serializers.IntegerField(source="product.id", read_only=True)
     titre = serializers.CharField(source="product.title", read_only=True)
-    prix_unitaire = serializers.DecimalField(
-        source="product.price",
-        max_digits=12,
-        decimal_places=2,
-        coerce_to_string=False,
-        read_only=True,
-    )
+    prix_unitaire = serializers.SerializerMethodField()
+    prix_barre = serializers.SerializerMethodField()
     sous_total = serializers.SerializerMethodField()
     stock_disponible = serializers.IntegerField(
         source="product.stock", read_only=True
@@ -39,6 +35,7 @@ class ArticlePanierSerializer(serializers.ModelSerializer):
             "produit_id",
             "titre",
             "prix_unitaire",
+            "prix_barre",
             "quantite",
             "sous_total",
             "stock_disponible",
@@ -48,8 +45,19 @@ class ArticlePanierSerializer(serializers.ModelSerializer):
         )
         read_only_fields = fields
 
+    def get_prix_unitaire(self, article):
+        return prix_effectif(article.product)
+
+    def get_prix_barre(self, article):
+        """Le prix normal, affiché barré quand la promo est active."""
+        from apps.catalog.services import promo_active
+
+        return article.product.price if promo_active(article.product) else None
+
     def get_sous_total(self, article):
-        return article.product.price * article.quantite
+        """Ventes flash : le panier affiche le prix effectif (promo
+        active = prix barré), comme la commande le facturera."""
+        return prix_effectif(article.product) * article.quantite
 
     def get_image(self, article):
         media = (
@@ -73,7 +81,12 @@ class PanierSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_total(self, panier):
-        total = sum(a.product.price * a.quantite for a in panier.articles.all())
+        """RG-01 : le total affiché vient du backend, prix promos
+        compris (même source de vérité que passer_commande)."""
+        total = sum(
+            prix_effectif(a.product) * a.quantite
+            for a in panier.articles.select_related("product").all()
+        )
         return total
 
     def get_nb_articles(self, panier):
@@ -104,6 +117,10 @@ class CommandeSerializer(serializers.ModelSerializer):
     statut_affiche = serializers.CharField(
         source="get_statut_display", read_only=True
     )
+    # Coupons : la trace lisible de la remise (déjà dans les lignes).
+    coupon_code = serializers.CharField(
+        source="coupon.code", read_only=True, default=None
+    )
     # Lot 8 : le paiement EN COURS de la commande (ou None) — la page
     # /paiement/<reference> reprend une tentative existante au lieu d'en
     # créer une deuxième (idempotence RG-06 côté utilisateur).
@@ -120,6 +137,8 @@ class CommandeSerializer(serializers.ModelSerializer):
             "telephone",
             "note",
             "total",
+            "coupon_code",
+            "remise",
             "created_at",
             "lignes",
             "paiement_actif",
@@ -157,6 +176,11 @@ class PasserCommandeSerializer(serializers.Serializer):
     telephone = serializers.CharField(min_length=6, max_length=20)
     note = serializers.CharField(
         max_length=1000, required=False, allow_blank=True, default=""
+    )
+    # Coupons : le code est REVALIDÉ par passer_commande (RG-01) — le
+    # front ne transmet qu'une intention, jamais une remise calculée.
+    code_coupon = serializers.CharField(
+        max_length=30, required=False, allow_blank=True, default=""
     )
 
     def validate_adresse(self, valeur):

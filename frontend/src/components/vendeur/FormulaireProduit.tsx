@@ -25,6 +25,10 @@ export default function FormulaireProduit() {
   const [motsCles, setMotsCles] = useState("");
   const [photos, setPhotos] = useState<File[]>([]);
   const [video, setVideo] = useState<File | null>(null);
+  // Ventes flash (feuille de route Niveau 2).
+  const [promoOuverte, setPromoOuverte] = useState(false);
+  const [prixPromo, setPrixPromo] = useState("");
+  const [dureePromo, setDureePromo] = useState<"24" | "48" | "72" | "sans">("24");
 
   const occupe = creerM.isPending;
   const erreur = creerM.error?.message ?? "";
@@ -36,6 +40,16 @@ export default function FormulaireProduit() {
 
   function soumettre(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // Ventes flash : le prix barré n'est envoyé que rempli ET inférieur
+    // au prix normal (le backend revalide RG-01 de toute façon).
+    const promo =
+      promoOuverte && prixPromo && Number(prixPromo) < Number(prix)
+        ? prixPromo
+        : null;
+    const finPromo =
+      promo && dureePromo !== "sans"
+        ? new Date(Date.now() + Number(dureePromo) * 3_600_000).toISOString()
+        : null;
     creerM.mutate(
       {
         donnees: {
@@ -47,6 +61,8 @@ export default function FormulaireProduit() {
           etat,
           stock: Number(stock || "0"),
           statut,
+          prix_promo: promo,
+          fin_promo: finPromo,
         },
         photos,
         video,
@@ -62,6 +78,9 @@ export default function FormulaireProduit() {
           setStatut("publie");
           setPhotos([]);
           setVideo(null);
+          setPromoOuverte(false);
+          setPrixPromo("");
+          setDureePromo("24");
           if (champFichiers.current) champFichiers.current.value = "";
           if (champVideo.current) champVideo.current.value = "";
         },
@@ -140,6 +159,66 @@ export default function FormulaireProduit() {
             onChange={(e) => setStock(e.target.value)}
           />
         </label>
+      </div>
+
+      {/* Ventes flash (feuille de route Niveau 2) : prix barré visible
+          sur la fiche avec badge de remise et fin automatique. */}
+      <div className="rounded-xl border border-bordure bg-marine-50/60 p-3">
+        <button
+          type="button"
+          onClick={() => setPromoOuverte(!promoOuverte)}
+          className="flex w-full items-center justify-between text-left"
+          aria-expanded={promoOuverte}
+        >
+          <span className="text-sm font-bold text-marine-900">
+            ⚡ Vente flash (prix barré)
+          </span>
+          <span className="text-xs font-bold text-sarcelle-700">
+            {promoOuverte ? "−" : "+"}
+          </span>
+        </button>
+        {promoOuverte ? (
+          <div className="mt-3 grid grid-cols-2 gap-4">
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold text-marine-900">
+                Prix promo FCFA
+              </span>
+              <input
+                className={CLASSE_CHAMP}
+                type="number"
+                min="1"
+                step="0.01"
+                value={prixPromo}
+                onChange={(e) => setPrixPromo(e.target.value)}
+                placeholder={prix ? String(Math.round(Number(prix) * 0.8)) : "12000"}
+              />
+              {prixPromo && prix && Number(prixPromo) >= Number(prix) ? (
+                <span className="mt-1 block text-xs font-semibold text-red-600">
+                  Doit être inférieur au prix normal.
+                </span>
+              ) : null}
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold text-marine-900">
+                Durée de l&apos;offre
+              </span>
+              <select
+                className={CLASSE_CHAMP}
+                value={dureePromo}
+                onChange={(e) =>
+                  setDureePromo(
+                    e.target.value as "24" | "48" | "72" | "sans",
+                  )
+                }
+              >
+                <option value="24">24 heures</option>
+                <option value="48">2 jours</option>
+                <option value="72">3 jours</option>
+                <option value="sans">Jusqu&apos;à retrait</option>
+              </select>
+            </label>
+          </div>
+        ) : null}
       </div>
 
       <div className="grid grid-cols-2 gap-4">

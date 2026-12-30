@@ -95,13 +95,20 @@ def _reference_commande(commande):
 
 
 @transaction.atomic
-def passer_commande(utilisateur, *, adresse, telephone, note=""):
+def passer_commande(utilisateur, *, adresse, telephone, note="", code_coupon=""):
     """Transforme le panier en commande (RG-01) et vide le panier.
 
     Le stock est décrémenté ici : la réservation naît avec la commande.
     Une annulation ultérieure (lot paiement) remettra la quantité en
     stock — jamais de décrément sans trace.
+
+    Coupons : le code est REVALIDÉ au moment T (comme le stock) — un
+    code vérifié dans le panier peut avoir expiré entre-temps. La
+    remise est écrite dans les lignes (C-5) : total = somme des lignes.
     """
+    from apps.catalog.services import prix_effectif
+    from apps.coupons import services as coupons
+
     panier = obtenir_panier(utilisateur)
     articles = list(
         panier.articles.select_related("product", "product__store").order_by(
@@ -127,7 +134,7 @@ def passer_commande(utilisateur, *, adresse, telephone, note=""):
                 f"Stock insuffisant : {produit.stock} disponible(s) pour "
                 f"« {produit.title} »."
             )
-        prix = produit.price  # RG-01 : relu du backend au moment T
+        prix = prix_effectif(produit)  # RG-01 : relu du backend au moment T
         lignes.append(
             OrderItem(
                 product=produit,
@@ -139,12 +146,26 @@ def passer_commande(utilisateur, *, adresse, telephone, note=""):
         )
         total += prix * article.quantite
 
+    # Coupon : revalidation complète sous verrou, puis écriture dans les
+    # lignes (le total est recalculé depuis les lignes — jamais l'inverse).
+    coupon_applique = None
+    remise = Decimal("0")
+    if code_coupon:
+        coupon_applique = coupons._verrouiller_coupon(code_coupon)
+        remise = coupons.valider_coupon(utilisateur, coupon_applique, lignes)
+        coupons.appliquer_aux_lignes(coupon_applique, lignes, remise)
+        total = sum(
+            (l.prix_unitaire * l.quantite for l in lignes), Decimal("0")
+        )
+
     commande = Order.objects.create(
         buyer=utilisateur,
         adresse=adresse,
         telephone=telephone,
         note=note,
         total=total,
+        coupon=coupon_applique,
+        remise=remise,
     )
     commande.reference = _reference_commande(commande)
     commande.save(update_fields=["reference"])
@@ -152,6 +173,9 @@ def passer_commande(utilisateur, *, adresse, telephone, note=""):
     for ligne in lignes:
         ligne.order = commande
     OrderItem.objects.bulk_create(lignes)
+
+    if coupon_applique is not None:  # trace + compteur (RG-06)
+        coupons.consommer(utilisateur, coupon_applique, commande)
 
     for article in articles:  # réservation du stock
         produit = produits_verrouilles[article.product_id]

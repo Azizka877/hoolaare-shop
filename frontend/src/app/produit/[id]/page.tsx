@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
 import ChatWidget from "@/components/chat/ChatWidget";
@@ -87,6 +87,47 @@ function ContenuFiche() {
   const mediaActif = medias[indexMediaActif] ?? medias[0] ?? null;
   const urlMediaActif = mediaActif ? urlMedia(mediaActif.file) : null;
   const mediaActifEstVideo = mediaActif?.media_type === "video";
+
+  // Ventes flash : prix barré actif + compte à rebours (tick 30 s —
+  // une seconde de précision ne change pas un achat, et ça respecte
+  // les batteries mobiles).
+  const promo =
+    produit && produit.prix_promo && produit.price
+      ? Number(produit.prix_promo) < Number(produit.price) &&
+        (!produit.fin_promo || new Date(produit.fin_promo) > new Date())
+        ? {
+            prix: produit.prix_promo,
+            pourcent: Math.round(
+              (1 - Number(produit.prix_promo) / Number(produit.price)) * 100,
+            ),
+          }
+        : null
+      : null;
+  const finPromo = useMemo(
+    () =>
+      produit?.fin_promo && new Date(produit.fin_promo) > new Date()
+        ? new Date(produit.fin_promo)
+        : null,
+    [produit],
+  );
+  const [maintenant, setMaintenant] = useState(() => Date.now());
+  useEffect(() => {
+    if (!finPromo) return;
+    const minuteur = setInterval(() => setMaintenant(Date.now()), 30_000);
+    return () => clearInterval(minuteur);
+  }, [finPromo]);
+  const compteARebours = finPromo
+    ? (() => {
+        const reste = Math.max(0, finPromo.getTime() - maintenant);
+        const heures = Math.floor(reste / 3_600_000);
+        const minutes = Math.floor((reste % 3_600_000) / 60_000);
+        if (heures >= 24) {
+          const jours = Math.floor(heures / 24);
+          return jours + " jour" + (jours > 1 ? "s" : "");
+        }
+        return heures + " h " + String(minutes).padStart(2, "0") + " min";
+      })()
+    : "";
 
   if (produitQ.isPending) {
     return (
@@ -285,9 +326,46 @@ function ContenuFiche() {
                 compact
               />
             </div>
-            <p className="mt-4 text-3xl font-extrabold text-marine-700">
-              {formatFCFA(produit.price)}
-            </p>
+            {promo ? (
+              <div className="mt-4">
+                <p className="flex flex-wrap items-baseline gap-2">
+                  <span className="text-3xl font-extrabold text-sarcelle-700">
+                    {formatFCFA(promo.prix)}
+                  </span>
+                  <span className="text-lg font-semibold text-texte-doux line-through">
+                    {formatFCFA(produit.price)}
+                  </span>
+                  <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-extrabold text-red-600">
+                    −{promo.pourcent} %
+                  </span>
+                </p>
+                {finPromo ? (
+                  <p
+                    className="mt-1.5 inline-flex items-center gap-1.5 rounded-xl bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600"
+                    aria-live="polite"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={1.8}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-3.5 w-3.5"
+                      aria-hidden="true"
+                    >
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 7v5l3 2" />
+                    </svg>
+                    Fin de l&apos;offre dans {compteARebours}
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <p className="mt-4 text-3xl font-extrabold text-marine-700">
+                {formatFCFA(produit.price)}
+              </p>
+            )}
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-texte-doux">
               <span>
                 {!epuise

@@ -222,3 +222,84 @@ class PasserCommandeTests(TestCase):
         panier = obtenir_panier(self.acheteur)
         self.assertEqual(Cart.objects.filter(owner=self.acheteur).count(), 1)
         self.assertEqual(panier.owner, self.acheteur)
+
+class VentesFlashTests(TestCase):
+    """Prix barré (feuille de route Niveau 2) : le prix effectif est
+    prix_promo pendant la promo, price sinon — partout (panier,
+    commande, instantané RG-03), revalidé au moment T."""
+
+    def setUp(self):
+        self.vendeur = creer_compte("vendeur_flash", role="vendeur")
+        self.boutique = creer_boutique_verifiee(self.vendeur)
+        self.acheteur = creer_compte("acheteur_flash")
+        self.produit = creer_produit_publie(
+            self.boutique, titre="Bazin riche", prix="10000.00", stock=10
+        )
+        from django.utils import timezone
+        from datetime import timedelta
+
+        self.produit.prix_promo = Decimal("7000.00")
+        self.produit.fin_promo = timezone.now() + timedelta(days=2)
+        self.produit.save(update_fields=["prix_promo", "fin_promo"])
+
+    def test_panier_affiche_le_prix_promo(self):
+        from django.test import Client
+        from rest_framework.test import APIClient
+
+        ajouter_article(self.acheteur, self.produit, 2)
+        client = APIClient()
+        client.force_authenticate(self.acheteur)
+        reponse = client.get("/api/v1/orders/panier/")
+        self.assertEqual(reponse.data["total"], 14000)  # 2 × 7 000
+        article = reponse.data["articles"][0]
+        self.assertEqual(article["prix_unitaire"], Decimal("7000.00"))
+        self.assertEqual(article["prix_barre"], Decimal("10000.00"))
+
+    def test_commande_figge_le_prix_promo(self):
+        """RG-03 : l'instantané ligne porte le prix PAYÉ, pas le prix
+        catalogue — les reversements suivront le réel."""
+        ajouter_article(self.acheteur, self.produit, 2)
+        commande = passer_commande(
+            self.acheteur, adresse=ADRESSE_TEST, telephone=TELEPHONE_TEST
+        )
+        self.assertEqual(commande.total, Decimal("14000.00"))
+        ligne = commande.lignes.get()
+        self.assertEqual(ligne.prix_unitaire, Decimal("7000.00"))
+
+    def test_promo_expiree_retombe_sur_le_prix_normal(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        self.produit.fin_promo = timezone.now() - timedelta(minutes=1)
+        self.produit.save(update_fields=["fin_promo"])
+        ajouter_article(self.acheteur, self.produit, 1)
+        commande = passer_commande(
+            self.acheteur, adresse=ADRESSE_TEST, telephone=TELEPHONE_TEST
+        )
+        self.assertEqual(commande.total, Decimal("10000.00"))
+
+    def test_promo_et_coupon_cumulent(self):
+        """Le coupon se calcule sur le sous-total PROMO (le prix payé),
+        pas sur le prix catalogue."""
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from apps.coupons.models import Coupon
+
+        Coupon.objects.create(
+            boutique=self.boutique,
+            code="FLASH10",
+            remise_percent=10,
+            expire_le=timezone.now() + timedelta(days=1),
+        )
+        ajouter_article(self.acheteur, self.produit, 2)  # 2 × 7 000
+        commande = passer_commande(
+            self.acheteur,
+            adresse=ADRESSE_TEST,
+            telephone=TELEPHONE_TEST,
+            code_coupon="FLASH10",
+        )
+        self.assertEqual(commande.remise, Decimal("1400.00"))
+        self.assertEqual(commande.total, Decimal("12600.00"))

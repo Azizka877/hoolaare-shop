@@ -26,6 +26,10 @@ export interface Produit {
   title: string;
   slug: string;
   price: string;
+  /** Ventes flash : prix barré actif (null = pas de promo). */
+  prix_promo?: string | null;
+  /** Ventes flash : fin de la promo (null = sans échéance). */
+  fin_promo?: string | null;
   etat: string;
   stock: number;
   is_available: boolean;
@@ -104,6 +108,8 @@ export interface ArticlePanier {
   produit_id: number;
   titre: string;
   prix_unitaire: number;
+  /** Ventes flash : le prix normal, affiché barré (null si pas de promo). */
+  prix_barre: number | null;
   quantite: number;
   sous_total: number;
   stock_disponible: number;
@@ -139,9 +145,12 @@ export interface Commande {
   telephone: string;
   note: string;
   total: number;
+  /** Coupons : trace lisible de la remise appliquée (Niveau 2). */
+  coupon_code?: string | null;
+  remise?: number | string;
   created_at: string;
   lignes: LigneCommande[];
- 
+
   paiement_actif?: PaiementActif | null;
 }
 
@@ -547,4 +556,33 @@ export interface ResultatSignalements {
   next: string | null;
   previous: string | null;
   results: SignalementAdmin[];
+}
+
+
+// --- Coupons & ventes flash (feuille de route Niveau 2) ----------------------
+
+/** Un coupon, vu par son émetteur (vendeur / admin). */
+export interface Coupon {
+  id: number;
+  code: string;
+  remise_percent: number;
+  plafond_fcfa: string | null;
+  expire_le: string;
+  limite_globale: number | null;
+  limite_par_utilisateur: number;
+  nb_utilisations: number;
+  is_active: boolean;
+  boutique: number | null;
+  boutique_nom: string | null;
+  created_at: string;
+}
+
+/** Aperçu de remise renvoyé par POST /coupons/verifier/. */
+export interface ApercuCoupon {
+  code: string;
+  boutique: string | null;
+  remise_percent: number;
+  remise: string;
+  sous_total: string;
+  total_apres: string;
 }

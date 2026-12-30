@@ -12,9 +12,12 @@ import {
   archiverProduit,
   changerStatutProduit,
   creerBoutique,
+  creerCoupon,
   creerProduit,
+  desactiverCoupon,
   listerCategories,
   maBoutique,
+  mesCoupons,
   mesProduits,
   modifierBoutique,
   tableauDeBord,
@@ -149,4 +152,31 @@ export function useArchiverProduit() {
       void client.invalidateQueries({ queryKey: CLE_TABLEAU_BORD });
     },
   });
+}
+
+// --- Coupons (feuille de route Niveau 2) ------------------------------------
+
+export const CLE_COUPONS = ["coupons"] as const;
+
+/** Les codes promo de MA boutique (+ mutation de création). */
+export function useCouponsVendeur() {
+  const client = useQueryClient();
+  const liste = useQuery({
+    queryKey: CLE_COUPONS,
+    queryFn: mesCoupons,
+    retry: false,
+  });
+  const creer = useMutation({
+    mutationFn: creerCoupon,
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: CLE_COUPONS });
+    },
+  });
+  const desactiver = useMutation({
+    mutationFn: desactiverCoupon,
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: CLE_COUPONS });
+    },
+  });
+  return { liste, creer, desactiver, ...liste };
 }

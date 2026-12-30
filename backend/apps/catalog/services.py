@@ -118,3 +118,33 @@ def archiver_produit(produit):
     produit.is_available = False
     produit.save(update_fields=["statut", "is_available"])
     return produit
+
+
+def prix_effectif(produit, maintenant=None):
+    """Le prix à facturer AUJOURD'HUI (ventes flash).
+
+    Source unique de vérité : le panier, la commande et les compteurs
+    passent tous par ici (RG-01 — un seul endroit décide). Une promo
+    sans fin_promo reste active jusqu'à ce que le vendeur la retire ;
+    une promo expirée retombe sur le prix normal, toute seule.
+    """
+    from django.utils import timezone
+
+    maintenant = maintenant or timezone.now()
+    if produit.prix_promo and produit.prix_promo > 0 and (
+        produit.fin_promo is None or produit.fin_promo > maintenant
+    ):
+        return produit.prix_promo
+    return produit.price
+
+
+def promo_active(produit, maintenant=None):
+    """La vente flash de cette fiche est-elle active en ce moment ?"""
+    from django.utils import timezone
+
+    maintenant = maintenant or timezone.now()
+    return bool(
+        produit.prix_promo
+        and produit.prix_promo > 0
+        and (produit.fin_promo is None or produit.fin_promo > maintenant)
+    )

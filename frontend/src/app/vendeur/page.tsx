@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useProfil } from "@/hooks/useAuth";
 import { useMaBoutique, useMesProduits } from "@/hooks/useVendeur";
 import PanneauBoutique from "@/components/vendeur/PanneauBoutique";
+import PanneauCoupons from "@/components/vendeur/PanneauCoupons";
 import PanneauLivraisons from "@/components/vendeur/PanneauLivraisons";
 import PanneauLitiges from "@/components/vendeur/PanneauLitiges";
 import TableauDeBord from "@/components/vendeur/TableauDeBord";
@@ -185,16 +186,19 @@ export default function PageVendeur() {
               )}
             </section>
 
-            <section className="rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
-              <h2 className="text-lg font-extrabold text-marine-900">
-                Nouveau produit
-              </h2>
-              <p className="mt-1 text-xs leading-relaxed text-texte-doux">
-                Prix en FCFA, état, stock et photos — il est visible au
-                catalogue dès sa publication.
-              </p>
-              <FormulaireProduit />
-            </section>
+            <div className="space-y-6">
+              <section className="rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
+                <h2 className="text-lg font-extrabold text-marine-900">
+                  Nouveau produit
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-texte-doux">
+                  Prix en FCFA, état, stock et photos — il est visible au
+                  catalogue dès sa publication.
+                </p>
+                <FormulaireProduit />
+              </section>
+              <PanneauCoupons />
+            </div>
           </div>
         </div>
       ) : null}

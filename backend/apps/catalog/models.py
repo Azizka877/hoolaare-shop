@@ -62,6 +62,24 @@ class Product(models.Model):
         help_text="Synonymes séparés par des virgules : troupeau, troupeaux, animal…",
     )
     price = models.DecimalField("Prix (FCFA)", max_digits=12, decimal_places=2)
+    # Fonctionnalité « Coupons & ventes flash » : prix barré. Le prix
+    # EFFECTIF (utilisé par le panier et la commande, RG-01) est
+    # prix_promo quand la promotion est active, sinon price — voir
+    # apps.catalog.services.prix_effectif, source unique de vérité.
+    prix_promo = models.DecimalField(
+        "Prix promo (FCFA)",
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Prix barré de la vente flash — vide = pas de promo.",
+    )
+    fin_promo = models.DateTimeField(
+        "Fin de la promo",
+        null=True,
+        blank=True,
+        help_text="Date/heure de fin — la promo s'arrête toute seule.",
+    )
     etat = models.CharField("État", max_length=10, choices=Etat.choices, default=Etat.NEUF)
     stock = models.PositiveIntegerField("Quantité disponible", default=0)
     is_available = models.BooleanField("Disponible", default=True)

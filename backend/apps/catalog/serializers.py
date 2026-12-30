@@ -38,9 +38,10 @@ class ProduitListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Product
         fields = (
-            "id", "title", "slug", "price", "etat", "stock", "is_available",
-            "statut", "boutique", "categorie", "created_at", "medias",
-            "note_moyenne", "nb_avis","description", "mots_cles", "nb_vues",
+            "id", "title", "slug", "price", "prix_promo", "fin_promo", "etat",
+            "stock", "is_available", "statut", "boutique", "categorie",
+            "created_at", "medias", "note_moyenne", "nb_avis","description",
+            "mots_cles", "nb_vues",
         )
         
         extra_kwargs = {
@@ -72,14 +73,20 @@ class ProduitWriteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Product
-        fields = ("category", "title", "description", "price", "etat", "stock",
-                  "is_available", "statut")
+        fields = ("category", "title", "description", "price", "prix_promo",
+                  "fin_promo", "etat", "stock", "is_available", "statut")
         extra_kwargs = {
             "price": {"min_value": Decimal("0.01")},
             "description": {"required": False, "allow_blank": True, "default": ""},
             "stock": {"min_value": 0, "default": 0},
             "is_available": {"default": True},
             "statut": {"default": "brouillon"},
+            "prix_promo": {
+                "required": False,
+                "allow_null": True,
+                "min_value": Decimal("0.01"),
+            },
+            "fin_promo": {"required": False, "allow_null": True},
         }
 
     def validate_title(self, value):
@@ -87,3 +94,28 @@ class ProduitWriteSerializer(serializers.ModelSerializer):
 
     def validate_description(self, value):
         return nettoyer_texte(value, longueur_max=2000)
+
+    def validate(self, donnees):
+        """Ventes flash : la promo doit être cohérente — moins chère que
+        le prix normal, et si une fin est donnée elle doit être dans le
+        futur (une fin déjà passée ne peut qu'être un oubli du
+        vendeur)."""
+        prix = donnees.get("price", getattr(self.instance, "price", None))
+        promo = donnees.get("prix_promo", None)
+        if promo is None and self.instance is not None and "prix_promo" not in donnees:
+            promo = self.instance.prix_promo
+        if promo is not None and prix is not None and promo >= prix:
+            raise serializers.ValidationError(
+                "Le prix promo doit être inférieur au prix normal."
+            )
+        fin = donnees.get("fin_promo", None)
+        if fin is None and self.instance is not None and "fin_promo" not in donnees:
+            fin = self.instance.fin_promo
+        if promo and fin:
+            from django.utils import timezone
+
+            if fin <= timezone.now():
+                raise serializers.ValidationError(
+                    "La date de fin de promo doit être dans le futur."
+                )
+        return donnees

@@ -17,7 +17,8 @@ import {
   usePasserCommande,
   useRetirerArticlePanier,
 } from "@/hooks/usePanier";
-import { urlMedia } from "@/lib/api";
+import { urlMedia, verifierCoupon } from "@/lib/api";
+import type { ApercuCoupon } from "@/types";
 import { formatFCFA } from "@/lib/format";
 import Image from "next/image";
 
@@ -33,6 +34,12 @@ export default function PagePanier() {
   const [telephone, setTelephone] = useState("");
   const [note, setNote] = useState("");
   const [erreurForm, setErreurForm] = useState("");
+  // Coupons : aperçu de remise vérifié côté backend (RG-01 — la
+  // commande revalide tout au moment T).
+  const [codePromo, setCodePromo] = useState("");
+  const [apercu, setApercu] = useState<ApercuCoupon | null>(null);
+  const [erreurCoupon, setErreurCoupon] = useState("");
+  const [verifEnCours, setVerifEnCours] = useState(false);
 
   const panier = panierQ.data ?? null;
   const articles = panier?.articles ?? [];
@@ -49,6 +56,23 @@ export default function PagePanier() {
     return "";
   }
 
+  async function appliquerCoupon() {
+    if (!codePromo.trim()) return;
+    setErreurCoupon("");
+    setVerifEnCours(true);
+    try {
+      const resultat = await verifierCoupon(codePromo.trim());
+      setApercu(resultat);
+    } catch (erreur) {
+      setApercu(null);
+      setErreurCoupon(
+        erreur instanceof Error ? erreur.message : "Code invalide.",
+      );
+    } finally {
+      setVerifEnCours(false);
+    }
+  }
+
   function commander(e: React.FormEvent) {
     e.preventDefault();
     const erreur = valider();
@@ -59,12 +83,18 @@ export default function PagePanier() {
         adresse: adresse.trim(),
         telephone: telephone.trim(),
         note: note.trim(),
+        code_coupon: apercu?.code ?? "",
       },
       {
         onSuccess: (commande) => {
           // Lot 8 : étape 2 du parcours — la commande créée attend son
           // paiement protégé (RG-08 : commande ≠ paiement).
           router.push("/paiement/" + encodeURIComponent(commande.reference));
+        },
+        onError: () => {
+          // Le code a peut-être expiré entre l'aperçu et la commande :
+          // on repart d'un état propre.
+          setApercu(null);
         },
       },
     );
@@ -290,9 +320,70 @@ export default function PagePanier() {
               <div className="flex justify-between">
                 <span className="text-texte-doux">Total</span>
                 <span className="font-extrabold text-marine-900">
-                  {formatFCFA(panier?.total ?? 0)}
+                  {formatFCFA(
+                    apercu ? Number(apercu.sous_total) : panier?.total ?? 0,
+                  )}
                 </span>
               </div>
+              {apercu ? (
+                <>
+                  <div className="flex justify-between text-sarcelle-700">
+                    <span className="font-bold">
+                      Code {apercu.code} (−{apercu.remise_percent} %)
+                      {apercu.boutique ? ` · ${apercu.boutique}` : ""}
+                    </span>
+                    <span className="font-extrabold">
+                      −{formatFCFA(apercu.remise)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between border-t border-bordure pt-1.5">
+                    <span className="font-bold text-marine-900">
+                      Total à payer
+                    </span>
+                    <span className="font-extrabold text-sarcelle-700">
+                      {formatFCFA(apercu.total_apres)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setApercu(null);
+                      setCodePromo("");
+                    }}
+                    className="text-[11px] font-bold text-texte-doux underline hover:text-marine-700"
+                  >
+                    Retirer le code promo
+                  </button>
+                </>
+              ) : (
+                <div className="pt-1">
+                  <div className="flex gap-2">
+                    <input
+                      value={codePromo}
+                      onChange={(e) => setCodePromo(e.target.value.toUpperCase())}
+                      placeholder="Code promo (ex : PROMO10)"
+                      aria-label="Code promo"
+                      className="min-w-0 flex-1 rounded-xl border border-bordure bg-white px-3 py-2 text-xs font-bold uppercase tracking-wide text-marine-900 placeholder:font-medium placeholder:normal-case placeholder:tracking-normal placeholder:text-texte-doux/60 focus:border-sarcelle-600 focus:outline-none focus:ring-4 focus:ring-sarcelle-600/15"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void appliquerCoupon()}
+                      disabled={verifEnCours || !codePromo.trim()}
+                      className="shrink-0 rounded-xl border border-sarcelle-600 bg-white px-3 py-2 text-xs font-extrabold text-sarcelle-700 transition hover:bg-sarcelle-50 disabled:opacity-50"
+                    >
+                      {verifEnCours ? "…" : "Appliquer"}
+                    </button>
+                  </div>
+                  {erreurCoupon ? (
+                    <p
+                      role="alert"
+                      className="mt-1.5 text-[11px] font-semibold leading-snug text-red-600"
+                    >
+                      {erreurCoupon}
+                    </p>
+                  ) : null}
+                </div>
+              )}
               <p className="pt-1 text-[11px] leading-snug text-texte-doux">
                 Paiement protégé : les fonds restent bloqués jusqu&apos;à la
                 livraison confirmée (étape 2).

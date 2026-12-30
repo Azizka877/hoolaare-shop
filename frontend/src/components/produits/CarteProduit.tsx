@@ -13,9 +13,21 @@ function premiereImage(medias?: MediaProduit[]): string | null {
   return urlMedia(image ? image.file : null);
 }
 
+/** Ventes flash : la promo active de cette fiche, calculée à l'affichage
+ * (prix + pourcentage entier) — null dès qu'elle a expiré. */
+function promoActive(produit: Produit): { prix: string; pourcent: number } | null {
+  if (!produit.prix_promo) return null;
+  if (produit.fin_promo && new Date(produit.fin_promo) <= new Date()) return null;
+  const prix = Number(produit.prix_promo);
+  const normal = Number(produit.price);
+  if (!prix || !normal || prix >= normal) return null;
+  return { prix: produit.prix_promo, pourcent: Math.round((1 - prix / normal) * 100) };
+}
+
 export default function CarteProduit({ produit }: { produit: Produit }) {
   const image = premiereImage(produit.medias);
   const epuise = !produit.is_available || produit.stock === 0;
+  const promo = promoActive(produit);
 
   return (
     <Link
@@ -67,9 +79,25 @@ export default function CarteProduit({ produit }: { produit: Produit }) {
         <h3 className="line-clamp-2 text-sm font-bold leading-snug text-marine-900">
           {produit.title}
         </h3>
-        <p className="pt-1 text-lg font-extrabold text-marine-700">
-          {formatFCFA(produit.price)}
-        </p>
+        {/* Ventes flash : prix barré + badge remise — la promo expirée
+            retombe toute seule sur le prix normal. */}
+        {promo ? (
+          <p className="flex flex-wrap items-baseline gap-1.5 pt-1">
+            <span className="text-lg font-extrabold text-sarcelle-700">
+              {formatFCFA(promo.prix)}
+            </span>
+            <span className="text-xs font-semibold text-texte-doux line-through">
+              {formatFCFA(produit.price)}
+            </span>
+            <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-extrabold text-red-600">
+              −{promo.pourcent} %
+            </span>
+          </p>
+        ) : (
+          <p className="pt-1 text-lg font-extrabold text-marine-700">
+            {formatFCFA(produit.price)}
+          </p>
+        )}
         {/* Lot 19 — note du produit (agrégat backend, RG-01) */}
         {produit.nb_avis ? (
           <p className="flex items-center gap-1 text-xs font-bold text-marine-700">

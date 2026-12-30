@@ -22,6 +22,8 @@ import type {
   MessageChat,
   MotifSignalement,
   NotificationItem,
+  ApercuCoupon,
+  Coupon,
   Paiement,
   Panier,
   PieceLitige,
@@ -40,12 +42,14 @@ import type {
 
 export type {
   AbonnementItem,
+  ApercuCoupon,
   AvisItem,
   Boutique,
   BoutiqueSuivie,
   Categorie,
   CibleSignalement,
   CodeRemise,
+  Coupon,
   Commande,
   CommandeAExpedier,
   Conversation,
@@ -443,6 +447,10 @@ export interface DonneesProduit {
   etat: "neuf" | "occasion";
   stock: number;
   statut: "brouillon" | "publie";
+  /** Ventes flash : prix barré (null = pas de promo). */
+  prix_promo?: string | null;
+  /** Ventes flash : fin de la promo (ISO) — null = sans échéance. */
+  fin_promo?: string | null;
 }
 
 export async function creerProduit(donnees: DonneesProduit): Promise<Produit> {
@@ -525,6 +533,8 @@ export interface DonneesCommande {
   adresse: string;
   telephone: string;
   note?: string;
+  /** Coupons : intention seulement — le backend revalide tout (RG-01). */
+  code_coupon?: string;
 }
 
 /** RG-01 : le contenu de la commande vient du panier côté backend —
@@ -1063,4 +1073,40 @@ export async function trancherSignalement(
     method: "POST",
     body: JSON.stringify({ action, decision_motif: decisionMotif }),
   });
+}
+// --- Coupons & ventes flash (feuille de route Niveau 2) ----------------------
+
+/** Aperçu de la remise d'un code sur MON panier actuel (RG-01 : la
+ * commande revalide tout — ceci n'est qu'un affichage). */
+export async function verifierCoupon(code: string): Promise<ApercuCoupon> {
+  return apiJson<ApercuCoupon>("/coupons/verifier/", {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
+}
+
+/** Mes codes promo boutique (vendeur émetteur). */
+export async function mesCoupons(): Promise<Coupon[]> {
+  return apiJson<Coupon[]>("/coupons/");
+}
+
+/** Crée un code pour MA boutique (le backend impose la boutique,
+ * jamais confiance au client). */
+export async function creerCoupon(donnees: {
+  code: string;
+  remise_percent: number;
+  plafond_fcfa?: string | null;
+  expire_le: string;
+  limite_globale?: number | null;
+  limite_par_utilisateur?: number;
+}): Promise<Coupon> {
+  return apiJson<Coupon>("/coupons/", {
+    method: "POST",
+    body: JSON.stringify(donnees),
+  });
+}
+
+/** Stoppe un code (idempotent — réservé à l'émetteur ou à un admin). */
+export async function desactiverCoupon(id: number): Promise<Coupon> {
+  return apiJson<Coupon>(`/coupons/${id}/desactiver/`, { method: "POST" });
 }
