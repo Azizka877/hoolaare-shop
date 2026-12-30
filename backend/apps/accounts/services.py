@@ -242,3 +242,35 @@ def decision_verification(profil_vendeur, action, motif=""):
     else:
         raise ValueError("Action inconnue : " + str(action))
     return profil_vendeur
+
+
+
+
+
+# --- SEC-006 (audit 2026-12) : révocation des sessions ----------------------
+
+def revoquer_sessions(utilisateur) -> int:
+    """Blackliste TOUS les refresh tokens actifs d'un compte (SEC-006).
+
+    Appelé au changement de mot de passe (un token volé ne survit pas à
+    la reprise du compte par son propriétaire) et à la suppression du
+    compte (les sessions mortes ne doivent pas traîner).
+
+    La blacklist simplejwt peut être indisponible (app non installée,
+    table non migrée) : on n'empêche JAMAIS l'opération principale — le
+    mot de passe ou la suppression primem. Retourne le nombre de jetons
+    révoqués (0 si la blacklist est absente), utile en logs et en tests.
+    """
+    try:
+        from rest_framework_simplejwt.token_blacklist.models import (
+            BlacklistedToken,
+            OutstandingToken,
+        )
+
+        total = 0
+        for jeton in OutstandingToken.objects.filter(user=utilisateur):
+            _, cree = BlacklistedToken.objects.get_or_create(token=jeton)
+            total += int(cree)
+        return total
+    except Exception:  # noqa: BLE001 — blacklist absente : l'opération prime
+        return 0

@@ -19,6 +19,7 @@ class Notification(models.Model):
         NOUVEAU_MESSAGE = "nouveau_message", "Nouveau message"
         MAJ_COMMANDE = "maj_commande", "Mise à jour de commande"
         NOUVEAU_LITIGE = "nouveau_litige", "Litige ouvert"
+        NOUVEAU_PRODUIT = "nouveau_produit", "Nouveauté boutique"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

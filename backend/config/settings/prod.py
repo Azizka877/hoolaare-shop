@@ -76,3 +76,20 @@ if os.environ.get("MEDIA_BACKEND", "") == "s3":
         # Les URL absolues des médias (https://domaine/produits/…) viennent
         # du storage ; MEDIA_URL n'est utile qu'aux chemins relatifs.
         MEDIA_URL = "https://" + _domaine + "/"
+
+# --- Paiement : le mode simulation est INTERDIT en production ---------------
+# SEC-010 (audit 2026-12) : en mode « simulation », l'endpoint
+# /payments/<id>/simulation/ permet à tout acheteur de « payer » une
+# commande sans argent réel. Un refus explicite au démarrage vaut mieux
+# qu'une ouverture accidentelle au public.
+if (
+    os.environ.get("PAYDUNYA_MODE", "simulation") == "simulation"
+    and os.environ.get("AUTORISER_PAIEMENT_SIMULATION", "") != "true"
+):
+    raise RuntimeError(
+        "PAYDUNYA_MODE=simulation est interdit en production "
+        "(tout acheteur pourrait « payer » gratuitement). "
+        "Utilisez PAYDUNYA_MODE=test (sandbox) ou live, "
+        "ou définissez AUTORISER_PAIEMENT_SIMULATION=true explicitement "
+        "pour un environnement de démonstration assumé."
+    )

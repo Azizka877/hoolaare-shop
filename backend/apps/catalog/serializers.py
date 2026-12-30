@@ -2,6 +2,8 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from apps.core.validation import nettoyer_texte
+
 from .models import Category, Product, ProductMedia
 
 
@@ -61,7 +63,12 @@ class ProduitDetailSerializer(ProduitListSerializer):
 
 
 class ProduitWriteSerializer(serializers.ModelSerializer):
-    """Entrée de création/modification. La boutique est déduite du vendeur."""
+    """Entrée de création/modification. La boutique est déduite du vendeur.
+
+    SEC-002 (audit 2026-12) : les champs libres sont nettoyés via
+    nettoyer_texte() — on ne stocke jamais de HTML, quel que soit le
+    client qui lira ces données un jour (e-mail, back-office, app mobile).
+    """
 
     class Meta:
         model = Product
@@ -74,3 +81,9 @@ class ProduitWriteSerializer(serializers.ModelSerializer):
             "is_available": {"default": True},
             "statut": {"default": "brouillon"},
         }
+
+    def validate_title(self, value):
+        return nettoyer_texte(value, longueur_max=200)
+
+    def validate_description(self, value):
+        return nettoyer_texte(value, longueur_max=2000)

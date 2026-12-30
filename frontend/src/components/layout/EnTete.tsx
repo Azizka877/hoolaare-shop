@@ -80,6 +80,7 @@ export default function EnTete() {
   ];
   if (estConnecte) {
     liens.push({ href: "/commandes", libelle: "Mes commandes" });
+    liens.push({ href: "/favoris", libelle: "Favoris" });
   }
   if (utilisateur?.role === "vendeur") {
     liens.push({ href: "/vendeur", libelle: "Espace vendeur" });
@@ -179,6 +180,26 @@ export default function EnTete() {
                   </svg>
                   {nbArticles > 0 ? badgeCompteur(nbArticles) : null}
                 </Link>
+                                {/* Lot 40 — favoris : la wishlist et les boutiques suivies */}
+                <Link
+                  href="/favoris"
+                  className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
+                  aria-label="Mes favoris"
+                  title="Mes favoris"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-5 w-5"
+                    aria-hidden="true"
+                  >
+                    <path d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
+                  </svg>
+                </Link>
                 {/* Messages — icône enveloppe à badge de non-lus (lot 18) */}
                 <Link
                   href="/messages"
@@ -206,9 +227,7 @@ export default function EnTete() {
                   {nbNonLus > 0 ? badgeCompteur(nbNonLus) : null}
                 </Link>
                 <PopoverNotifications />
-                {/* Lot 22 — le nom reste affiché (il identifie le compte
-                  connecté avant la déconnexion et porte le badge de
-                  rôle) ; une infobulle explicite le survol. */}
+              
                 <span
                   className="flex min-w-0 items-center gap-2 rounded-lg bg-white/10 py-1 pl-1 pr-3"
                   title={
@@ -229,9 +248,7 @@ export default function EnTete() {
                     {LIBELLES_ROLE[utilisateur.role] ?? utilisateur.role}
                   </span>
                 </span>
-                {/* Lot 22 — déconnexion : icône au libellé texte (même
-                  gabarit que panier / enveloppe). aria-label + title
-                  gardent l'action claire pour l'écran et la souris. */}
+               
                 <button
                   onClick={deconnecter}
                   className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
@@ -365,6 +382,17 @@ export default function EnTete() {
                   className={CLASSES_LIEN(chemin === "/messages")}
                 >
                   Messages {nbNonLus > 0 ? "(" + nbNonLus + ")" : ""}
+                </Link>
+                
+              ) : null}
+                            {/* Lot 40 — favoris joignables sur mobile via le menu */}
+              {estConnecte ? (
+                <Link
+                  href="/favoris"
+                  onClick={() => setMenuOuvert(false)}
+                  className={CLASSES_LIEN(chemin === "/favoris")}
+                >
+                  Mes favoris
                 </Link>
               ) : null}
             </nav>

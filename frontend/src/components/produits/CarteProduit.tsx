@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import BoutonFavori from "@/components/produits/BoutonFavori";
 import { urlMedia } from "@/lib/api";
 import { formatFCFA } from "@/lib/format";
 import type { MediaProduit, Produit } from "@/types";
@@ -56,6 +57,7 @@ export default function CarteProduit({ produit }: { produit: Produit }) {
             Épuisé
           </span>
         ) : null}
+        <BoutonFavori produitId={produit.id} />
       </div>
 
       <div className="flex flex-1 flex-col gap-1.5 p-4">

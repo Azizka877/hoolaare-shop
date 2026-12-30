@@ -1,13 +1,5 @@
 "use client";
 
-// Lot 7 + 8 + 12 — fiche produit publique (CDC §6 : photos, description,
-// caractéristiques, état, prix, quantité disponible, boutique, conditions
-// de livraison et retours). Le prix et le stock viennent TOUJOURS du
-// backend (RG-01). Deux appels à l'action : « Ajouter au panier » (le
-// panier se remplit) et « Acheter maintenant » (panier puis paiement
-// protégé). Lot 12 : le widget de chat est monté ici — le visiteur pose
-// ses questions au vendeur sans quitter l'annonce ; ?chat=1&avec=<id>
-// ouvre directement la conversation (arrivée depuis /messages).
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -15,6 +7,8 @@ import { Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
 import ChatWidget from "@/components/chat/ChatWidget";
+import BoutonFavori from "@/components/produits/BoutonFavori";
+import BoutonCoeur from "@/components/produits/BoutonCoeur";
 import SectionAvis from "@/components/produits/SectionAvis";
 import { apiJson, ErreurApi, urlMedia } from "@/lib/api";
 import { formatFCFA } from "@/lib/format";
@@ -31,9 +25,7 @@ async function chargerProduit(id: string): Promise<Produit | null> {
   }
 }
 
-// Next 16 (cacheComponents) : useParams et useSearchParams exigent une
-// frontière Suspense pour le prerender — le contenu réel est dans
-// ContenuFiche.
+
 export default function PageFicheProduit() {
   return (
     <Suspense
@@ -56,9 +48,7 @@ function ContenuFiche() {
   const [quantite, setQuantite] = useState(1);
   const [achatDirect, setAchatDirect] = useState(false);
 
-  // Lot 12 — deep-link depuis /messages : ?chat=1 ouvre le widget,
-  // ?avec=<id> cible l'acheteur concerné (côté vendeur). Un ?avec=
-  // forgé ou non numérique est simplement ignoré.
+  
   const ouvrirChat = paramsRecherche.get("chat") === "1";
   const avecIdBrut = Number(paramsRecherche.get("avec"));
   const avecId =
@@ -82,8 +72,7 @@ function ContenuFiche() {
       { produitId: produit.id, quantite: quantite },
       {
         onSuccess: () => {
-          // « Acheter maintenant » : on saute directement à l'étape 1
-          // du parcours (panier) pour confirmer puis payer (étape 2).
+          
           if (acheterMaintenant) router.push("/panier");
         },
       },
@@ -91,8 +80,7 @@ function ContenuFiche() {
   }
 
   const medias = produit?.medias ?? [];
-  // Média affiché dans le grand cadre : photo OU vidéo, sélectionnable via
-  // les vignettes.useState appelé AVANT tout return anticipé (règle hooks).
+ 
   const [indexMediaActif, setIndexMediaActif] = useState(0);
   const mediaActif = medias[indexMediaActif] ?? medias[0] ?? null;
   const urlMediaActif = mediaActif ? urlMedia(mediaActif.file) : null;
@@ -263,9 +251,12 @@ function ContenuFiche() {
                 </span>
               ) : null}
             </div>
-            <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight text-marine-900 sm:text-3xl">
-              {produit.title}
-            </h1>
+            <div className="mt-2.5 flex items-start justify-between gap-3">
+              <h1 className="text-2xl font-extrabold tracking-tight text-marine-900 sm:text-3xl">
+                {produit.title}
+              </h1>
+              <BoutonCoeur produitId={produit.id} />
+            </div>
             <p className="mt-1.5 flex items-center gap-1.5 text-sm text-texte-doux">
               <svg
                 viewBox="0 0 24 24"
@@ -488,6 +479,9 @@ function ContenuFiche() {
                       ? "Vers mon panier…"
                       : "Acheter maintenant"}
                   </button>
+                  <div className="sm:col-span-2">
+                    <BoutonFavori produitId={produit.id} variante="fiche" />
+                  </div>
                 </div>
                 {ajoute && !achatDirect ? (
                   <div className="mt-3">
@@ -516,18 +510,14 @@ function ContenuFiche() {
         </div>
       </div>
 
-      {/* Lot 19 — avis vérifiés (CDC §16 « Review », RG-09) : la
-          section gère ses propres requêtes ; la moyenne affichée
-          vient de l'agrégat backend (RG-01). */}
+      
       <SectionAvis
         produitId={produit.id}
         moyenne={produit.note_moyenne ?? null}
         nbAvis={produit.nb_avis ?? 0}
       />
 
-      {/* Lot 12 — chat acheteur ↔ vendeur (échanges internes, CDC §12).
-          ?chat=1&avec=<id> ouvre la conversation directement (arrivée
-          depuis la page /messages, côté vendeur comme côté acheteur). */}
+     
       <ChatWidget
         produitId={produit.id}
         titreProduit={produit.title}

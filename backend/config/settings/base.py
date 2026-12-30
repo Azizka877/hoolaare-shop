@@ -1,5 +1,6 @@
 """Paramètres communs à tous les environnements Hoolaare Shop."""
 import os
+from datetime import timedelta
 from pathlib import Path
 
 # backend/ — trois niveaux au-dessus (config/settings/base.py)
@@ -13,6 +14,22 @@ SECRET_KEY = os.environ.get(
 DEBUG = False
 ALLOWED_HOSTS = []
 
+
+_REDIS_URL = os.environ.get("REDIS_URL", "").strip()
+CACHES = {
+    "default": (
+        {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": _REDIS_URL,
+        }
+        if _REDIS_URL
+        else {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "hoolaare-default",
+        }
+    )
+}
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -25,6 +42,7 @@ INSTALLED_APPS = [
     # Tiers
     "rest_framework",
     "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",  # SEC-006 : révocation des sessions
     "corsheaders",
     "django_filters",
     "drf_spectacular",
@@ -38,12 +56,11 @@ INSTALLED_APPS = [
     "apps.shipments",
     "apps.disputes",
     "apps.notifications",
-    # Lot 12 — échanges internes acheteur ↔ vendeur (CDC §12)
     "apps.chat",
-    # Lot 15 — console d'administration (CDC §9 : vue d'ensemble RG-10)
     "apps.adminconsole",
-    # Lot 19 — avis vérifiés (CDC §16 « Review », RG-09)
+   
     "apps.reviews",
+    "apps.favorites",
 ]
 
 MIDDLEWARE = [
@@ -125,6 +142,19 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Marketplace de confiance au Sénégal — API v1",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+}
+
+# --- JWT (SEC-006, audit 2026-12) --------------------------------------------
+# Rotation + blacklist : un refresh token n'est utilisable qu'UNE fois, et
+# tout refresh peut être révoqué serveur (changement de mot de passe,
+# suppression de compte). L'access token reste court.
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+    "UPDATE_LAST_LOGIN": True,
+    "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
 LANGUAGE_CODE = "fr-fr"

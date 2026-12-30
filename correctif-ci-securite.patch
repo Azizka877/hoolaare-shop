@@ -1,0 +1,40 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 6d4f3a1..d0402ac 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -58,6 +58,22 @@ jobs:
+       - name: Suite de tests (séquestre, OTP, reversement…)
+         run: python manage.py test apps --verbosity 1
+ 
++      # --- Audit 2026-12 (SEC-012) : contrôles sécurité en CI ---------------
++      - name: Audit des dépendances Python (pip-audit)
++        run: pip install pip-audit && pip-audit -r requirements/base.txt
++        continue-on-error: true  # signalé sans bloquer dans un 1er temps
++
++  gitleaks:
++    name: Sécurité — scan de secrets (gitleaks)
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          fetch-depth: 0
++      - uses: gitleaks/gitleaks-action@v2
++        env:
++          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
++
+   frontend:
+     name: Frontend — TypeScript strict + ESLint
+     runs-on: ubuntu-latest
+@@ -89,4 +105,9 @@ jobs:
+         run: pnpm exec tsc --noEmit
+ 
+       - name: Lint ESLint
+-        run: pnpm lint
+\ No newline at end of file
++        run: pnpm lint
++
++      # --- Audit 2026-12 (SEC-012) : dépendances frontend -------------------
++      - name: Audit des dépendances (pnpm audit)
++        run: pnpm audit --prod --audit-level high
++        continue-on-error: true  # signalé sans bloquer dans un 1er temps
+\ No newline at end of file

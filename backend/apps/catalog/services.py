@@ -1,7 +1,70 @@
+import os
+
 from django.core.exceptions import ValidationError
 from django.utils.text import slugify
 
 from .models import Product, ProductMedia
+
+# --- Sécurité (audit 2026-12, SEC-003) : validation stricte des médias ---
+# Liste blanche d'extensions + signature binaire + décodage réel (Pillow).
+# Interdit en particulier .html / .svg / .php, qui seraient servis inline
+# depuis le bucket de médias (XSS stocké + hébergement de contenus actifs).
+EXTENSIONS_IMAGE = frozenset({".jpg", ".jpeg", ".png", ".webp"})
+EXTENSIONS_VIDEO = frozenset({".mp4", ".webm", ".mov"})
+TAILLE_MEDIA_MAX_MO = 5
+
+
+def valider_fichier_media(fichier, media_type):
+    """Valide un média AVANT stockage (SEC-003) : extension listée, taille
+    plafonnée, signature binaire cohérente, décodage réel des images.
+    Lève ValidationError — jamais d'exception brute vers le client."""
+    if fichier is None or not getattr(fichier, "name", ""):
+        raise ValidationError("Aucun fichier reçu.")
+    extension = os.path.splitext(fichier.name)[1].lower()
+    if fichier.size > TAILLE_MEDIA_MAX_MO * 1024 * 1024:
+        raise ValidationError(
+            f"Fichier trop volumineux (maximum {TAILLE_MEDIA_MAX_MO} Mo)."
+        )
+    if fichier.size == 0:
+        raise ValidationError("Fichier vide.")
+    if media_type == "video":
+        if extension not in EXTENSIONS_VIDEO:
+            raise ValidationError(
+                "Vidéo non supportée — MP4 / WebM / MOV uniquement."
+            )
+        fichier.seek(0)
+        tete = fichier.read(16)
+        fichier.seek(0)
+        if extension == ".mp4" and tete[4:8] != b"ftyp":
+            raise ValidationError("Le contenu du fichier n'est pas une vidéo MP4.")
+        if extension == ".webm" and not tete.startswith(b"\x1aE\xdf\xa3"):
+            raise ValidationError("Le contenu du fichier n'est pas une vidéo WebM.")
+        return
+    # media_type == "image"
+    if extension not in EXTENSIONS_IMAGE:
+        raise ValidationError(
+            "Image non supportée — JPG / JPEG / PNG / WebP uniquement."
+        )
+    fichier.seek(0)
+    tete = fichier.read(16)
+    fichier.seek(0)
+    signature_ok = tete.startswith(b"\xff\xd8\xff") or tete.startswith(
+        b"\x89PNG\r\n\x1a\n"
+    )
+    if not signature_ok and extension == ".webp":
+        signature_ok = tete[:4] == b"RIFF" and tete[8:12] == b"WEBP"
+    if not signature_ok:
+        raise ValidationError("Le contenu du fichier n'est pas une image valide.")
+    from PIL import Image  # import local : Pillow déjà en dépendance
+
+    try:
+        with Image.open(fichier) as image:
+            image.verify()
+    except Exception as erreur:  # noqa: BLE001 — toute erreur = refus
+        raise ValidationError(
+            "Le contenu du fichier n'est pas une image valide."
+        ) from erreur
+    fichier.seek(0)
 
 
 def creer_produit(boutique, *, category, title, price, description="", mots_cles="",
@@ -33,11 +96,17 @@ def creer_produit(boutique, *, category, title, price, description="", mots_cles
 
 
 def ajouter_media(produit, *, file, media_type="image", position=0, metadata=None):
-    """Ajoute une photo/vidéo à la fiche produit (CDC : photos obligatoires)."""
+    """Ajoute une photo/vidéo à la fiche produit (CDC : photos obligatoires).
+
+    SEC-003 : le fichier est VALIDÉ (extension + signature + décodage) avant
+    tout stockage — un .html/.svg/.php renommé ne passe jamais.
+    """
+    media_type = media_type if media_type in ("image", "video") else "image"
+    valider_fichier_media(file, media_type)
     return ProductMedia.objects.create(
         product=produit,
         file=file,
-        media_type=media_type if media_type in ("image", "video") else "image",
+        media_type=media_type,
         position=max(0, int(position)),
         metadata=metadata or {},
     )
