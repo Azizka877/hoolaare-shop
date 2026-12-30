@@ -1,21 +1,16 @@
 "use client";
 
-
-
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   basculerAbonnement,
   basculerFavori,
   ErreurApi,
   listerAbonnements,
-  listerFavoris,
   resumeFavoris,
   mesBoutiquesSuivies,
   mesFavoris,
   obtenirAccess,
 } from "@/lib/api";
-
-
 
 /** Clé du résumé — partagée par toutes les pages (cartes, boutiques). */
 export const CLE_RESUME_FAVORIS = ["favoris", "resume"] as const;
@@ -33,8 +28,6 @@ export function useResumeFavoris(actif: boolean) {
   });
 }
 
-
-
 /** Les boutiques suivies (page /favoris). */
 export function useAbonnements(actif: boolean) {
   return useQuery({
@@ -44,8 +37,6 @@ export function useAbonnements(actif: boolean) {
     retry: false,
   });
 }
-
-
 
 /** Bascule l'abonnement à une boutique (même mécanique optimiste). */
 export function useBasculerAbonnement() {
@@ -84,14 +75,6 @@ export function messageErreurFavori(erreur: unknown): string {
   if (erreur instanceof ErreurApi) return erreur.message;
   return "Une erreur est survenue — réessayez.";
 }
-
-
-
-"use client";
-
-
-
-
 
 /** Clés de cache des favoris — exportées pour les pages. */
 export const CLE_FAVORIS = ["favoris"] as const;
@@ -134,5 +117,3 @@ export function useBasculerFavori() {
     },
   });
 }
-
-

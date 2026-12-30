@@ -926,6 +926,7 @@ export async function demanderVerificationVendeur(
 
 
 // --- Favoris et abonnements boutique (lot 40) ------------------------------
+// --- Favoris et abonnements boutique (lot 40) ------------------------------
 
 /** La wishlist du compte connecté (produits complets, gabarit catalogue). */
 export async function listerFavoris(): Promise<FavoriItem[]> {
@@ -937,10 +938,11 @@ export async function listerFavoris(): Promise<FavoriItem[]> {
 export async function basculerFavori(
   produitId: number,
 ): Promise<{ favori: boolean }> {
-  return apiJson<{ favori: boolean }>(
-    "/favoris/produits/" + produitId + "/bascule/",
-    { method: "POST" },
+  const donnees = await apiJson<{ favori: boolean; produit: number }>(
+    "/favorites/products/",
+    { method: "POST", body: JSON.stringify({ produit: produitId }) },
   );
+  return { favori: donnees.favori };
 }
 
 /** Les boutiques suivies (gabarit public, sans téléphone du vendeur). */
@@ -948,42 +950,36 @@ export async function listerAbonnements(): Promise<AbonnementItem[]> {
   return apiJson<AbonnementItem[]>("/favorites/stores/");
 }
 
-
-
 /** Les deux listes d'identifiants (cœurs + boutons « S'abonner »). */
 export async function resumeFavoris(): Promise<ResumeFavoris> {
   return apiJson<ResumeFavoris>("/favorites/resume/");
 }
 
-
-
 /** Mes produits favoris, les plus récents d'abord (null si visiteur). */
 export async function mesFavoris(): Promise<FavoriItem[]> {
-  return apiJson<FavoriItem[]>("/favoris/");
+  return apiJson<FavoriItem[]>("/favorites/products/");
 }
-
-
 
 /** Le produit est-il dans mes favoris ? (peinture du cœur de fiche). */
 export async function statutFavori(
   produitId: number,
 ): Promise<{ favori: boolean }> {
-  return apiJson<{ favori: boolean }>(
-    "/favoris/produits/" + produitId + "/statut/",
-  );
+  const resume = await apiJson<ResumeFavoris>("/favorites/resume/");
+  return { favori: resume.produits.includes(produitId) };
 }
 
 /** Mes boutiques suivies (null si visiteur). */
 export async function mesBoutiquesSuivies(): Promise<BoutiqueSuivie[]> {
-  return apiJson<BoutiqueSuivie[]>("/favoris/boutiques/");
+  return apiJson<BoutiqueSuivie[]>("/favorites/stores/");
 }
 
 /** Suivre / ne plus suivre une boutique (bascule idempotente). */
 export async function basculerAbonnement(
   boutiqueId: number,
 ): Promise<{ suivie: boolean }> {
-  return apiJson<{ suivie: boolean }>(
-    "/favoris/boutiques/" + boutiqueId + "/bascule/",
-    { method: "POST" },
+  const donnees = await apiJson<{ abonne: boolean; boutique: number }>(
+    "/favorites/stores/",
+    { method: "POST", body: JSON.stringify({ boutique: boutiqueId }) },
   );
+  return { suivie: donnees.abonne };
 }
