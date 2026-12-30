@@ -9,6 +9,7 @@ from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 
+from .models import Category, Product
 from .services import valider_fichier_media
 
 
@@ -89,3 +90,73 @@ class SanitisationProduitTests(TestCase):
         propre = nettoyer_texte(titre, longueur_max=200)
         self.assertNotIn("<img", propre)
         self.assertIn("T-shirt", propre)
+
+
+class MediaViaApiTests(TestCase):
+    """SEC-003 via l'API complète : fichier refusé = 400 PROPRE (pas 500),
+    fichier valide = 201. Régression du retest production 2026-12-30."""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from rest_framework.test import APIClient
+
+        from apps.stores.models import Store
+
+        User = get_user_model()
+        self.client_api = APIClient()
+        vendeur = User.objects.create_user(
+            username="vendeur_media_api", password="kR7#mQv2!zT9w", role="vendeur"
+        )
+        categorie = Category.objects.create(name="Test média", slug="test-media")
+        boutique = Store.objects.create(
+            seller=vendeur, name="Boutique média", slug="boutique-media",
+            statut="verifiee",
+        )
+        self.produit = Product.objects.create(
+            store=boutique, category=categorie, title="Produit média",
+            price=10, statut="publie",
+        )
+        reponse = self.client_api.post(
+            reverse("token-obtain"),
+            {"username": "vendeur_media_api", "password": "kR7#mQv2!zT9w"},
+            format="json",
+        )
+        self.client_api.credentials(
+            HTTP_AUTHORIZATION="Bearer " + reponse.json()["access"]
+        )
+        self.url = reverse("produit-media", args=[self.produit.pk])
+
+    def test_fichier_refuse_renvoie_400(self):
+        reponse = self.client_api.post(
+            self.url,
+            {
+                "file": SimpleUploadedFile(
+                    "mal.html", b"<html></html>", content_type="text/html"
+                ),
+                "media_type": "image",
+                "position": 0,
+            },
+            format="multipart",
+        )
+        self.assertEqual(reponse.status_code, 400)
+        self.assertEqual(
+            Product.objects.get(pk=self.produit.pk).media.count(), 0
+        )
+
+    def test_png_valide_renvoie_201(self):
+        reponse = self.client_api.post(
+            self.url,
+            {
+                "file": SimpleUploadedFile(
+                    "ok.png", _png_1px(), content_type="image/png"
+                ),
+                "media_type": "image",
+                "position": 0,
+            },
+            format="multipart",
+        )
+        self.assertEqual(reponse.status_code, 201)
+        self.assertEqual(
+            Product.objects.get(pk=self.produit.pk).media.count(), 1
+        )

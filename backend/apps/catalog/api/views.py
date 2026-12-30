@@ -203,7 +203,13 @@ class ProduitMediaCreateView(APIView):
             return Response({"detail": "Réservé au vendeur propriétaire."}, status=403)
         serializer = MediaSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        media = ajouter_media(produit, **serializer.validated_data)
+        # SEC-003 : la validation (extension/signature/Pillow) lève une
+        # ValidationError Django — DRF ne la traduit PAS seule : sans ce
+        # try/except, un fichier refusé produisait un 500 au lieu d'un 400.
+        try:
+            media = ajouter_media(produit, **serializer.validated_data)
+        except ValidationError as erreur:
+            return Response({"detail": "; ".join(erreur.messages)}, status=400)
         return Response(MediaSerializer(media).data, status=201)
 
 class MesProduitsView(generics.ListAPIView):
