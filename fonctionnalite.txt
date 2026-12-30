@@ -1,0 +1,61 @@
+J'ai passé en revu tout le code (les 11 apps backend, les 17 pages front, l'API) et fait un tour du marché. Voici le bilan : votre base est déjà très solide — panier, escrow PayDunya, livraison OTP, litiges, avis vérifiés, chat vocal, vérification vendeurs à 3 niveaux. C'est plus complet que la plupart des MVP. Ce qui suit est donc classé en 4 niveaux : quick wins (ce qui manque et se branche en quelques jours), standards de marketplace absents, game changers adaptés au Sénégal, et leviers business.
+
+Ce qui n'existe pas encore (confirmé par le code)
+Pas de favoris, pas de coupons/promos, pas de variantes, pas de signalements, pas de compteur de vues, pas de commission, pas d'email/SMS/push (la cloche in-app uniquement), pas de recommandations, pas d'analytics, pas de suivi de boutique.
+
+Niveau 1 — Quick wins (2 à 4 jours chacun, impact immédiat)
+Favoris / Wishlist — modèle Favori(user, produit) + AbonnementBoutique(user, boutique) (« suivre » une boutique, alerte nouveautés). C'est le premier réflexe de tout acheteur (Etsy, Jumia). Se branche à côté de Cart, un hook useFavoris.ts de plus côté front.
+
+Signalements (produit / boutique / avis) — modèle Signalement + file de modération dans adminconsole. Indispensable dès que le seed est public : une photo volée ou une arnaque doit pouvoir être signalée en 2 clics, sinon c'est WhatsApp direct et vous ne le saurez jamais.
+
+Suivi de stock automatique — Product.stock existe mais rien ne le décrémente. À la commande confirmée : décrément + passage auto en is_available=False à zéro + alerte rupture au vendeur. Tranche avec le problème classique de double vente.
+
+
+Compteur de vues + preuve sociale — un nb_vues incrémenté sur ProductDetail (« 234 vues », « 5 personnes regardent »), et côté vendeur dans le TableauDeBord. Coût quasi nul, effet psychologique énorme (TikTok Shop l'a prouvé).
+Dashboard analytics vendeur — ventes par jour/semaine, panier moyen, top produits, taux de litiges. Le TableauDeBord existe déjà, il ne lui manque que des vrais chiffres. Un vendeur qui voit ses chiffres revient ; un vendeur aveugle part vendre ailleurs.
+
+Produits similaires — « autres produits de la même catégorie/boutique » sur la fiche produit. Une requête annotée de plus, c'est le levier panier n°1.
+
+Niveau 2 — Standards de marketplace (1 à 2 semaines)
+Coupons & ventes flash — modèle Coupon (code, %, plafond, expiration, par boutique ou global) + prix barré / « -30% » / compte à rebours. Le champ price est unique aujourd'hui : ajouter un prix_promo nullable suffit pour le prix barré sans toucher à l'escrow.
+
+Variantes produit (taille, couleur) — votre Product est mono-référence. Pour le bazin brodé (S/M/L, bleu/rouge) le vendeur crée aujourd'hui 5 fiches. Une app variants ou des ProductVariante(stock, prix, attributs JSON).
+
+Notifications multicanal — la doc de votre app notifications le dit elle-même : « aucun email ». Brancher Brevo (email, tier gratuit) et surtout WhatsApp (voir niveau 3). Ajouter aussi les types manquants : avis reçu, paiement confirmé, produit vérifié…
+
+SEO — Next.js App Router est SSR-ready mais il manque : slugs uniques (Product.slug n'est toujours pas unique=True en modèle), sitemap.xml, balises Open Graph, JSON-LD produit (prix, stock, note) pour Google Shopping gratuit. Vos produits sont invisibles sur Google aujourd'hui.
+
+PWA installable — manifest + service worker. Au Sénégal la totalité du trafic est mobile et les données coûtent cher : une app installable qui se recharge instantanément, c'est un vrai avantage (et ça prépare les notifications push Web gratuit).
+
+Facture / reçu PDF — vous avez déjà recu_url PayDunya, mais une facture Hoolaare téléchargeable (WeasyPrint) rassure et sert aux professionnels.
+
+Vidéos produits — votre ProductMedia accepte déjà media_type="video" mais le formulaire vendeur ne propose qu'images. Une vidéo de 15 s d'un bazin vaut 10 photos (TikTok Shop a tout construit là-dessus).
+
+Niveau 3 — Game changers (différenciation, contexte sénégalais)
+« Barga » — négociation d'offre : le c'est le trésor culturel qu'aucun concurrent international n'a. Bouton « Faire une offre » → offre structurée dans le chat existant → vendeur accepte/refuse/contre-offre → prix négocié verrouillé 24 h. Votre Message est déjà rattaché au produit, il manque juste un payload JSON offre au message. C'est LE différenciant face à Jumia.
+
+WhatsApp Business Cloud API — canal roi au Sénégal, au-dessus de tout : notifications de commande sur WhatsApp (« Colis LIV-2026… en transit »), bouton « Commander via WhatsApp », réponses rapides vendeur. Gratuit en quantité suffisante au démarrage (conversations service).
+
+Achat sans compte (OTP SMS) — vous avez déjà otp_code + is_phone_verified sur le User, pensés pour la connexion par téléphone. Pousser le concept jusqu'au bout : commander avec juste un numéro + OTP reçu par SMS, sans créer de mot de passe. La réduction de friction la plus rentable possible sur mobile.
+
+Paiement direct Wave + QR code — PayDunya reste l'agrégateur, mais ajouter le QR code Wave à scanner sur la page de paiement, et à terme l'API directe Wave Business / Orange Money Web Payment (APIs publiques, moins de commission). Vos canaux Canal.WAVE/ORANGE_MONEY existent déjà, la structure est prête.
+
+Transporteurs tiers — le champ nom_transporteur est marqué « réservé » dans votre Livraison : le chantier est prévu. Brancher un livreur local (Yobante Express, Diass Delivery…) avec tarif par zone, puis points de retrait (relais de quartier — modèle très efficace ici, cf. Wari).
+
+IA sur le catalogue (peu coûteux, effet wow) :
+description auto du produit à partir des photos + titre (le vendeur tape 3 mots, l'IA rédige la fiche complète en français propre) ;
+suggestion de catégorie et de prix à la création ;
+recherche sémantique (« robe pour mariage traditionnel » trouve « boubou brodé cérémonie ») via embeddings sur mots_cles + description.
+
+Gamification vendeurs — badges évolutifs sur la carte boutique : « Réponse rapide », « 50 ventes », « Top vendeur du mois » (déjà : 3 niveaux de vérification existent, il faut les afficher et les faire évoluer). Côté acheteurs : points fidélité / cashback (1 % en points), streaks, parrainage par code ami — mécaniques prouvées (Starbucks, Jumia) pour la rétention.
+
+Live shopping / resell social (plus tard) — session vidéo d'une boutique avec panier en direct, ou partage produit en story WhatsApp avec preview enrichie (les OG tags du point 10 servent à ça).
+
+Niveau 4 — Business & consolidation
+Commission plateforme — rien ne modélise vos revenus aujourd'hui : un Commission (% configurable par catégorie ou niveau vendeur) calculée au reversement, avec net vendeur / commission plateforme séparés dans Reversement. À trancher AVANT de monter en charge, sinon impossible à introduire après.
+
+Console admin enrichie — GMV, commandes/jour, cohortes, taux de litige par boutique, file de vérification vendeurs (la statut_demande existe, il manque l'interface pour la traiter en volume).
+
+Anti-fraude léger — throttling DRF sur création comptes/avis/chat, détection d'avis suspects (tous 5 étoiles même IP), blocage temporaire. Vous avez déjà l'infrastructure de journalisation parfaite pour ça (empreintes partout).
+
+i18n FR / Wolof / EN — vos chaînes front sont déjà en français dur ; passer par next-intl et offrir le wolof serait un signal d'identité fort.

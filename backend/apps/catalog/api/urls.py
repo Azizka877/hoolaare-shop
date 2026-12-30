@@ -9,5 +9,11 @@ urlpatterns = [
     path("products/", views.ProduitListCreateView.as_view(), name="produits"),
     path("products/mine/", views.MesProduitsView.as_view(), name="mes-produits"),
     path("products/<int:pk>/", views.ProduitDetailView.as_view(), name="produit-detail"),
+    # Fonctionnalité n°6 — produits similaires (levier panier)
+    path(
+        "products/<int:pk>/similaires/",
+        views.ProduitsSimilairesView.as_view(),
+        name="produits-similaires",
+    ),
     path("products/<int:pk>/media/", views.ProduitMediaCreateView.as_view(), name="produit-media"),
 ]

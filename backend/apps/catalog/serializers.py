@@ -40,7 +40,7 @@ class ProduitListSerializer(serializers.ModelSerializer):
         fields = (
             "id", "title", "slug", "price", "etat", "stock", "is_available",
             "statut", "boutique", "categorie", "created_at", "medias",
-            "note_moyenne", "nb_avis","description", "mots_cles",
+            "note_moyenne", "nb_avis","description", "mots_cles", "nb_vues",
         )
         
         extra_kwargs = {

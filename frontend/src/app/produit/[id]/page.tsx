@@ -9,6 +9,8 @@ import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
 import ChatWidget from "@/components/chat/ChatWidget";
 import BoutonFavori from "@/components/produits/BoutonFavori";
 import BoutonCoeur from "@/components/produits/BoutonCoeur";
+import ProduitsSimilaires from "@/components/produits/ProduitsSimilaires";
+import BoutonSignaler from "@/components/signalements/BoutonSignaler";
 import SectionAvis from "@/components/produits/SectionAvis";
 import { apiJson, ErreurApi, urlMedia } from "@/lib/api";
 import { formatFCFA } from "@/lib/format";
@@ -257,31 +259,59 @@ function ContenuFiche() {
               </h1>
               <BoutonCoeur produitId={produit.id} />
             </div>
-            <p className="mt-1.5 flex items-center gap-1.5 text-sm text-texte-doux">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-4 w-4 shrink-0 text-sarcelle-600"
-                aria-hidden="true"
-              >
-                <path d="M13.5 21v-7.5a.75.75 0 01.75-.75h3a.75.75 0 01.75.75V21m-4.5 0H2.36m11.14 0H18m0 0h3.64m-1.39 0V9.349m-16.5 11.65V9.35m0 0a3.001 3.001 0 003.75-.615A3.001 3.001 0 009.75 9.75c.896 0 1.7-.393 2.25-1.016a3.001 3.001 0 002.25 1.016c.896 0 1.7-.393 2.25-1.016a3.001 3.001 0 003.75.614m-16.5 0a3.004 3.004 0 01-.621-4.72L4.318 3.44A1.5 1.5 0 015.378 3h13.243a1.5 1.5 0 011.06.44l1.19 1.189a3 3 0 01-.621 4.72" />
-              </svg>
-              Vendu par la boutique{" "}
-              <span className="font-bold text-marine-800">
-                {produit.boutique}
-              </span>
-            </p>
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+              <p className="flex items-center gap-1.5 text-sm text-texte-doux">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-4 w-4 shrink-0 text-sarcelle-600"
+                  aria-hidden="true"
+                >
+                  <path d="M13.5 21v-7.5a.75.75 0 01.75-.75h3a.75.75 0 01.75.75V21m-4.5 0H2.36m11.14 0H18m0 0h3.64m-1.39 0V9.349m-16.5 11.65V9.35m0 0a3.001 3.001 0 003.75-.615A3.001 3.001 0 009.75 9.75c.896 0 1.7-.393 2.25-1.016a3.001 3.001 0 002.25 1.016c.896 0 1.7-.393 2.25-1.016a3.001 3.001 0 003.75.614m-16.5 0a3.004 3.004 0 01-.621-4.72L4.318 3.44A1.5 1.5 0 015.378 3h13.243a1.5 1.5 0 011.06.44l1.19 1.189a3 3 0 01-.621 4.72" />
+                </svg>
+                Vendu par la boutique{" "}
+                <span className="font-bold text-marine-800">
+                  {produit.boutique}
+                </span>
+              </p>
+              <BoutonSignaler
+                cible="produit"
+                cibleId={produit.id}
+                libelle={produit.title}
+                compact
+              />
+            </div>
             <p className="mt-4 text-3xl font-extrabold text-marine-700">
               {formatFCFA(produit.price)}
             </p>
-            <p className="mt-1 text-xs font-semibold text-texte-doux">
-              {!epuise
-                ? produit.stock + " disponible(s) — réservé dès la commande"
-                : "Momentanément indisponible"}
+            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-texte-doux">
+              <span>
+                {!epuise
+                  ? produit.stock + " disponible(s) — réservé dès la commande"
+                  : "Momentanément indisponible"}
+              </span>
+              {(produit.nb_vues ?? 0) > 0 ? (
+                <span className="inline-flex items-center gap-1">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-3.5 w-3.5 text-sarcelle-600"
+                    aria-hidden="true"
+                  >
+                    <path d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.964-7.178z" />
+                    <path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                  {produit.nb_vues} vue{(produit.nb_vues ?? 0) > 1 ? "s" : ""}
+                </span>
+              ) : null}
             </p>
           </div>
 
@@ -517,7 +547,9 @@ function ContenuFiche() {
         nbAvis={produit.nb_avis ?? 0}
       />
 
-     
+      {/* Fonctionnalité n°6 — produits similaires (levier panier). */}
+      <ProduitsSimilaires produitId={produit.id} />
+
       <ChatWidget
         produitId={produit.id}
         titreProduit={produit.title}

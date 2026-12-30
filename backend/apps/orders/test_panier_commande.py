@@ -16,6 +16,7 @@ Lancement : python manage.py test apps.orders
 
 from decimal import Decimal
 
+from django.apps import apps
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 
@@ -138,6 +139,46 @@ class PasserCommandeTests(TestCase):
         self.produit.refresh_from_db()
         self.assertEqual(self.produit.stock, 0)
         self.assertFalse(self.produit.is_available)  # plus de réserve
+
+    def test_rupture_previent_le_vendeur(self):
+        """Fonctionnalité n°3 : le dernier exemplaire commandé déclenche
+        une notification « rupture_stock » au vendeur (best effort N-2)."""
+        Notification = apps.get_model("notifications", "Notification")
+        self._commander(quantite=10)  # épuise les 10 exemplaires
+        self.produit.refresh_from_db()
+        self.assertEqual(self.produit.stock, 0)
+        notification = Notification.objects.filter(
+            user=self.vendeur, type_notification="rupture_stock"
+        )
+        self.assertEqual(notification.count(), 1)
+        self.assertIn(self.produit.title, notification.get().corps)
+
+    def test_pas_de_notification_rupture_si_stock_restant(self):
+        """Une commande qui n'épuise pas le stock n'alerte personne."""
+        Notification = apps.get_model("notifications", "Notification")
+        self._commander(quantite=3)
+        self.produit.refresh_from_db()
+        self.assertEqual(self.produit.stock, 7)
+        self.assertEqual(
+            Notification.objects.filter(
+                user=self.vendeur, type_notification="rupture_stock"
+            ).count(),
+            0,
+        )
+
+    def test_rupture_une_seule_notification_par_produit(self):
+        """Deux commandes successives n'alertent qu'à la vraie rupture
+        (la seconde ne peut pas arriver : stock 0 → survente bloquée ;
+        on vérifie donc une commande partielle puis la dernière)."""
+        Notification = apps.get_model("notifications", "Notification")
+        self._commander(quantite=9)  # il reste 1
+        self._commander(quantite=1)  # rupture
+        self.assertEqual(
+            Notification.objects.filter(
+                user=self.vendeur, type_notification="rupture_stock"
+            ).count(),
+            1,
+        )
 
     def test_panier_vide_apres_commande(self):
         self._commander(quantite=1)

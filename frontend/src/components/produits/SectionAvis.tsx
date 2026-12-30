@@ -8,6 +8,7 @@
 
 import { useState } from "react";
 import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
+import BoutonSignaler from "@/components/signalements/BoutonSignaler";
 import { useAuth } from "@/hooks/useAuth";
 import { useAvis, useEligibiliteAvis, usePublierAvis } from "@/hooks/useAvis";
 import { messageErreur } from "@/hooks/usePanier";
@@ -163,8 +164,20 @@ export default function SectionAvis({
                   </svg>
                   Achat vérifié
                 </span>
-                <span className="ml-auto text-xs text-texte-doux">
-                  {formatDateFR(a.created_at)}
+                <span className="ml-auto flex items-center gap-3">
+                  <span className="text-xs text-texte-doux">
+                    {formatDateFR(a.created_at)}
+                  </span>
+                  {/* Signaler un avis — jamais sur le sien (S-2 refait
+                      côté backend, mais autant ne pas l'afficher). */}
+                  {connecte && utilisateur?.username !== a.acheteur ? (
+                    <BoutonSignaler
+                      cible="avis"
+                      cibleId={a.id}
+                      libelle={"Avis de " + a.acheteur + " — " + a.note + "/5"}
+                      compact
+                    />
+                  ) : null}
                 </span>
               </div>
               {a.commentaire ? (

@@ -5,11 +5,13 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ErreurApi,
+  Signalement,
   StatutVerification,
   Utilisateur,
   apiFetch,
   effacerTokens,
   envoyerCodeTelephone,
+  mesSignalements,
   profil,
   statutVerification,
   verifierCodeTelephone,
@@ -32,7 +34,7 @@ interface Adresse {
   principale: boolean;
 }
 
-type Onglet = "profil" | "adresses" | "securite";
+type Onglet = "profil" | "adresses" | "securite" | "signalements";
 type ErreursChamps = Record<string, string>;
 type EtatPage = "chargement" | "pret" | "nonConnecte" | "erreur";
 
@@ -244,6 +246,14 @@ function Icone(props: { nom: string; taille?: number }) {
       </svg>
     );
   }
+  if (props.nom === "drapeau") {
+    return (
+      <svg {...traits}>
+        <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1Z" />
+        <line x1="4" y1="22" x2="4" y2="15" />
+      </svg>
+    );
+  }
   return null;
 }
 
@@ -277,6 +287,22 @@ export default function PageProfil() {
   const minuteurSuppression = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
+
+  // Onglet Signalements (fonctionnalité n°2 — S-5 : historique personnel)
+  const [signalements, setSignalements] = useState<Signalement[]>([]);
+  const [signalementsCharges, setSignalementsCharges] = useState(false);
+
+  async function chargerSignalements() {
+    if (signalementsCharges) return;
+    try {
+      const page = await mesSignalements();
+      setSignalements(page.results);
+    } catch {
+      setSignalements([]);
+    } finally {
+      setSignalementsCharges(true);
+    }
+  }
 
   // Onglet Sécurité
   const [panneauMdp, setPanneauMdp] = useState(false);
@@ -824,6 +850,23 @@ export default function PageProfil() {
               <button
                 type="button"
                 className={
+                  onglet === "signalements"
+                    ? "hp31-nav-item hp31-actif"
+                    : "hp31-nav-item"
+                }
+                onClick={() => {
+                  setOnglet("signalements");
+                  void chargerSignalements();
+                }}
+              >
+                <Icone nom="drapeau" />
+                <span>Mes signalements</span>
+                <span className="hp31-nav-compteur">{signalements.length}</span>
+                <Icone nom="chevron" taille={15} />
+              </button>
+              <button
+                type="button"
+                className={
                   onglet === "securite"
                     ? "hp31-nav-item hp31-actif"
                     : "hp31-nav-item"
@@ -1266,6 +1309,86 @@ export default function PageProfil() {
 
                 {!formAdresse && messageAdresses && (
                   <p className="hp31-erreur-globale">{messageAdresses}</p>
+                )}
+              </section>
+            )}
+
+            {onglet === "signalements" && (
+              <section className="hp31-carte">
+                <div className="hp31-carte-entete">
+                  <div>
+                    <h2>Mes signalements</h2>
+                    <p>
+                      Les contenus que vous avez signalés et leur traitement par
+                      la modération — l&apos;auteur d&apos;un signalement n&apos;est
+                      jamais révélé au vendeur.
+                    </p>
+                  </div>
+                  <span className="hp31-pilule-neutre">Confidentiel</span>
+                </div>
+                {!signalementsCharges ? (
+                  <p style={{ margin: 0, fontSize: 13, color: "var(--hp31-mute)" }}>
+                    Chargement…
+                  </p>
+                ) : signalements.length === 0 ? (
+                  <p style={{ margin: 0, fontSize: 13, color: "var(--hp31-mute)" }}>
+                    Aucun signalement pour le moment. Un produit ou un avis
+                    douteux ? Le bouton « Signaler » est sur chaque fiche.
+                  </p>
+                ) : (
+                  <ul style={{ display: "grid", gap: "12px" }}>
+                    {signalements.map((s) => (
+                      <li
+                        key={s.id}
+                        className="hp31-ligne-securite"
+                        style={{ alignItems: "center" }}
+                      >
+                        <span className="hp31-icone-rond">
+                          <Icone nom="drapeau" />
+                        </span>
+                        <div className="hp31-ligne-texte">
+                          <h3>
+                            {s.cible_libelle} —{" "}
+                            {s.motif === "arnaque"
+                              ? "Arnaque / prix trompeur"
+                              : s.motif === "non_conforme"
+                                ? "Description non conforme"
+                                : s.motif === "contenu_interdit"
+                                  ? "Contenu interdit"
+                                  : s.motif === "contrefacon"
+                                    ? "Contrefaçon suspectée"
+                                    : s.motif === "spam"
+                                      ? "Spam / publicité"
+                                      : "Autre"}
+                          </h3>
+                          <p>
+                            {s.statut === "en_attente"
+                              ? "En attente de traitement par la modération."
+                              : s.statut === "traite"
+                                ? "Traité" +
+                                  (s.decision_motif
+                                    ? " — « " + s.decision_motif + " »"
+                                    : "")
+                                : "Rejeté" +
+                                  (s.decision_motif
+                                    ? " — « " + s.decision_motif + " »"
+                                    : "")}
+                            {" · déposé le "}
+                            {formaterDate(s.created_at)}
+                          </p>
+                        </div>
+                        <span
+                          className={
+                            s.statut === "en_attente"
+                              ? "hp31-nav-pill hp31-nav-pill-attention"
+                              : "hp31-nav-pill hp31-nav-pill-otp"
+                          }
+                        >
+                          {s.statut === "en_attente" ? "En attente" : "Clos"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </section>
             )}

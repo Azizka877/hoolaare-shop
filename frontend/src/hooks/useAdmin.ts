@@ -13,8 +13,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   examenLitige,
+  fileSignalements,
   litigesAdmin,
   trancherLitige,
+  trancherSignalement,
   vueEnsembleAdmin,
   type Litige,
 } from "@/lib/api";
@@ -88,5 +90,45 @@ export function useTrancherLitige() {
       decision: string;
     }) => trancherLitige(reference, issue, decision),
     onSuccess: (litige: Litige) => invalider(client, litige.commande_reference),
+  });
+}
+
+// --- Fonctionnalité n°2 : file de modération des signalements (RG-10) -------
+
+export const CLE_SIGNALEMENTS_ADMIN = ["admin", "signalements"] as const;
+
+/** File de modération (RG-10) — refetch 15 s comme les litiges. */
+export function useSignalementsAdmin(
+  active = true,
+  filtres: { statut?: string; cible?: string; motif?: string } = {},
+) {
+  return useQuery({
+    queryKey: [...CLE_SIGNALEMENTS_ADMIN, filtres],
+    queryFn: () => fileSignalements(filtres),
+    enabled: active,
+    refetchInterval: 15_000,
+    retry: false,
+  });
+}
+
+/** ADMIN : trancher un signalement (traiter / rejeter, décision motivée).
+ * Un rejeu identique est un no-op côté backend (RG-06) ; le front
+ * invalide simplement la file et les compteurs du tableau de bord. */
+export function useTrancherSignalement() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      action,
+      decisionMotif,
+    }: {
+      id: number;
+      action: "traiter" | "rejeter";
+      decisionMotif: string;
+    }) => trancherSignalement(id, action, decisionMotif),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: CLE_SIGNALEMENTS_ADMIN });
+      void client.invalidateQueries({ queryKey: CLE_VUE_ENSEMBLE });
+    },
   });
 }

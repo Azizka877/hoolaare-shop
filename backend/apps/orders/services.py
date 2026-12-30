@@ -156,9 +156,33 @@ def passer_commande(utilisateur, *, adresse, telephone, note=""):
     for article in articles:  # réservation du stock
         produit = produits_verrouilles[article.product_id]
         produit.stock -= article.quantite
-        if produit.stock == 0:
+        rupture = produit.stock <= 0
+        if rupture:
             produit.is_available = False
         produit.save(update_fields=["stock", "is_available"])
+        if rupture:
+            _prevenir_rupture(produit)
 
     panier.articles.all().delete()  # le panier est converti, il se vide
     return commande
+
+
+def _prevenir_rupture(produit):
+    """Fonctionnalité n°3 — alerte rupture au vendeur.
+
+    Best effort (N-2) : une notification qui échoue ne fait jamais
+    échouer la commande. Le vendeur est prévenu dès que la réservation
+    épuise son dernier exemplaire — c'est lui qui réapprovisionne
+    (is_available repasse à True quand il remonte le stock).
+    """
+    from apps.notifications.services import notifier
+
+    notifier(
+        produit.store.seller,
+        "rupture_stock",
+        "Rupture de stock",
+        f"« {produit.title} » est épuisé — ta fiche est passée "
+        f"« momentanément indisponible ». Réapprovisionne-la vite : "
+        f"les acheteurs ne peuvent plus commander.",
+        "/vendeur",
+    )

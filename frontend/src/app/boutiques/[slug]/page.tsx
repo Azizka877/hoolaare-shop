@@ -13,6 +13,7 @@ import { formatDateFR } from "@/lib/format";
 import { useBoutiquePublique, useProduitsBoutique } from "@/hooks/useBoutiques";
 import type { BoutiquePublique } from "@/types";
 import BoutonAbonnement from "@/components/produits/BoutonAbonnement";
+import BoutonSignaler from "@/components/signalements/BoutonSignaler";
 import Image from "next/image";
 
 const NIVEAUX_CONFIANCE: {
@@ -264,8 +265,13 @@ function ContenuProfil() {
             ))}
           </div>
            {/*  suivre la boutique : alerte à chaque nouveauté publiée */}
-          <div className="mt-5">
+          <div className="mt-5 flex flex-wrap items-center gap-3">
             <BoutonAbonnement boutiqueId={boutique.id} />
+            <BoutonSignaler
+              cible="boutique"
+              cibleId={boutique.id}
+              libelle={boutique.name}
+            />
           </div>
           {boutique.description ? (
             <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-texte">

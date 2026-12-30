@@ -30,6 +30,7 @@ from apps.disputes.models import Litige, Remboursement
 from apps.disputes.services import est_admin  # source unique du rôle RG-10
 from apps.orders.models import Order
 from apps.payments.models import Paiement
+from apps.reports.models import Signalement
 from apps.shipments.models import Livraison
 from apps.stores.models import Store
 
@@ -66,6 +67,7 @@ class VueEnsembleAdminView(APIView):
         litiges = _compter_par(Litige.objects.all(), "statut")
         remboursements = _compter_par(Remboursement.objects.all(), "statut")
         reversements = _compter_par(Livraison.objects.all(), "statut_reversement")
+        signalements = _compter_par(Signalement.objects.all(), "statut")
 
         # Montants — un champ source et un seul par montant (RG-08).
         # Encaissé = paiements confirmés (fonds protégés, RG-02).
@@ -133,6 +135,13 @@ class VueEnsembleAdminView(APIView):
                     "total": Litige.objects.count(),
                     "actifs": Litige.objects.count() - litiges_clos,
                     "par_statut": litiges,
+                },
+                # Fonctionnalité n°2 : file de modération (CDC §9).
+                "signalements": {
+                    "total": Signalement.objects.count(),
+                    "en_attente": signalements.get("en_attente", 0),
+                    "traites": signalements.get("traite", 0),
+                    "rejetes": signalements.get("rejete", 0),
                 },
                 "remboursements": {
                     "total": Remboursement.objects.count(),

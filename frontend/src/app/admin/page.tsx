@@ -186,6 +186,26 @@ export default function PageAdmin() {
                   detail={vue.litiges.total + " dossier(s) au total"}
                   accent={vue.litiges.actifs > 0}
                 />
+                <Link
+                  href="/admin/signalements"
+                  className={
+                    "rounded-2xl border p-5 text-left transition hover:shadow-lg " +
+                    (vue.signalements.en_attente > 0
+                      ? "border-amber-200 bg-amber-50/60"
+                      : "border-bordure bg-white shadow-lg shadow-marine-900/5")
+                  }
+                >
+                  <p className="text-xs font-extrabold uppercase tracking-widest text-texte-doux">
+                    Signalements
+                  </p>
+                  <p className="mt-2 text-3xl font-extrabold tracking-tight text-marine-900">
+                    {vue.signalements.en_attente}
+                  </p>
+                  <p className="mt-1 text-xs text-texte-doux">
+                    en attente · {vue.signalements.total} au total — ouvrir la
+                    file de modération →
+                  </p>
+                </Link>
               </div>
 
               {/* Fonds — RG-08 : chaque montant vient d'UN statut distinct */}

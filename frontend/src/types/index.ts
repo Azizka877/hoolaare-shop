@@ -37,6 +37,8 @@ export interface Produit {
   medias?: MediaProduit[];
   note_moyenne?: number | null;
   nb_avis?: number;
+  /** Fonctionnalité n°4 : compteur de vues de la fiche (preuve sociale). */
+  nb_vues?: number;
 }
 
 /** Lot 19 — avis vérifié d'un produit (RG-09 : adossé à une
@@ -365,6 +367,12 @@ export interface VueEnsembleAdmin {
     actifs: number;
     par_statut: Record<string, number>;
   };
+  signalements: {
+    total: number;
+    en_attente: number;
+    traites: number;
+    rejetes: number;
+  };
   remboursements: { total: number; par_statut: Record<string, number> };
   reversements: { par_statut: Record<string, number> };
 }
@@ -481,4 +489,62 @@ export interface BoutiqueSuivie {
   boutique: BoutiqueSuivieCompacte;
   nb_produits: number;
   created_at: string;
+}
+
+// --- Signalements (fonctionnalité n°2) --------------------------------------
+
+/** Cible possible d'un signalement (S-3 : exactement une). */
+export type CibleSignalement = "produit" | "boutique" | "avis";
+
+/** Motifs de signalement (CDC §9 « contenus interdits » élargi). */
+export type MotifSignalement =
+  | "arnaque"
+  | "non_conforme"
+  | "contenu_interdit"
+  | "contrefacon"
+  | "spam"
+  | "autre";
+
+/** Statut de traitement d'un signalement (S-4). */
+export type StatutSignalement = "en_attente" | "traite" | "rejete";
+
+/** Un signalement tel que le voit son auteur (S-5 : historique « mes »). */
+export interface Signalement {
+  id: number;
+  cible: CibleSignalement;
+  cible_libelle: string;
+  motif: MotifSignalement;
+  details: string;
+  statut: StatutSignalement;
+  decision_motif: string;
+  date_decision: string | null;
+  created_at: string;
+}
+
+/** Résumé de la cible — assez pour décider sans quitter la file. */
+export interface ResumeCibleSignalement {
+  titre?: string;
+  prix?: string;
+  statut?: string;
+  boutique?: string;
+  nom?: string;
+  vendeur?: string;
+  note?: number;
+  commentaire?: string;
+  produit?: string;
+  acheteur?: string;
+}
+
+/** Un signalement dans la file de modération (RG-10). */
+export interface SignalementAdmin extends Signalement {
+  signaleur: string;
+  cible_resume: ResumeCibleSignalement | null;
+}
+
+/** Page paginée de la file (HoolaarePagination). */
+export interface ResultatSignalements {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: SignalementAdmin[];
 }

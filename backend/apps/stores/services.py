@@ -2,7 +2,10 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db.models import Avg, Count, F, Sum
+from django.db.models.functions import TruncDate
+from django.utils import timezone
 from django.utils.text import slugify
+from datetime import timedelta
 
 from apps.catalog.models import Product
 from apps.disputes.models import Litige
@@ -136,10 +139,23 @@ def tableau_de_bord(vendeur):
         order__paiements__statut=Paiement.Statut.CONFIRMEE,
     )
 
+    chiffre_affaires = _somme_lignes(vendeur, STATUTS_CA)
+    panier_moyen = (
+        (chiffre_affaires / commandes_recues).quantize(Decimal("0.01"))
+        if commandes_recues
+        else Decimal("0.00")
+    )
+    litiges_total = Litige.objects.filter(vendeur=vendeur).count()
+    taux_litiges = (
+        round(litiges_total * 100 / commandes_recues, 1)
+        if commandes_recues
+        else 0.0
+    )
+
     return {
         "kpi": {
             "nb_commandes": commandes_recues,
-            "chiffre_affaires": str(_somme_lignes(vendeur, STATUTS_CA)),
+            "chiffre_affaires": str(chiffre_affaires),
             "produits_actifs": Product.objects.filter(
                 store__seller=vendeur,
                 statut=Product.Statut.PUBLIE,
@@ -152,6 +168,20 @@ def tableau_de_bord(vendeur):
             "note_moyenne": note_moyenne,
             "nb_avis": avis["total"] or 0,
         },
+        # Fonctionnalité n°5 — analytics vendeur (CDC §7) : panier
+        # moyen, ventes des 14 derniers jours, top produits, taux de
+        # litiges. Mêmes règles d'argent que le reste : agrégats SQL sur
+        # MES lignes uniquement, jamais recalculés côté front (RG-01).
+        "analytics": {
+            "panier_moyen": str(panier_moyen),
+            "taux_litiges": taux_litiges,
+            "ventes_14_jours": _ventes_par_jour(vendeur),
+            "top_produits": _top_produits(vendeur),
+            "total_vues": Product.objects.filter(
+                store__seller=vendeur, statut=Product.Statut.PUBLIE
+            ).aggregate(total=Sum("nb_vues"))["total"]
+            or 0,
+        },
         "paiements": {
             "attente": str(
                 _somme_lignes(vendeur, (Order.Statut.EN_ATTENTE_PAIEMENT,))
@@ -162,3 +192,85 @@ def tableau_de_bord(vendeur):
             "rembourse": str(rembourse),
         },
     }
+
+
+def _ventes_par_jour(vendeur, jours=14):
+    """Ventes des N derniers jours, une ligne par jour écoulé.
+
+    Une « vente » = une ligne de commande au statut CA (payée ou mieux).
+    Les jours sans vente apparaissent avec total 0 — la courbe ne
+    « disparait » pas, le vendeur voit les trous (c'est tout l'intérêt).
+    """
+    aujourdhui = timezone.localdate()
+    debut = aujourdhui - timedelta(days=jours - 1)
+    lignes = {
+        ligne["jour"]: ligne
+        for ligne in OrderItem.objects.filter(
+            product__store__seller=vendeur,
+            order__statut__in=STATUTS_CA,
+            order__created_at__date__gte=debut,
+        )
+        .annotate(jour=TruncDate("order__created_at"))
+        .values("jour")
+        .annotate(
+            total=Sum(F("prix_unitaire") * F("quantite")),
+            commandes=Count("order_id", distinct=True),
+        )
+    }
+    serie = []
+    for decalage in range(jours):
+        jour = debut + timedelta(days=decalage)
+        ligne = lignes.get(jour)
+        serie.append(
+            {
+                "date": jour.isoformat(),
+                "total": str(
+                    Decimal(str(ligne["total"] or 0)).quantize(Decimal("0.01"))
+                )
+                if ligne
+                else "0.00",
+                "commandes": ligne["commandes"] if ligne else 0,
+            }
+        )
+    return serie
+
+
+def _top_produits(vendeur, limite=5):
+    """Top produits par chiffre d'affaires — la fiche qui travaille.
+
+    Les vues viennent du compteur (fonctionnalité n°4) : côté vendeur,
+    comparer vues et ventes révèle les fiches qui attirent mais ne
+    convainquent pas (prix, photos, description).
+    """
+    lignes = (
+        OrderItem.objects.filter(
+            product__store__seller=vendeur,
+            order__statut__in=STATUTS_CA,
+        )
+        .values(
+            "product_id",
+            "product__title",
+            "product__nb_vues",
+            "product__statut",
+        )
+        .annotate(
+            # total AVANT quantite_vendue : F("quantite") doit résoudre
+            # le champ réel, pas une annotation agrégat du même nom.
+            total=Sum(F("prix_unitaire") * F("quantite")),
+            quantite_vendue=Sum("quantite"),
+        )
+        .order_by("-total")[:limite]
+    )
+    return [
+        {
+            "id": ligne["product_id"],
+            "titre": ligne["product__title"],
+            "statut": ligne["product__statut"],
+            "vues": ligne["product__nb_vues"],
+            "quantite": ligne["quantite_vendue"],
+            "total": str(
+                Decimal(str(ligne["total"] or 0)).quantize(Decimal("0.01"))
+            ),
+        }
+        for ligne in lignes
+    ]

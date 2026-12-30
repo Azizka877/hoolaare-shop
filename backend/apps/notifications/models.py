@@ -20,6 +20,8 @@ class Notification(models.Model):
         MAJ_COMMANDE = "maj_commande", "Mise à jour de commande"
         NOUVEAU_LITIGE = "nouveau_litige", "Litige ouvert"
         NOUVEAU_PRODUIT = "nouveau_produit", "Nouveauté boutique"
+        # Fonctionnalité n°3 : alerte rupture au vendeur.
+        RUPTURE_STOCK = "rupture_stock", "Rupture de stock"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

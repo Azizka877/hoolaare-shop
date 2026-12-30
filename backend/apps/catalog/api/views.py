@@ -1,5 +1,5 @@
 from django.core.exceptions import ValidationError
-from django.db.models import Avg, Count
+from django.db.models import Avg, Count, F
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from rest_framework import generics
@@ -21,6 +21,15 @@ from ..serializers import (
     ProduitWriteSerializer,
 )
 from ..services import ajouter_media, archiver_produit, creer_produit
+
+
+def _est_proprietaire(produit, utilisateur):
+    """Le vendeur propriétaire de la fiche (accès PATCH/DELETE + vues)."""
+    return bool(
+        utilisateur.is_authenticated
+        and getattr(utilisateur, "role", "") == "vendeur"
+        and produit.store.seller_id == utilisateur.id
+    )
 
 
 class CategorieListView(generics.ListAPIView):
@@ -145,6 +154,44 @@ class ProduitListCreateView(generics.ListCreateAPIView):
         return Response(sortie.data, status=201)
 
 
+class ProduitsSimilairesView(APIView):
+    """GET public : produits similaires (fonctionnalité n°6).
+
+    La même catégorie d'abord, complétée par la même boutique, jusqu'à
+    8 fiches publiées et disponibles — jamais la fiche courante. C'est
+    le levier panier n°1 : l'acheteur qui regarde un bazin a souvent
+    besoin d'un accessoire de la même catégorie.
+    """
+
+    permission_classes = [AllowAny]
+    limite = 8
+
+    def get(self, request, pk):
+        produit = get_object_or_404(Product, pk=pk, statut="publie")
+        base = (
+            Product.objects.filter(statut="publie", is_available=True)
+            .exclude(pk=produit.pk)
+            .select_related("store", "category")
+            .prefetch_related("media")
+            .annotate(note_moyenne=Avg("avis__note"), nb_avis=Count("avis"))
+        )
+        similaires = list(
+            base.filter(category=produit.category).order_by("-created_at")[
+                : self.limite
+            ]
+        )
+        if len(similaires) < self.limite:
+            exclus = [fiche.pk for fiche in similaires]
+            similaires += list(
+                base.filter(store=produit.store)
+                .exclude(pk__in=exclus)
+                .order_by("-created_at")[: self.limite - len(similaires)]
+            )
+        return Response(
+            ProduitListSerializer(similaires, many=True).data
+        )
+
+
 class ProduitDetailView(generics.RetrieveUpdateDestroyAPIView):
     """GET public (si publié) · PATCH/DELETE réservés au vendeur propriétaire."""
 
@@ -162,20 +209,34 @@ class ProduitDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_object(self):
         produit = get_object_or_404(self.get_queryset(), pk=self.kwargs["pk"])
-        utilisateur = self.request.user
-        est_proprietaire = (
-            utilisateur.is_authenticated
-            and getattr(utilisateur, "role", "") == "vendeur"
-            and produit.store.seller_id == utilisateur.id
-        )
         if self.request.method in ("PUT", "PATCH", "DELETE"):
-            if not est_proprietaire:
+            if not _est_proprietaire(produit, self.request.user):
                 self.permission_denied(
                     self.request, message="Réservé au vendeur propriétaire."
                 )
-        elif produit.statut != "publie" and not est_proprietaire:
+        elif produit.statut != "publie" and not _est_proprietaire(
+            produit, self.request.user
+        ):
             raise Http404("Produit introuvable.")
         return produit
+
+    def retrieve(self, request, *args, **kwargs):
+        """Fonctionnalité n°4 — compteur de vues.
+
+        Chaque GET de la fiche par un NON-propriétaire incrémente nb_vues
+        en un seul UPDATE atomique (F(), pas de lecture-écriture) : ni
+        course entre visiteurs, ni relecture inutile. Le propriétaire
+        qui relit sa propre fiche ne compte pas — sinon les vues du
+        vendeur gonfleraient leur propre preuve sociale.
+        """
+        produit = self.get_object()
+        if not _est_proprietaire(produit, request.user):
+            Product.objects.filter(pk=produit.pk).update(
+                nb_vues=F("nb_vues") + 1
+            )
+            produit.nb_vues += 1  # pour le serializer, sans relecture
+        serializer = self.get_serializer(produit)
+        return Response(serializer.data)
 
     def destroy(self, request, *args, **kwargs):
         produit = self.get_object()

@@ -66,6 +66,10 @@ class Product(models.Model):
     stock = models.PositiveIntegerField("Quantité disponible", default=0)
     is_available = models.BooleanField("Disponible", default=True)
     statut = models.CharField(max_length=12, choices=Statut.choices, default=Statut.BROUILLON)
+    # Fonctionnalité n°4 — preuve sociale : compteur de vues de la fiche
+    # (incrémenté par la vue détail en UN update atomique F(), jamais
+    # côté client — un compteur piloté par le front ne vaudrait rien).
+    nb_vues = models.PositiveIntegerField("Vues de la fiche", default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -9,6 +9,7 @@ import type {
   BoutiqueSuivie,
   BoutiquePublique,
   Categorie,
+  CibleSignalement,
   CodeRemise,
   Commande,
   CommandeAExpedier,
@@ -19,15 +20,19 @@ import type {
   LitigeListe,
   Livraison,
   MessageChat,
+  MotifSignalement,
   NotificationItem,
   Paiement,
   Panier,
   PieceLitige,
   Produit,
+  ResultatSignalements,
   ResumeFavoris,
   ResultatAvis,
   ResultatBoutiques,
   ResultatProduits,
+  Signalement,
+  SignalementAdmin,
   Utilisateur,
   VueEnsembleAdmin,
 } from "@/types";
@@ -39,24 +44,29 @@ export type {
   Boutique,
   BoutiqueSuivie,
   Categorie,
+  CibleSignalement,
   CodeRemise,
   Commande,
   CommandeAExpedier,
   Conversation,
-  EligibiliteAvis, 
+  EligibiliteAvis,
   FavoriItem,
   Litige,
   LitigeListe,
   Livraison,
   MessageChat,
+  MotifSignalement,
   NotificationItem,
   Paiement,
   Panier,
   PieceLitige,
   Produit,
+  ResultatSignalements,
   ResumeFavoris,
-  ResultatAvis, 
+  ResultatAvis,
   ResultatProduits,
+  Signalement,
+  SignalementAdmin,
   Utilisateur,
 } from "@/types";
 
@@ -377,6 +387,21 @@ export async function mesProduits(): Promise<Produit[]> {
 
 // --- Tableau de bord vendeur (lot 21, CDC §7) -------------------------------
 
+export interface VenteJour {
+  date: string;
+  total: string;
+  commandes: number;
+}
+
+export interface TopProduit {
+  id: number;
+  titre: string;
+  statut: string;
+  vues: number;
+  quantite: number;
+  total: string;
+}
+
 export interface TableauDeBord {
   kpi: {
     nb_commandes: number;
@@ -386,6 +411,14 @@ export interface TableauDeBord {
     nb_litiges_ouverts: number;
     note_moyenne: string | null;
     nb_avis: number;
+  };
+  /** Fonctionnalité n°5 — analytics (CDC §7), agrégats backend (RG-01). */
+  analytics: {
+    panier_moyen: string;
+    taux_litiges: number;
+    ventes_14_jours: VenteJour[];
+    top_produits: TopProduit[];
+    total_vues: number;
   };
   paiements: {
     attente: string;
@@ -982,4 +1015,52 @@ export async function basculerAbonnement(
     { method: "POST", body: JSON.stringify({ boutique: boutiqueId }) },
   );
   return { suivie: donnees.abonne };
+}
+
+// --- Signalements (fonctionnalité n°2) --------------------------------------
+
+/** Dépose un signalement (S-1/S-2 vérifiés côté backend → 400 lisible). */
+export async function creerSignalement(
+  cible: CibleSignalement,
+  cibleId: number,
+  motif: MotifSignalement,
+  details = "",
+): Promise<Signalement> {
+  return apiJson<Signalement>("/reports/", {
+    method: "POST",
+    body: JSON.stringify({ cible, cible_id: cibleId, motif, details }),
+  });
+}
+
+/** Mon historique de signalements (S-5 : page « mes »). */
+export async function mesSignalements(
+  page = 1,
+): Promise<ResultatSignalements> {
+  return apiJson<ResultatSignalements>(
+    "/reports/mes/?page=" + page,
+  );
+}
+
+/** File de modération (RG-10, admin) — filtres optionnels. */
+export async function fileSignalements(
+  filtres: { statut?: string; cible?: string; motif?: string; page?: number } = {},
+): Promise<ResultatSignalements> {
+  const parametres = new URLSearchParams();
+  if (filtres.statut) parametres.set("statut", filtres.statut);
+  if (filtres.cible) parametres.set("cible", filtres.cible);
+  if (filtres.motif) parametres.set("motif", filtres.motif);
+  parametres.set("page", String(filtres.page ?? 1));
+  return apiJson<ResultatSignalements>("/reports/file/?" + parametres);
+}
+
+/** Trancher un signalement (RG-10 : action + décision MOTIVÉE). */
+export async function trancherSignalement(
+  id: number,
+  action: "traiter" | "rejeter",
+  decisionMotif: string,
+): Promise<SignalementAdmin> {
+  return apiJson<SignalementAdmin>(`/reports/${id}/decision/`, {
+    method: "POST",
+    body: JSON.stringify({ action, decision_motif: decisionMotif }),
+  });
 }
