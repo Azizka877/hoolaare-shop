@@ -18,6 +18,8 @@ Sécurité :
     d'un seul.
 """
 
+from decimal import Decimal
+
 from django.contrib.auth import get_user_model
 from django.db.models import Count, Sum
 from django.utils import timezone
@@ -152,3 +154,140 @@ class VueEnsembleAdminView(APIView):
                 },
             }
         )
+
+
+# --- Transporteurs (feuille de route 3.5) : gestion des zones/relais -------
+
+def _est_admin(user):
+    return bool(
+        user
+        and user.is_authenticated
+        and (user.is_staff or user.role == "admin")
+    )
+
+
+class ZonesAdminView(APIView):
+    """POST /api/v1/admin/zones/ — crée une zone tarifaire (admin).
+
+    Le corps attendu : nom, cout, delai_indicatif?, point_retrait?
+    {nom, adresse, contact?} en une seule passe (créer la zone ET son
+    premier relais), ou sans relais.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        from apps.core.validation import nettoyer_texte
+        from apps.orders.models import PointRetrait, ZoneLivraison
+
+        if not _est_admin(request.user):
+            return Response(
+                {"detail": "Réservé aux administrateurs (RG-10)."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        nom = nettoyer_texte(request.data.get("nom", ""), longueur_max=100)
+        cout = request.data.get("cout")
+        try:
+            cout = Decimal(str(cout))
+        except Exception:
+            return Response(
+                {"detail": "Indique un coût de livraison valide."}, status=400
+            )
+        if not nom or cout < 0:
+            return Response(
+                {"detail": "Nom de zone et coût valide requis."}, status=400
+            )
+        if ZoneLivraison.objects.filter(nom=nom).exists():
+            return Response({"detail": "Cette zone existe déjà."}, status=400)
+        zone = ZoneLivraison.objects.create(
+            nom=nom,
+            cout=cout.quantize(Decimal("0.01")),
+            delai_indicatif=nettoyer_texte(
+                request.data.get("delai_indicatif", ""), longueur_max=60
+            ),
+        )
+        relais = request.data.get("point_retrait")
+        point = None
+        if isinstance(relais, dict) and relais.get("nom"):
+            point = PointRetrait.objects.create(
+                zone=zone,
+                nom=nettoyer_texte(relais["nom"], longueur_max=100),
+                adresse=nettoyer_texte(
+                    relais.get("adresse", ""), longueur_max=500
+                ),
+                contact=nettoyer_texte(
+                    relais.get("contact", ""), longueur_max=30
+                ),
+            )
+        return Response(
+            {
+                "id": zone.pk,
+                "nom": zone.nom,
+                "cout": str(zone.cout),
+                "delai_indicatif": zone.delai_indicatif,
+                "point_cree": point.nom if point else None,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class PointsRetraitAdminView(APIView):
+    """POST /api/v1/admin/zones/<id>/points/ — ajoute un relais à une zone."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, zone_id):
+        from apps.core.validation import nettoyer_texte
+        from apps.orders.models import PointRetrait, ZoneLivraison
+
+        if not _est_admin(request.user):
+            return Response(
+                {"detail": "Réservé aux administrateurs (RG-10)."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        zone = ZoneLivraison.objects.filter(pk=zone_id).first()
+        if zone is None:
+            return Response({"detail": "Zone inconnue."}, status=404)
+        nom = nettoyer_texte(request.data.get("nom", ""), longueur_max=100)
+        if not nom:
+            return Response({"detail": "Nom du relais requis."}, status=400)
+        if PointRetrait.objects.filter(zone=zone, nom=nom).exists():
+            return Response(
+                {"detail": "Ce relais existe déjà dans cette zone."}, status=400
+            )
+        point = PointRetrait.objects.create(
+            zone=zone,
+            nom=nom,
+            adresse=nettoyer_texte(
+                request.data.get("adresse", ""), longueur_max=500
+            ),
+            contact=nettoyer_texte(
+                request.data.get("contact", ""), longueur_max=30
+            ),
+        )
+        return Response(
+            {"id": point.pk, "nom": point.nom, "zone": zone.nom},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class DesactiverZoneAdminView(APIView):
+    """POST /api/v1/admin/zones/<id>/desactiver/ — retire une zone
+    (idempotent). Les commandes passées gardent leurs instantanés."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, zone_id):
+        from apps.orders.models import ZoneLivraison
+
+        if not _est_admin(request.user):
+            return Response(
+                {"detail": "Réservé aux administrateurs (RG-10)."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        zone = ZoneLivraison.objects.filter(pk=zone_id).first()
+        if zone is None:
+            return Response({"detail": "Zone inconnue."}, status=404)
+        zone.is_active = False
+        zone.save(update_fields=["is_active", "updated_at"])
+        return Response({"id": zone.pk, "is_active": zone.is_active})

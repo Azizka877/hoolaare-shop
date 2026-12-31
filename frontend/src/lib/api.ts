@@ -26,6 +26,7 @@ import type {
   Coupon,
   OffreBarga,
   VarianteProduitGestion,
+  ZoneLivraison,
   Paiement,
   Panier,
   PieceLitige,
@@ -556,6 +557,10 @@ export interface DonneesCommande {
   note?: string;
   /** Coupons : intention seulement — le backend revalide tout (RG-01). */
   code_coupon?: string;
+  /** Transporteurs (3.5) : zone ou relais choisi — le backend
+   * revalide et calcule les frais serveur (RG-01). */
+  zone_id?: number;
+  point_retrait_id?: number;
 }
 
 /** RG-01 : le contenu de la commande vient du panier côté backend —
@@ -1234,4 +1239,10 @@ export async function repondreOffre(
     method: "POST",
     body: JSON.stringify({ action, ...(montant ? { montant } : {}) }),
   });
+}
+
+// --- Transporteurs : zones tarifaires + relais (Niveau 3.5) -------------------
+
+export async function listerZones(): Promise<ZoneLivraison[]> {
+  return apiJson<ZoneLivraison[]>("/orders/zones/");
 }

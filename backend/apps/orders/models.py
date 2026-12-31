@@ -89,6 +89,73 @@ class CartItem(TimeStampedModel):
         return f"{self.quantite} × {nom}"
 
 
+class ZoneLivraison(TimeStampedModel):
+    """Une zone tarifaire de livraison (feuille de route 3.5).
+
+    La plateforme définit les zones et leurs frais : Dakar centre
+    1 000 FCFA, banlieue 2 000, Thiès 2 500… Les intégrations tierces
+    (Yobante, Diass) viendront PLUS TARD brancher leurs tarifs sur ce
+    modèle — le champ transporteur reste côté Livraison (réservé).
+    """
+
+    nom = models.CharField("Nom de la zone", max_length=100, unique=True)
+    cout = models.DecimalField(
+        "Frais de livraison (FCFA)", max_digits=12, decimal_places=2
+    )
+    delai_indicatif = models.CharField(
+        "Délai indicatif", max_length=60, blank=True, default=""
+    )
+    is_active = models.BooleanField("Active", default=True)
+
+    class Meta:
+        verbose_name = "Zone de livraison"
+        verbose_name_plural = "Zones de livraison"
+        ordering = ["cout", "nom"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(cout__gte=0), name="zone_cout_positif"
+            ),
+        ]
+
+    def __str__(self):
+        detail = f" — {self.cout} FCFA"
+        if self.delai_indicatif:
+            detail += f" ({self.delai_indicatif})"
+        return self.nom + detail
+
+
+class PointRetrait(TimeStampedModel):
+    """Un relais de quartier où retirer son colis (Wari, boutique…).
+
+    Le paiement des frais suit la ZONE du point — l'acheteur qui
+    choisit un relais paie le tarif de la zone couverte.
+    """
+
+    zone = models.ForeignKey(
+        ZoneLivraison,
+        on_delete=models.PROTECT,
+        related_name="points_retrait",
+        verbose_name="Zone couverte",
+    )
+    nom = models.CharField("Nom du relais", max_length=100)
+    adresse = models.TextField("Adresse du relais")
+    contact = models.CharField("Contact sur place", max_length=30, blank=True, default="")
+    is_active = models.BooleanField("Actif", default=True)
+
+    class Meta:
+        verbose_name = "Point de retrait"
+        verbose_name_plural = "Points de retrait"
+        ordering = ["zone__nom", "nom"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("zone", "nom"), name="point_retrait_unique_par_zone"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.nom} ({self.zone.nom})"
+
+
 class Order(TimeStampedModel):
     """Commande (CDC §11 : brouillon → payée → livrée → terminée…).
 
@@ -146,6 +213,38 @@ class Order(TimeStampedModel):
         max_digits=12,
         decimal_places=2,
         default=0,
+    )
+    # Transporteurs (Niveau 3.5) : la zone tarifaire choisie et ses
+    # frais, FIGÉS à la commande (RG-03 — la zone peut changer de prix
+    # ensuite, la commande paie ce qui était affiché). Le total devient
+    # lignes − remise + frais_livraison : le PAIEMENT facture tout, les
+    # reversements attendus suivent commande.total (le vendeur encaisse
+    # la livraison et règle le transporteur), les analytics vendeur
+    # restent basés lignes (les frais ne sont pas du chiffre d'affaires).
+    zone = models.ForeignKey(
+        ZoneLivraison,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="commandes",
+        verbose_name="Zone de livraison",
+    )
+    zone_nom = models.CharField(
+        "Zone (instantané)", max_length=100, blank=True, default=""
+    )
+    frais_livraison = models.DecimalField(
+        "Frais de livraison (FCFA)", max_digits=12, decimal_places=2, default=0
+    )
+    point_retrait = models.ForeignKey(
+        PointRetrait,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="commandes",
+        verbose_name="Point de retrait",
+    )
+    point_retrait_nom = models.CharField(
+        "Point de retrait (instantané)", max_length=100, blank=True, default=""
     )
 
     class Meta:

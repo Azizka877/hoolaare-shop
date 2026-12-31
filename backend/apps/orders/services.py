@@ -122,7 +122,16 @@ def _reference_commande(commande):
 
 
 @transaction.atomic
-def passer_commande(utilisateur, *, adresse, telephone, note="", code_coupon=""):
+def passer_commande(
+    utilisateur,
+    *,
+    adresse,
+    telephone,
+    note="",
+    code_coupon="",
+    zone_id=None,
+    point_retrait_id=None,
+):
     """Transforme le panier en commande (RG-01) et vide le panier.
 
     Le stock est décrémenté ici : la réservation naît avec la commande.
@@ -144,6 +153,29 @@ def passer_commande(utilisateur, *, adresse, telephone, note="", code_coupon="")
     )
     if not articles:
         raise ValidationError("Votre panier est vide.")
+
+    # Transporteurs (3.5) : la zone tarifaire est REVALIDÉE ici (RG-01)
+    # — le front n'envoie qu'un identifiant, jamais un montant. Le
+    # point de retrait impose SA zone (l'acheteur ne choisit pas le
+    # tarif d'un relais d'une autre zone). RG-03 : nom + frais figés.
+    from .models import PointRetrait, ZoneLivraison
+
+    point_retrait = None
+    zone = None
+    if point_retrait_id is not None:
+        point_retrait = PointRetrait.objects.filter(
+            pk=point_retrait_id, is_active=True, zone__is_active=True
+        ).first()
+        if point_retrait is None:
+            raise ValidationError("Ce point de retrait n'est plus disponible.")
+        zone = point_retrait.zone
+        adresse = f"{point_retrait.nom} — {point_retrait.adresse}"
+    elif zone_id is not None:
+        zone = ZoneLivraison.objects.filter(
+            pk=zone_id, is_active=True
+        ).first()
+        if zone is None:
+            raise ValidationError("Cette zone de livraison n'est plus disponible.")
 
     produit_ids = [a.product_id for a in articles]
     produits_verrouilles = {
@@ -237,14 +269,20 @@ def passer_commande(utilisateur, *, adresse, telephone, note="", code_coupon="")
             (l.prix_unitaire * l.quantite for l in lignes), Decimal("0")
         )
 
+    frais_livraison = zone.cout if zone is not None else Decimal("0")
     commande = Order.objects.create(
         buyer=utilisateur,
         adresse=adresse,
         telephone=telephone,
         note=note,
-        total=total,
+        total=total + frais_livraison,
         coupon=coupon_applique,
         remise=remise,
+        zone=zone,
+        zone_nom=zone.nom if zone else "",
+        frais_livraison=frais_livraison,
+        point_retrait=point_retrait,
+        point_retrait_nom=point_retrait.nom if point_retrait else "",
     )
     commande.reference = _reference_commande(commande)
     commande.save(update_fields=["reference"])

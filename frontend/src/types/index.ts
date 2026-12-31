@@ -646,3 +646,20 @@ export interface OffreBarga {
   expire_dans: number | null;
   created_at: string;
 }
+
+// --- Transporteurs : zones + relais (feuille de route 3.5) ------------------
+
+export interface PointRetraitItem {
+  id: number;
+  nom: string;
+  adresse: string;
+  contact: string;
+}
+
+export interface ZoneLivraison {
+  id: number;
+  nom: string;
+  cout: string;
+  delai_indicatif: string;
+  points_retrait: PointRetraitItem[];
+}

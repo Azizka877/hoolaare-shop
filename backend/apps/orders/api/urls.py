@@ -4,6 +4,8 @@ from . import views
 
 urlpatterns = [
     path("panier/", views.PanierView.as_view(), name="panier"),
+    # Transporteurs (3.5) : zones tarifaires + relais (lecture publique)
+    path("zones/", views.ZonesLivraisonView.as_view(), name="zones-livraison"),
     path(
         "panier/articles/",
         views.ArticlesPanierView.as_view(),

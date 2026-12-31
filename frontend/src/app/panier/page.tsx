@@ -17,7 +17,8 @@ import {
   usePasserCommande,
   useRetirerArticlePanier,
 } from "@/hooks/usePanier";
-import { urlMedia, verifierCoupon } from "@/lib/api";
+import { listerZones, urlMedia, verifierCoupon } from "@/lib/api";
+import { useQuery } from "@tanstack/react-query";
 import type { ApercuCoupon } from "@/types";
 import { formatFCFA } from "@/lib/format";
 import Image from "next/image";
@@ -34,6 +35,22 @@ export default function PagePanier() {
   const [telephone, setTelephone] = useState("");
   const [note, setNote] = useState("");
   const [erreurForm, setErreurForm] = useState("");
+  // Transporteurs (3.5) : zone tarifaire + relais — le backend
+  // revalide et calcule les frais au moment T (RG-01).
+  const zonesQ = useQuery({
+    queryKey: ["zones-livraison"],
+    queryFn: listerZones,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const zones = zonesQ.data ?? [];
+  const [zoneId, setZoneId] = useState<number | null>(null);
+  const [pointRetraitId, setPointRetraitId] = useState<number | null>(null);
+  const zoneChoisie = zones.find((z) => z.id === zoneId) ?? null;
+  const pointChoisi =
+    zoneChoisie?.points_retrait.find((p) => p.id === pointRetraitId) ?? null;
+  const fraisLivraison = zoneChoisie ? Number(zoneChoisie.cout) : 0;
+
   // Coupons : aperçu de remise vérifié côté backend (RG-01 — la
   // commande revalide tout au moment T).
   const [codePromo, setCodePromo] = useState("");
@@ -84,6 +101,8 @@ export default function PagePanier() {
         telephone: telephone.trim(),
         note: note.trim(),
         code_coupon: apercu?.code ?? "",
+        zone_id: zoneId ?? undefined,
+        point_retrait_id: pointRetraitId ?? undefined,
       },
       {
         onSuccess: (commande) => {
@@ -341,12 +360,24 @@ export default function PagePanier() {
                       −{formatFCFA(apercu.remise)}
                     </span>
                   </div>
+                  {fraisLivraison > 0 ? (
+                    <div className="flex justify-between text-texte-doux">
+                      <span className="font-bold">
+                        Livraison ({zoneChoisie?.nom})
+                      </span>
+                      <span className="font-bold">
+                        +{formatFCFA(String(fraisLivraison))}
+                      </span>
+                    </div>
+                  ) : null}
                   <div className="flex justify-between border-t border-bordure pt-1.5">
                     <span className="font-bold text-marine-900">
                       Total à payer
                     </span>
                     <span className="font-extrabold text-sarcelle-700">
-                      {formatFCFA(apercu.total_apres)}
+                      {formatFCFA(
+                        Number(apercu.total_apres) + fraisLivraison,
+                      )}
                     </span>
                   </div>
                   <button
@@ -389,15 +420,94 @@ export default function PagePanier() {
                   ) : null}
                 </div>
               )}
+              {apercu === null && fraisLivraison > 0 ? (
+                <div className="flex justify-between border-t border-bordure pt-1.5">
+                  <span className="font-bold text-marine-900">
+                    Total à payer ({zoneChoisie?.nom} incluse)
+                  </span>
+                  <span className="font-extrabold text-sarcelle-700">
+                    {formatFCFA(((panier?.total ?? 0) + fraisLivraison))}
+                  </span>
+                </div>
+              ) : null}
               <p className="pt-1 text-[11px] leading-snug text-texte-doux">
                 Paiement protégé : les fonds restent bloqués jusqu&apos;à la
                 livraison confirmée (étape 2).
               </p>
             </div>
 
+            {/* Transporteurs (3.5) : zone tarifaire + relais de
+                quartier — facultatif : sans choix, livraison à convenir
+                avec le vendeur comme aujourd&apos;hui. */}
+            {zones.length > 0 ? (
+              <div className="space-y-3 rounded-xl border border-bordure bg-marine-50/60 p-3.5">
+                <label className="block">
+                  <span className="mb-1.5 block text-sm font-bold text-marine-900">
+                    Zone de livraison{" "}
+                    <span className="font-medium text-texte-doux">
+                      (facultatif)
+                    </span>
+                  </span>
+                  <select
+                    value={zoneId ?? ""}
+                    onChange={(e) => {
+                      setZoneId(e.target.value ? Number(e.target.value) : null);
+                      setPointRetraitId(null);
+                    }}
+                    className="w-full rounded-xl border border-bordure bg-white px-4 py-2.5 text-sm text-marine-900"
+                  >
+                    <option value="">
+                      À convenir avec le vendeur (sans frais)
+                    </option>
+                    {zones.map((z) => (
+                      <option key={z.id} value={z.id}>
+                        {z.nom} — {formatFCFA(z.cout)}
+                        {z.delai_indicatif ? ` (${z.delai_indicatif})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {zoneChoisie && zoneChoisie.points_retrait.length > 0 ? (
+                  <label className="block">
+                    <span className="mb-1.5 block text-sm font-bold text-marine-900">
+                      Point de retrait{" "}
+                      <span className="font-medium text-texte-doux">
+                        (facultatif)
+                      </span>
+                    </span>
+                    <select
+                      value={pointRetraitId ?? ""}
+                      onChange={(e) =>
+                        setPointRetraitId(
+                          e.target.value ? Number(e.target.value) : null,
+                        )
+                      }
+                      className="w-full rounded-xl border border-bordure bg-white px-4 py-2.5 text-sm text-marine-900"
+                    >
+                      <option value="">Livraison à l&apos;adresse</option>
+                      {zoneChoisie.points_retrait.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.nom} — {p.adresse}
+                        </option>
+                      ))}
+                    </select>
+                    {pointChoisi ? (
+                      <span className="mt-1 block text-[11px] font-semibold text-sarcelle-700">
+                        Ton colis sera livré au relais « {pointChoisi.nom} » —
+                        tu le récupères sur place.
+                      </span>
+                    ) : null}
+                  </label>
+                ) : null}
+              </div>
+            ) : null}
             <Champ
               label="Adresse de livraison"
-              placeholder="Quartier, rue, repère — ex : Sacré-Cœur 3, Dakar"
+              placeholder={
+                pointChoisi
+                  ? pointChoisi.adresse + " (remplie par le relais choisi)"
+                  : "Quartier, rue, repère — ex : Sacré-Cœur 3, Dakar"
+              }
               value={adresse}
               onChange={(e) => setAdresse(e.target.value)}
               autoComplete="street-address"

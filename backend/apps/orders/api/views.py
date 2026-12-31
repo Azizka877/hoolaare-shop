@@ -6,9 +6,10 @@ du demandeur, les commandes celles de l'acheteur : aucune route ne
 """
 
 from django.core.exceptions import ValidationError
+from django.db.models import Prefetch
 from django.http import HttpResponse
 from rest_framework import generics, status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -220,3 +221,49 @@ class FactureCommandeView(APIView):
             f'attachment; filename="facture-{commande.reference}.pdf"'
         )
         return reponse
+
+
+class ZonesLivraisonView(APIView):
+    """GET /api/v1/orders/zones/ — les zones ACTIVES et leurs relais.
+
+    Lecture publique : l'acheteur choisit sa zone (et son relais
+    éventuel) au moment de commander — le front n'invente jamais un
+    tarif, il affiche exactement ceci (RG-01).
+    """
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        from ..models import PointRetrait, ZoneLivraison
+
+        zones = (
+            ZoneLivraison.objects.filter(is_active=True)
+            .prefetch_related(
+                Prefetch(
+                    "points_retrait",
+                    queryset=PointRetrait.objects.filter(is_active=True),
+                    to_attr="relais_actifs",
+                )
+            )
+            .order_by("cout", "nom")
+        )
+        return Response(
+            [
+                {
+                    "id": zone.pk,
+                    "nom": zone.nom,
+                    "cout": str(zone.cout),
+                    "delai_indicatif": zone.delai_indicatif,
+                    "points_retrait": [
+                        {
+                            "id": point.pk,
+                            "nom": point.nom,
+                            "adresse": point.adresse,
+                            "contact": point.contact,
+                        }
+                        for point in zone.relais_actifs
+                    ],
+                }
+                for zone in zones
+            ]
+        )

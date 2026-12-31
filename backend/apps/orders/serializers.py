@@ -150,6 +150,13 @@ class CommandeSerializer(serializers.ModelSerializer):
     coupon_code = serializers.CharField(
         source="coupon.code", read_only=True, default=None
     )
+    # Transporteurs (3.5) : frais et choix figés (RG-03).
+    zone_nom = serializers.CharField(read_only=True)
+    frais_livraison = serializers.SerializerMethodField()
+    point_retrait_nom = serializers.CharField(read_only=True)
+
+    def get_frais_livraison(self, commande):
+        return commande.frais_livraison
     # Lot 8 : le paiement EN COURS de la commande (ou None) — la page
     # /paiement/<reference> reprend une tentative existante au lieu d'en
     # créer une deuxième (idempotence RG-06 côté utilisateur).
@@ -168,6 +175,9 @@ class CommandeSerializer(serializers.ModelSerializer):
             "total",
             "coupon_code",
             "remise",
+            "zone_nom",
+            "frais_livraison",
+            "point_retrait_nom",
             "created_at",
             "lignes",
             "paiement_actif",
@@ -210,6 +220,14 @@ class PasserCommandeSerializer(serializers.Serializer):
     # front ne transmet qu'une intention, jamais une remise calculée.
     code_coupon = serializers.CharField(
         max_length=30, required=False, allow_blank=True, default=""
+    )
+    # Transporteurs (3.5) : idem — le front transmet la zone ou le
+    # point CHOISI, jamais un montant de livraison.
+    zone_id = serializers.IntegerField(
+        required=False, allow_null=True, min_value=1
+    )
+    point_retrait_id = serializers.IntegerField(
+        required=False, allow_null=True, min_value=1
     )
 
     def validate_adresse(self, valeur):
