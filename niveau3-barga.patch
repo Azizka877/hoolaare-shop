@@ -1,0 +1,1855 @@
+diff --git a/backend/apps/barga/__init__.py b/backend/apps/barga/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/apps/barga/admin.py b/backend/apps/barga/admin.py
+new file mode 100644
+index 0000000..927374c
+--- /dev/null
++++ b/backend/apps/barga/admin.py
+@@ -0,0 +1,18 @@
++from django.contrib import admin
++
++from .models import Offre
++
++
++@admin.register(Offre)
++class OffreAdmin(admin.ModelAdmin):
++    list_display = (
++        "produit",
++        "acheteur",
++        "vendeur",
++        "montant",
++        "statut",
++        "provenance",
++        "expire_le",
++    )
++    list_filter = ("statut", "provenance")
++    search_fields = ("produit__title", "acheteur__username", "vendeur__username")
+diff --git a/backend/apps/barga/api/__init__.py b/backend/apps/barga/api/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/apps/barga/api/urls.py b/backend/apps/barga/api/urls.py
+new file mode 100644
+index 0000000..553dae6
+--- /dev/null
++++ b/backend/apps/barga/api/urls.py
+@@ -0,0 +1,16 @@
++# -*- coding: utf-8 -*-
++"""Routage API barga (monté sous /api/v1/barga/)."""
++
++from django.urls import path
++
++from . import views
++
++urlpatterns = [
++    path("", views.OffresView.as_view(), name="offres"),
++    path("recues/", views.OffresRecuesView.as_view(), name="offres-recues"),
++    path(
++        "<int:offre_id>/repondre/",
++        views.RepondreOffreView.as_view(),
++        name="repondre-offre",
++    ),
++]
+diff --git a/backend/apps/barga/api/views.py b/backend/apps/barga/api/views.py
+new file mode 100644
+index 0000000..7781b84
+--- /dev/null
++++ b/backend/apps/barga/api/views.py
+@@ -0,0 +1,98 @@
++# -*- coding: utf-8 -*-
++"""Vues barga — trois points d'entrée, aucune règle métier ici.
++
++  POST /api/v1/barga/                l'acheteur fait une offre ;
++  GET  /api/v1/barga/                ses offres (chaînes complètes) ;
++  GET  /api/v1/barga/recues/         les offres reçues par le vendeur ;
++  POST /api/v1/barga/<id>/repondre/  accepter / refuser / contre-offre.
++"""
++
++from django.core.exceptions import ValidationError
++from django.shortcuts import get_object_or_404
++from rest_framework import status
++from rest_framework.permissions import IsAuthenticated
++from rest_framework.response import Response
++from rest_framework.views import APIView
++
++from apps.catalog.models import Product, ProductVariante
++
++from ..models import Offre
++from ..serializers import OffreSerializer, ReponseOffreSerializer
++from ..services import expirer_si_passe, faire_offre, repondre
++
++
++class OffresView(APIView):
++    """POST : faire une offre (throttle anti-spam). GET : mes offres."""
++
++    permission_classes = [IsAuthenticated]
++    throttle_scope = "offres"
++
++    def get(self, request):
++        offres = (
++            Offre.objects.filter(acheteur=request.user)
++            .select_related("produit", "variante", "vendeur")
++            .order_by("-created_at")
++        )
++        offres = [expirer_si_passe(o) for o in offres]
++        return Response(OffreSerializer(offres, many=True).data)
++
++    def post(self, request):
++        produit = get_object_or_404(Product, pk=request.data.get("produit"))
++        variante = None
++        if request.data.get("variante"):
++            variante = get_object_or_404(
++                ProductVariante, pk=request.data["variante"]
++            )
++        try:
++            offre = faire_offre(
++                request.user,
++                produit,
++                request.data.get("montant"),
++                variante=variante,
++            )
++        except ValidationError as erreur:
++            return Response(
++                {"detail": "; ".join(erreur.messages)},
++                status=status.HTTP_400_BAD_REQUEST,
++            )
++        return Response(OffreSerializer(offre).data, status=status.HTTP_201_CREATED)
++
++
++class OffresRecuesView(APIView):
++    """GET : les offres reçues par le vendeur connecté."""
++
++    permission_classes = [IsAuthenticated]
++
++    def get(self, request):
++        offres = (
++            Offre.objects.filter(vendeur=request.user)
++            .select_related("produit", "variante", "acheteur")
++            .order_by("-created_at")
++        )
++        offres = [expirer_si_passe(o) for o in offres]
++        return Response(OffreSerializer(offres, many=True).data)
++
++
++class RepondreOffreView(APIView):
++    """POST : accepter / refuser / contre-offre (l'autre partie)."""
++
++    permission_classes = [IsAuthenticated]
++    throttle_scope = "offres"
++
++    def post(self, request, offre_id):
++        offre = get_object_or_404(Offre, pk=offre_id)
++        entree = ReponseOffreSerializer(data=request.data)
++        entree.is_valid(raise_exception=True)
++        try:
++            resultat = repondre(
++                request.user,
++                offre,
++                action=entree.validated_data["action"],
++                montant=entree.validated_data.get("montant"),
++            )
++        except ValidationError as erreur:
++            return Response(
++                {"detail": "; ".join(erreur.messages)},
++                status=status.HTTP_400_BAD_REQUEST,
++            )
++        return Response(OffreSerializer(resultat).data)
+diff --git a/backend/apps/barga/apps.py b/backend/apps/barga/apps.py
+new file mode 100644
+index 0000000..375a99e
+--- /dev/null
++++ b/backend/apps/barga/apps.py
+@@ -0,0 +1,7 @@
++from django.apps import AppConfig
++
++
++class BargaConfig(AppConfig):
++    default_auto_field = "django.db.models.BigAutoField"
++    name = "apps.barga"
++    verbose_name = "Négociation (barga)"
+diff --git a/backend/apps/barga/migrations/0001_initial.py b/backend/apps/barga/migrations/0001_initial.py
+new file mode 100644
+index 0000000..dc5afac
+--- /dev/null
++++ b/backend/apps/barga/migrations/0001_initial.py
+@@ -0,0 +1,41 @@
++# Generated by Django 5.1.15 on 2026-12-31 17:22
++
++import django.db.models.deletion
++from django.conf import settings
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    initial = True
++
++    dependencies = [
++        ('catalog', '0006_slugs_uniques'),
++        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
++    ]
++
++    operations = [
++        migrations.CreateModel(
++            name='Offre',
++            fields=[
++                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
++                ('created_at', models.DateTimeField(auto_now_add=True)),
++                ('updated_at', models.DateTimeField(auto_now=True)),
++                ('montant', models.DecimalField(decimal_places=2, max_digits=12, verbose_name='Montant offert (FCFA)')),
++                ('statut', models.CharField(choices=[('en_attente', 'En attente de réponse'), ('acceptee', 'Acceptée — prix verrouillé 24 h'), ('refusee', 'Refusée'), ('depassee', 'Dépassée par une contre-offre'), ('expiree', 'Expirée'), ('utilisee', 'Utilisée — commande passée')], default='en_attente', max_length=12, verbose_name='Statut')),
++                ('provenance', models.CharField(choices=[('acheteur', "Proposée par l'acheteur"), ('vendeur', 'Contre-offre du vendeur')], default='acheteur', max_length=8, verbose_name='Proposée par')),
++                ('expire_le', models.DateTimeField(help_text='48 h pour une offre en attente, 24 h pour un prix verrouillé.', verbose_name='Expire le')),
++                ('acheteur', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='offres_emises', to=settings.AUTH_USER_MODEL, verbose_name='Acheteur')),
++                ('produit', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='offres', to='catalog.product', verbose_name='Produit négocié')),
++                ('reponse_a', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='contre_offres', to='barga.offre', verbose_name='Répond à')),
++                ('variante', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='offres', to='catalog.productvariante', verbose_name='Déclinaison visée')),
++                ('vendeur', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='offres_recues', to=settings.AUTH_USER_MODEL, verbose_name='Vendeur')),
++            ],
++            options={
++                'verbose_name': 'Offre (barga)',
++                'verbose_name_plural': 'Offres (barga)',
++                'ordering': ['-created_at'],
++                'constraints': [models.CheckConstraint(condition=models.Q(('montant__gt', 0)), name='offre_montant_positif'), models.UniqueConstraint(condition=models.Q(('statut', 'en_attente')), fields=('acheteur', 'produit'), name='offre_en_attente_unique')],
++            },
++        ),
++    ]
+diff --git a/backend/apps/barga/migrations/__init__.py b/backend/apps/barga/migrations/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/apps/barga/models.py b/backend/apps/barga/models.py
+new file mode 100644
+index 0000000..cfd3ae2
+--- /dev/null
++++ b/backend/apps/barga/models.py
+@@ -0,0 +1,117 @@
++# -*- coding: utf-8 -*-
++"""App barga — négociation de prix (feuille de route Niveau 3.1).
++
++« Le bargna est le trésor culturel qu'aucun concurrent international
++n'a. » L'acheteur fait une offre, le vendeur accepte / refuse /
++contre-offre, et une fois d'accord le prix négocié est verrouillé 24 h
++pour cet acheteur, sur ce produit (une seule utilisation).
++
++  B-1  une offre est toujours INFÉRIEURE au prix affiché (sinon elle
++       n'a pas de sens : il suffit d'acheter) ;
++  B-2  une seule chaîne d'offre EN ATTENTE par (acheteur, produit) —
++       le bouton ne fait pas de spam ;
++  B-3  une offre en attente expire après 48 h, une offre acceptée
++       après 24 h (le verrou) — expiration PARESSEUSE, vérifiée à la
++       lecture et à la commande, jamais par tâche planifiée ;
++  B-4  le prix négocié s'applique UNIQUEMENT à cet acheteur, pour CE
++       produit, et une SEULE fois (consommée à la commande, revalidée
++       sous verrou — même discipline que le stock, RG-01/RG-06) ;
++  B-5  la contre-offre du vendeur crée une NOUVELLE offre dans la
++       chaîne (traçabilité complète : chaque proposition est conservée).
++"""
++
++from django.conf import settings
++from django.db import models
++
++from apps.core.models import TimeStampedModel
++
++
++class Offre(TimeStampedModel):
++    """Une proposition de prix entre un acheteur et le vendeur d'une
++    fiche. Une contre-offre est une nouvelle ligne liée par `reponse_a`.
++    """
++
++    class Statut(models.TextChoices):
++        EN_ATTENTE = "en_attente", "En attente de réponse"
++        ACCEPTEE = "acceptee", "Acceptée — prix verrouillé 24 h"
++        REFUSEE = "refusee", "Refusée"
++        DEPASSEE = "depassee", "Dépassée par une contre-offre"
++        EXPIREE = "expiree", "Expirée"
++        UTILISEE = "utilisee", "Utilisée — commande passée"
++
++    class Provenance(models.TextChoices):
++        ACHETEUR = "acheteur", "Proposée par l'acheteur"
++        VENDEUR = "vendeur", "Contre-offre du vendeur"
++
++    produit = models.ForeignKey(
++        "catalog.Product",
++        on_delete=models.PROTECT,
++        related_name="offres",
++        verbose_name="Produit négocié",
++    )
++    variante = models.ForeignKey(
++        "catalog.ProductVariante",
++        on_delete=models.PROTECT,
++        related_name="offres",
++        null=True,
++        blank=True,
++        verbose_name="Déclinaison visée",
++    )
++    acheteur = models.ForeignKey(
++        settings.AUTH_USER_MODEL,
++        on_delete=models.PROTECT,
++        related_name="offres_emises",
++        verbose_name="Acheteur",
++    )
++    vendeur = models.ForeignKey(
++        settings.AUTH_USER_MODEL,
++        on_delete=models.PROTECT,
++        related_name="offres_recues",
++        verbose_name="Vendeur",
++    )
++    montant = models.DecimalField("Montant offert (FCFA)", max_digits=12, decimal_places=2)
++    statut = models.CharField(
++        "Statut", max_length=12, choices=Statut.choices, default=Statut.EN_ATTENTE
++    )
++    provenance = models.CharField(
++        "Proposée par",
++        max_length=8,
++        choices=Provenance.choices,
++        default=Provenance.ACHETEUR,
++    )
++    # Chaîne de négociation : la contre-offre pointe vers l'offre qu'elle
++    # remplace (B-5) — l'historique complet reste lisible.
++    reponse_a = models.ForeignKey(
++        "self",
++        on_delete=models.PROTECT,
++        null=True,
++        blank=True,
++        related_name="contre_offres",
++        verbose_name="Répond à",
++    )
++    expire_le = models.DateTimeField(
++        "Expire le",
++        help_text="48 h pour une offre en attente, 24 h pour un prix verrouillé.",
++    )
++
++    class Meta:
++        verbose_name = "Offre (barga)"
++        verbose_name_plural = "Offres (barga)"
++        ordering = ["-created_at"]
++        constraints = [
++            models.CheckConstraint(
++                condition=models.Q(montant__gt=0), name="offre_montant_positif"
++            ),
++            # B-2 : une seule offre EN ATTENTE par (acheteur, produit).
++            models.UniqueConstraint(
++                fields=("acheteur", "produit"),
++                condition=models.Q(statut="en_attente"),
++                name="offre_en_attente_unique",
++            ),
++        ]
++
++    def __str__(self):
++        return (
++            f"{self.produit.title} — {self.montant} FCFA "
++            f"({self.acheteur.username} → {self.vendeur.username}, {self.statut})"
++        )
+diff --git a/backend/apps/barga/serializers.py b/backend/apps/barga/serializers.py
+new file mode 100644
+index 0000000..24724c1
+--- /dev/null
++++ b/backend/apps/barga/serializers.py
+@@ -0,0 +1,68 @@
++# -*- coding: utf-8 -*-
++"""Sérialiseurs barga."""
++
++from rest_framework import serializers
++
++from .models import Offre
++
++
++class OffreSerializer(serializers.ModelSerializer):
++    """Une offre, lisible des deux côtés de la négociation."""
++
++    produit_titre = serializers.CharField(source="produit.title", read_only=True)
++    produit_prix = serializers.SerializerMethodField()
++    variante_nom = serializers.CharField(
++        source="variante.nom", read_only=True, default=""
++    )
++    acheteur_nom = serializers.CharField(source="acheteur.username", read_only=True)
++    statut_affiche = serializers.CharField(
++        source="get_statut_display", read_only=True
++    )
++    expire_dans = serializers.SerializerMethodField()
++
++    class Meta:
++        model = Offre
++        fields = (
++            "id",
++            "produit",
++            "produit_titre",
++            "produit_prix",
++            "acheteur_nom",
++            "variante",
++            "variante_nom",
++            "montant",
++            "statut",
++            "statut_affiche",
++            "provenance",
++            "reponse_a",
++            "expire_le",
++            "expire_dans",
++            "created_at",
++        )
++
++    def get_produit_prix(self, offre):
++        """Le prix affiché au moment de la lecture (l'écart offre/prix
++        est l'information que les deux parties veulent voir)."""
++        from apps.catalog.services import prix_effectif
++
++        return str(prix_effectif(offre.produit))
++
++    def get_expire_dans(self, offre):
++        """« 23 h restantes » pour un verrou, « 47 h » pour une
++        réponse — None si l'offre n'attend plus rien."""
++        from django.utils import timezone
++
++        if offre.statut not in (Offre.Statut.EN_ATTENTE, Offre.Statut.ACCEPTEE):
++            return None
++        heures = (offre.expire_le - timezone.now()).total_seconds() / 3600
++        return max(0, round(heures))
++
++
++class ReponseOffreSerializer(serializers.Serializer):
++    """Entrée de réponse : l'action, et le montant pour une
++    contre-offre (validé par le service, jamais ici)."""
++
++    action = serializers.ChoiceField(choices=("accepter", "refuser", "contre_offre"))
++    montant = serializers.DecimalField(
++        max_digits=12, decimal_places=2, required=False, allow_null=True
++    )
+diff --git a/backend/apps/barga/services.py b/backend/apps/barga/services.py
+new file mode 100644
+index 0000000..6c9cc2e
+--- /dev/null
++++ b/backend/apps/barga/services.py
+@@ -0,0 +1,263 @@
++# -*- coding: utf-8 -*-
++"""Services barga — toute la logique de négociation.
++
++Même discipline que le stock et les coupons : tout est REVALIDÉ au
++moment de la commande (RG-01) — une offre vue dans le panier peut avoir
++expiré entre-temps, le refus est propre et motivé.
++"""
++
++from datetime import timedelta
++from decimal import Decimal
++
++from django.core.exceptions import ValidationError
++from django.db import transaction
++from django.db.models import F
++from django.utils import timezone
++
++from apps.catalog.services import prix_effectif
++from apps.notifications.services import notifier
++
++from .models import Offre
++
++DELAI_REPONSE = timedelta(hours=48)  # une offre attend 48 h
++DELAI_VERROU = timedelta(hours=24)  # un prix négocié tient 24 h (B-3)
++
++
++def _prix_reference(produit, variante=None):
++    """Le prix affiché de la cible (B-1) : celui de la déclinaison si
++    l'offre en vise une, sinon le prix effectif de la fiche."""
++    if variante is not None and variante.prix:
++        return variante.prix
++    return prix_effectif(produit)
++
++
++def faire_offre(acheteur, produit, montant, variante=None):
++    """L'acheteur propose un prix (B-1, B-2). Retourne l'Offre créée."""
++    if produit.store.seller_id == acheteur.pk:
++        raise ValidationError("On ne négocie pas sa propre boutique.")
++    if produit.statut != "publie":
++        raise ValidationError("Cette fiche n'est plus disponible.")
++    if variante is not None:
++        if variante.product_id != produit.pk:
++            raise ValidationError(
++                "Cette déclinaison n'appartient pas à ce produit."
++            )
++        if not variante.is_active:
++            raise ValidationError("Cette déclinaison n'est plus disponible.")
++
++    montant = Decimal(str(montant)).quantize(Decimal("0.01"))
++    reference = _prix_reference(produit, variante)
++    if montant <= 0:
++        raise ValidationError("L'offre doit être supérieure à 0.")
++    if montant >= reference:
++        raise ValidationError(
++            f"Une offre doit rester inférieure au prix affiché "
++            f"({reference} FCFA) — sinon autant acheter directement."
++        )
++
++    en_attente = Offre.objects.filter(
++        acheteur=acheteur, produit=produit, statut=Offre.Statut.EN_ATTENTE
++    ).exists()
++    if en_attente:  # B-2
++        raise ValidationError(
++            "Tu as déjà une offre en attente sur ce produit — attends la "
++            "réponse du vendeur ou retire-la."
++        )
++
++    offre = Offre.objects.create(
++        produit=produit,
++        variante=variante,
++        acheteur=acheteur,
++        vendeur=produit.store.seller,
++        montant=montant,
++        expire_le=timezone.now() + DELAI_REPONSE,
++    )
++    _message_chat(offre, acheteur, f"🎁 Offre : {montant} FCFA")
++    notifier(
++        offre.vendeur,
++        "nouvelle_offre",
++        "Nouvelle offre (barga)",
++        f"{acheteur.username} propose {montant} FCFA pour « {produit.title} ».",
++        "/barga",
++    )
++    return offre
++
++
++def repondre(utilisateur, offre, *, action, montant=None):
++    """Répondre à une offre EN ATTENTE.
++
++    L'auteur de l'offre attend la réponse de l'AUTRE partie : le vendeur
++    répond à une offre d'acheteur, l'acheteur répond à une contre-offre
++    du vendeur (B-5). Actions : accepter / refuser / contre_offre
++    (contre_offre : vendeur uniquement).
++    """
++    expirer_si_passe(offre)
++    if offre.statut != Offre.Statut.EN_ATTENTE:
++        raise ValidationError(
++            "Cette offre n'attend plus de réponse (" + offre.get_statut_display() + ")."
++        )
++
++    attendu = offre.vendeur if offre.provenance == "acheteur" else offre.acheteur
++    if utilisateur.pk != attendu.pk:
++        raise ValidationError("Ce n'est pas à toi de répondre à cette offre.")
++
++    if action == "accepter":
++        offre.statut = Offre.Statut.ACCEPTEE
++        offre.expire_le = timezone.now() + DELAI_VERROU
++        offre.save(update_fields=["statut", "expire_le", "updated_at"])
++        _message_chat(
++            offre, utilisateur, f"🤝 Prix accepté : {offre.montant} FCFA — valable 24 h."
++        )
++        notifier(
++            offre.acheteur,
++            "reponse_offre",
++            "Offre acceptée 🎉",
++            f"Le vendeur accepte ton offre de {offre.montant} FCFA pour "
++            f"« {offre.produit.title} » — commande dans les 24 h pour en profiter.",
++            f"/produit/{offre.produit.pk}",
++        )
++        return offre
++
++    if action == "refuser":
++        offre.statut = Offre.Statut.REFUSEE
++        offre.save(update_fields=["statut", "updated_at"])
++        _message_chat(offre, utilisateur, "❌ Offre refusée.")
++        notifier(
++            offre.acheteur if offre.provenance == "acheteur" else offre.vendeur,
++            "reponse_offre",
++            "Offre refusée",
++            f"L'offre de {offre.montant} FCFA sur « {offre.produit.title} » a été refusée.",
++            "/barga",
++        )
++        return offre
++
++    if action == "contre_offre":
++        if offre.provenance != "acheteur":
++            raise ValidationError(
++                "Seul le vendeur peut faire une contre-offre — accepte ou refuse."
++            )
++        if montant is None:
++            raise ValidationError("Indique le montant de ta contre-offre.")
++        montant = Decimal(str(montant)).quantize(Decimal("0.01"))
++        reference = _prix_reference(offre.produit, offre.variante)
++        if montant <= 0 or montant >= reference:
++            raise ValidationError(
++                f"La contre-offre doit être entre 0 et le prix affiché ({reference} FCFA)."
++            )
++        with transaction.atomic():  # dépassée + contre : inséparables
++            offre.statut = Offre.Statut.DEPASSEE  # B-5 : la chaîne garde tout
++            offre.save(update_fields=["statut", "updated_at"])
++            contre = Offre.objects.create(
++                produit=offre.produit,
++                variante=offre.variante,
++                acheteur=offre.acheteur,
++                vendeur=offre.vendeur,
++                montant=montant,
++                provenance=Offre.Provenance.VENDEUR,
++                reponse_a=offre,
++                expire_le=timezone.now() + DELAI_REPONSE,
++            )
++        _message_chat(contre, utilisateur, f"↩️ Contre-offre : {montant} FCFA")
++        notifier(
++            contre.acheteur,
++            "reponse_offre",
++            "Contre-offre du vendeur",
++            f"Le vendeur propose {montant} FCFA pour « {contre.produit.title} » "
++            f"(il demandait {offre.produit.price} FCFA) — à toi de jouer.",
++            "/barga",
++        )
++        return contre
++
++    raise ValidationError("Action inconnue : " + str(action))
++
++
++def expirer_si_passe(offre):
++    """B-3 : expiration paresseuse — une offre dépassée est marquée au
++    moment où on la regarde (aucune tâche planifiée à faire tourner)."""
++    if offre.statut == Offre.Statut.EN_ATTENTE and offre.expire_le <= timezone.now():
++        offre.statut = Offre.Statut.EXPIREE
++        offre.save(update_fields=["statut", "updated_at"])
++    elif (
++        offre.statut == Offre.Statut.ACCEPTEE and offre.expire_le <= timezone.now()
++    ):
++        offre.statut = Offre.Statut.EXPIREE
++        offre.save(update_fields=["statut", "updated_at"])
++    return offre
++
++
++def offres_verrouillees(acheteur, produit_ids):
++    """Les offres ACCEPTÉES de cet acheteur sur ces produits, sous
++    verrou d'écriture — appelé par passer_commande AVANT de prixer les
++    lignes (B-4 : un accord = un achat, même en course parallèle).
++    Les expirées sont marquées ici (paresseux) puis écartées."""
++    offres = list(
++        Offre.objects.select_for_update().filter(
++            acheteur=acheteur,
++            produit_id__in=produit_ids,
++            statut=Offre.Statut.ACCEPTEE,
++        )
++    )
++    return [expirer_si_passe(o) for o in offres]
++
++
++def offre_pour(offres, produit, variante=None):
++    """Dans les offres verrouillées, celle qui s'applique à CE produit
++    (et à cette déclinaison si l'offre en vise une) et reste acceptée."""
++    for offre in offres:
++        if offre.statut != Offre.Statut.ACCEPTEE:
++            continue
++        if offre.produit_id != produit.pk:
++            continue
++        if variante is None and offre.variante_id is not None:
++            continue  # une offre de déclinaison ne couvre pas la fiche
++        if variante is not None and offre.variante_id != variante.pk:
++            continue
++        return offre
++    return None
++
++
++def prix_negocie(acheteur, produit, variante=None):
++    """Le prix négocié ACTIF pour cet acheteur sur ce produit — None si
++    rien de valable (l'offre acceptée non expirée, non consommée)."""
++    offre = (
++        Offre.objects.filter(
++            acheteur=acheteur,
++            produit=produit,
++            statut=Offre.Statut.ACCEPTEE,
++        )
++        .order_by("-expire_le")
++        .first()
++    )
++    if offre is None:
++        return None
++    expirer_si_passe(offre)
++    if offre.statut != Offre.Statut.ACCEPTEE:
++        return None
++    if variante is not None and offre.variante_id != variante.pk:
++        return None
++    if variante is None and offre.variante_id is not None:
++        # Une offre sur une DÉCLINAISON ne s'applique pas à la fiche nue.
++        return None
++    return offre
++
++
++def consommer(offre):
++    """L'offre acceptée a servi à une commande (B-4) : verrouillée,
++    une seule utilisation."""
++    Offre.objects.filter(pk=offre.pk).update(statut=Offre.Statut.UTILISEE)
++
++
++def _message_chat(offre, auteur, texte):
++    """La négociation vit AUSSI dans la messagerie existante : chaque
++    proposition DE L'ACHETEUR laisse une trace dans le fil produit
++    (envoyer_message impose le sens acheteur → vendeur, C-1/C-2 : les
++    réponses du vendeur passent par la notification et /barga — on ne
++    contourne jamais une règle du chat)."""
++    from apps.chat.services import envoyer_message
++
++    if auteur.pk != offre.acheteur.pk:
++        return
++    try:
++        envoyer_message(auteur, offre.produit.pk, texte)
++    except Exception:  # noqa: BLE001 — best effort (N-2)
++        pass
+diff --git a/backend/apps/barga/tests.py b/backend/apps/barga/tests.py
+new file mode 100644
+index 0000000..3f0ea7b
+--- /dev/null
++++ b/backend/apps/barga/tests.py
+@@ -0,0 +1,333 @@
++# -*- coding: utf-8 -*-
++"""Tests barga (feuille de route Niveau 3.1).
++
++Lancement : python manage.py test apps.barga
++             --settings=config.settings.test
++
++Couvre B-1 → B-5 et l'intégration COMPLÈTE à la commande : le prix
++négocié remplace le prix affiché pour cet acheteur seulement, une
++seule fois, revalidé sous verrou au moment T.
++"""
++
++from datetime import timedelta
++from decimal import Decimal
++
++from django.test import TestCase
++from django.utils import timezone
++from rest_framework import status
++from rest_framework.test import APIClient, APITestCase
++
++from apps.core.aides_tests import (
++    ADRESSE_TEST,
++    TELEPHONE_TEST,
++    ajouter_article,
++    creer_boutique_verifiee,
++    creer_compte,
++    creer_produit_publie,
++    passer_commande,
++)
++
++from .models import Offre
++from .services import faire_offre, repondre
++
++
++class ReglesOffreTests(TestCase):
++    """B-1, B-2 : création d'offres."""
++
++    def setUp(self):
++        self.acheteur = creer_compte("awa", phone="+221770000070")
++        self.vendeur = creer_compte("modou", role="vendeur", phone="+221770000071")
++        self.boutique = creer_boutique_verifiee(self.vendeur)
++        self.produit = creer_produit_publie(
++            self.boutique, titre="Bazin riche", prix="10000.00"
++        )
++
++    def test_offre_inferieure_au_prix(self):
++        offre = faire_offre(self.acheteur, self.produit, "8000.00")
++        self.assertEqual(offre.statut, Offre.Statut.EN_ATTENTE)
++        self.assertEqual(self.produit.store.seller, offre.vendeur)
++
++    def test_offre_au_dessus_du_prix_refusee(self):
++        with self.assertRaises(Exception) as capture:
++            faire_offre(self.acheteur, self.produit, "12000.00")
++        self.assertIn("inférieure au prix", str(capture.exception))
++
++    def test_pas_deux_offres_en_attente(self):
++        faire_offre(self.acheteur, self.produit, "8000.00")
++        with self.assertRaises(Exception) as capture:
++            faire_offre(self.acheteur, self.produit, "7000.00")
++        self.assertIn("déjà une offre en attente", str(capture.exception))
++
++    def test_le_vendeur_ne_negocie_pas_sa_fiche(self):
++        with self.assertRaises(Exception) as capture:
++            faire_offre(self.vendeur, self.produit, "8000.00")
++        self.assertIn("propre boutique", str(capture.exception))
++
++    def test_le_vendeur_est_notifie(self):
++        from apps.notifications.models import Notification
++
++        faire_offre(self.acheteur, self.produit, "8000.00")
++        self.assertTrue(
++            Notification.objects.filter(
++                user=self.vendeur, type_notification="nouvelle_offre"
++            ).exists()
++        )
++        # La proposition laisse une trace dans le chat produit (C-1/C-2).
++        from apps.chat.models import Message
++
++        self.assertTrue(
++            Message.objects.filter(
++                sender=self.acheteur, receiver=self.vendeur, produit=self.produit
++            ).exists()
++        )
++
++
++class ReponseTests(TestCase):
++    """B-5 : accepter / refuser / contre-offre."""
++
++    def setUp(self):
++        self.acheteur = creer_compte("awa", phone="+221770000080")
++        self.vendeur = creer_compte("modou", role="vendeur", phone="+221770000081")
++        self.boutique = creer_boutique_verifiee(self.vendeur)
++        self.produit = creer_produit_publie(
++            self.boutique, titre="Bazin riche", prix="10000.00"
++        )
++        self.offre = faire_offre(self.acheteur, self.produit, "8000.00")
++
++    def test_accepter(self):
++        repondre(self.vendeur, self.offre, action="accepter")
++        self.offre.refresh_from_db()
++        self.assertEqual(self.offre.statut, Offre.Statut.ACCEPTEE)
++        # Le verrou : 24 h à partir de l'acceptation (B-3).
++        reste = self.offre.expire_le - timezone.now()
++        self.assertLessEqual(timedelta(hours=23, minutes=59), reste)
++        self.assertLessEqual(reste, timedelta(hours=24, minutes=1))
++
++    def test_refuser(self):
++        repondre(self.vendeur, self.offre, action="refuser")
++        self.offre.refresh_from_db()
++        self.assertEqual(self.offre.statut, Offre.Statut.REFUSEE)
++
++    def test_contre_offre_garde_la_chaine(self):
++        contre = repondre(
++            self.vendeur, self.offre, action="contre_offre", montant="9000.00"
++        )
++        self.offre.refresh_from_db()
++        self.assertEqual(self.offre.statut, Offre.Statut.DEPASSEE)  # B-5
++        self.assertEqual(contre.reponse_a, self.offre)
++        self.assertEqual(contre.provenance, Offre.Provenance.VENDEUR)
++        self.assertEqual(contre.montant, Decimal("9000.00"))
++        # L'acheteur répond à la contre-offre.
++        acceptee = repondre(self.acheteur, contre, action="accepter")
++        self.assertEqual(acceptee.statut, Offre.Statut.ACCEPTEE)
++        self.assertEqual(acceptee, contre)
++
++    def test_mauvaise_partie_refusee(self):
++        intrus = creer_compte("cheikh", phone="+221770000082")
++        with self.assertRaises(Exception) as capture:
++            repondre(intrus, self.offre, action="accepter")
++        self.assertIn("pas à toi", str(capture.exception))
++
++    def test_acheteur_ne_repond_pas_a_sa_propre_offre(self):
++        """L'acheteur ne peut ni répondre à son offre, ni la
++        contre-offrir : c'est le VENDEUR qui répond — la règle
++        « mauvaise partie » s'applique avant tout le reste."""
++        with self.assertRaises(Exception) as capture:
++            repondre(self.acheteur, self.offre, action="accepter")
++        self.assertIn("pas à toi", str(capture.exception))
++
++    def test_offre_expiree_paresseusement(self):
++        Offre.objects.filter(pk=self.offre.pk).update(
++            expire_le=timezone.now() - timedelta(minutes=1)
++        )
++        self.offre.refresh_from_db()
++        with self.assertRaises(Exception) as capture:
++            repondre(self.vendeur, self.offre, action="accepter")
++        self.assertIn("n'attend plus", str(capture.exception))
++        self.offre.refresh_from_db()
++        self.assertEqual(self.offre.statut, Offre.Statut.EXPIREE)  # B-3
++
++
++class CommandeNegocieeTests(TestCase):
++    """B-4 : le prix négocié remplace le prix affiché, une fois."""
++
++    def setUp(self):
++        self.acheteur = creer_compte("awa", phone="+221770000090")
++        self.vendeur = creer_compte("modou", role="vendeur", phone="+221770000091")
++        self.boutique = creer_boutique_verifiee(self.vendeur)
++        self.produit = creer_produit_publie(
++            self.boutique, titre="Bazin riche", prix="10000.00", stock=10
++        )
++
++    def _accepter_offre(self, montant="8000.00"):
++        offre = faire_offre(self.acheteur, self.produit, montant)
++        repondre(self.vendeur, offre, action="accepter")
++        offre.refresh_from_db()
++        return offre
++
++    def test_le_prix_negocie_remplace_le_prix_affiche(self):
++        self._accepter_offre("8000.00")
++        ajouter_article(self.acheteur, self.produit, 2)
++        commande = passer_commande(
++            self.acheteur, adresse=ADRESSE_TEST, telephone=TELEPHONE_TEST
++        )
++        self.assertEqual(commande.total, Decimal("16000.00"))  # 2 × 8 000
++        ligne = commande.lignes.get()
++        self.assertEqual(ligne.prix_unitaire, Decimal("8000.00"))
++
++    def test_le_prix_negocie_ne_vaut_que_pour_son_acheteur(self):
++        """Un autre acheteur paie le prix normal, même après l'accord."""
++        self._accepter_offre("8000.00")
++        autre = creer_compte("bineta", phone="+221770000092")
++        ajouter_article(autre, self.produit, 1)
++        commande = passer_commande(autre, adresse=ADRESSE_TEST, telephone=TELEPHONE_TEST)
++        self.assertEqual(commande.total, Decimal("10000.00"))
++
++    def test_offre_consommee_au_premier_achat(self):
++        offre = self._accepter_offre("8000.00")
++        ajouter_article(self.acheteur, self.produit, 1)
++        passer_commande(self.acheteur, adresse=ADRESSE_TEST, telephone=TELEPHONE_TEST)
++        offre.refresh_from_db()
++        self.assertEqual(offre.statut, Offre.Statut.UTILISEE)  # B-4
++
++        # Deuxième commande : retour au prix normal.
++        ajouter_article(self.acheteur, self.produit, 1)
++        deuxieme = passer_commande(
++            self.acheteur, adresse=ADRESSE_TEST, telephone=TELEPHONE_TEST
++        )
++        self.assertEqual(deuxieme.total, Decimal("10000.00"))
++
++    def test_verrou_expire_le_prix_tombe(self):
++        offre = self._accepter_offre("8000.00")
++        Offre.objects.filter(pk=offre.pk).update(
++            expire_le=timezone.now() - timedelta(minutes=1)
++        )
++        ajouter_article(self.acheteur, self.produit, 1)
++        commande = passer_commande(
++            self.acheteur, adresse=ADRESSE_TEST, telephone=TELEPHONE_TEST
++        )
++        self.assertEqual(commande.total, Decimal("10000.00"))  # B-3
++
++
++class BargaApiTests(APITestCase):
++    """L'API de bout en bout : offre → contre-offre → acceptation → commande."""
++
++    def setUp(self):
++        self.client = APIClient()
++        self.acheteur = creer_compte("awa", phone="+221770000100")
++        self.vendeur = creer_compte("modou", role="vendeur", phone="+221770000101")
++        self.boutique = creer_boutique_verifiee(self.vendeur)
++        self.produit = creer_produit_publie(
++            self.boutique, titre="Bazin riche", prix="10000.00", stock=10
++        )
++        self.url = "/api/v1/barga/"
++
++    def _auth(self, utilisateur):
++        self.client.force_authenticate(utilisateur)
++
++    def test_cycle_complet(self):
++        # 1. L'acheteur fait une offre.
++        self._auth(self.acheteur)
++        creation = self.client.post(
++            self.url,
++            {"produit": self.produit.pk, "montant": "7500.00"},
++            format="json",
++        )
++        self.assertEqual(creation.status_code, status.HTTP_201_CREATED)
++        offre_id = creation.data["id"]
++
++        # 2. Le vendeur contre-offre.
++        self._auth(self.vendeur)
++        contre = self.client.post(
++            f"{self.url}{offre_id}/repondre/",
++            {"action": "contre_offre", "montant": "9000.00"},
++            format="json",
++        )
++        self.assertEqual(contre.status_code, 200)
++        contre_id = contre.data["id"]
++
++        # 3. L'acheteur accepte la contre-offre.
++        self._auth(self.acheteur)
++        acceptation = self.client.post(
++            f"{self.url}{contre_id}/repondre/",
++            {"action": "accepter"},
++            format="json",
++        )
++        self.assertEqual(acceptation.status_code, 200)
++
++        # 4. La commande paie le prix négocié.
++        self.client.post(
++            "/api/v1/orders/panier/articles/",
++            {"produit_id": self.produit.pk, "quantite": 1},
++            format="json",
++        )
++        commande = self.client.post(
++            "/api/v1/orders/commandes/",
++            {"adresse": ADRESSE_TEST, "telephone": TELEPHONE_TEST},
++            format="json",
++        )
++        self.assertEqual(commande.status_code, status.HTTP_201_CREATED)
++        self.assertEqual(commande.data["total"], "9000.00")
++
++        # 5. Le panier AVANT commande montrait déjà le prix négocié.
++        #    (vérifié via la 4 : le total est la preuve)
++        self.assertEqual(Offre.objects.get(pk=contre_id).statut, "utilisee")
++
++    def test_offres_recues_cote_vendeur(self):
++        self._auth(self.acheteur)
++        self.client.post(
++            self.url,
++            {"produit": self.produit.pk, "montant": "7500.00"},
++            format="json",
++        )
++        self._auth(self.vendeur)
++        recues = self.client.get(self.url + "recues/")
++        self.assertEqual(recues.status_code, 200)
++        self.assertEqual(len(recues.data), 1)
++        self.assertEqual(recues.data[0]["montant"], "7500.00")
++        self.assertEqual(recues.data[0]["expire_dans"], 48)
++
++    def test_mes_offres_cote_acheteur(self):
++        self._auth(self.acheteur)
++        self.client.post(
++            self.url,
++            {"produit": self.produit.pk, "montant": "7500.00"},
++            format="json",
++        )
++        liste = self.client.get(self.url)
++        self.assertEqual(liste.status_code, 200)
++        self.assertEqual(liste.data[0]["produit_titre"], "Bazin riche")
++
++    def test_visiteur_refuse(self):
++        reponse = self.client.post(
++            self.url, {"produit": self.produit.pk, "montant": "7500.00"}, format="json"
++        )
++        self.assertEqual(reponse.status_code, status.HTTP_401_UNAUTHORIZED)
++
++    def test_offre_sur_variante(self):
++        """Une offre peut viser une DÉCLINAISON précise (R-1/R-2
++        cohérents : le prix de référence est celui de la variante)."""
++        from apps.catalog.models import ProductVariante
++
++        variante = ProductVariante.objects.create(
++            product=self.produit, nom="Taille XL", stock=3, prix=Decimal("15000.00")
++        )
++        self._auth(self.acheteur)
++        creation = self.client.post(
++            self.url,
++            {
++                "produit": self.produit.pk,
++                "variante": variante.pk,
++                "montant": "12000.00",
++            },
++            format="json",
++        )
++        self.assertEqual(creation.status_code, status.HTTP_201_CREATED)
++        # Refusée au-dessus du prix de la VARIANTE, pas de la fiche.
++        trop_cher = self.client.post(
++            self.url,
++            {"produit": self.produit.pk, "variante": variante.pk, "montant": "15000.00"},
++            format="json",
++        )
++        self.assertEqual(trop_cher.status_code, 400)
++        self.assertIn("inférieure au prix", trop_cher.data["detail"])
+diff --git a/backend/apps/notifications/migrations/0004_alter_notification_type_notification.py b/backend/apps/notifications/migrations/0004_alter_notification_type_notification.py
+new file mode 100644
+index 0000000..02f5446
+--- /dev/null
++++ b/backend/apps/notifications/migrations/0004_alter_notification_type_notification.py
+@@ -0,0 +1,18 @@
++# Generated by Django 5.1.15 on 2026-12-31 17:22
++
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ('notifications', '0003_alter_notification_type_notification'),
++    ]
++
++    operations = [
++        migrations.AlterField(
++            model_name='notification',
++            name='type_notification',
++            field=models.CharField(choices=[('nouveau_message', 'Nouveau message'), ('maj_commande', 'Mise à jour de commande'), ('nouveau_litige', 'Litige ouvert'), ('nouveau_produit', 'Nouveauté boutique'), ('rupture_stock', 'Rupture de stock'), ('nouvelle_offre', 'Nouvelle offre'), ('reponse_offre', 'Réponse à une offre')], default='nouveau_message', max_length=30, verbose_name='Type'),
++        ),
++    ]
+diff --git a/backend/apps/notifications/models.py b/backend/apps/notifications/models.py
+index 12dc8d7..b13915e 100644
+--- a/backend/apps/notifications/models.py
++++ b/backend/apps/notifications/models.py
+@@ -22,6 +22,9 @@ class Notification(models.Model):
+         NOUVEAU_PRODUIT = "nouveau_produit", "Nouveauté boutique"
+         # Fonctionnalité n°3 : alerte rupture au vendeur.
+         RUPTURE_STOCK = "rupture_stock", "Rupture de stock"
++        # Niveau 3.1 : négociation (barga).
++        NOUVELLE_OFFRE = "nouvelle_offre", "Nouvelle offre"
++        REPONSE_OFFRE = "reponse_offre", "Réponse à une offre"
+ 
+     user = models.ForeignKey(
+         settings.AUTH_USER_MODEL,
+diff --git a/backend/apps/orders/serializers.py b/backend/apps/orders/serializers.py
+index 61aa8b7..b42368f 100644
+--- a/backend/apps/orders/serializers.py
++++ b/backend/apps/orders/serializers.py
+@@ -53,7 +53,16 @@ class ArticlePanierSerializer(serializers.ModelSerializer):
+ 
+     def get_prix_unitaire(self, article):
+         """R-2 : prix de la déclinaison s'il en a un, sinon prix
+-        effectif de la fiche (promo comprise)."""
++        effectif de la fiche (promo comprise) — et le prix NÉGOCIÉ
++        (barga accepté) remplace tout pour cet acheteur, comme la
++        commande le facturera."""
++        from apps.barga import services as barga
++
++        offre = barga.prix_negocie(
++            article.cart.owner, article.product, article.variante
++        )
++        if offre is not None:
++            return offre.montant
+         if article.variante_id and article.variante.prix:
+             return article.variante.prix
+         return prix_effectif(article.product)
+diff --git a/backend/apps/orders/services.py b/backend/apps/orders/services.py
+index 1951e1e..ebba95a 100644
+--- a/backend/apps/orders/services.py
++++ b/backend/apps/orders/services.py
+@@ -165,7 +165,15 @@ def passer_commande(utilisateur, *, adresse, telephone, note="", code_coupon="")
+             )
+         }
+ 
++    # Barga (Niveau 3.1) : les offres ACCEPTÉES de cet acheteur sur ces
++    # produits, verrouillées — deux commandes simultanées ne peuvent pas
++    # consommer deux fois le même accord (B-4, même discipline stock).
++    from apps.barga import services as barga
++
++    offres_barga = barga.offres_verrouillees(utilisateur, produit_ids)
++
+     lignes = []
++    offres_a_consommer = []
+     total = Decimal("0")
+     for article in articles:
+         produit = produits_verrouilles[article.product_id]
+@@ -197,6 +205,13 @@ def passer_commande(utilisateur, *, adresse, telephone, note="", code_coupon="")
+             if variante is not None and variante.prix
+             else prix_effectif(produit)
+         )
++        # Barga : un prix NÉGOCIÉ accepté (et non expiré, non
++        # consommé) remplace le prix affiché pour CET acheteur sur CE
++        # produit/déclinaison — revalidé ici, sous verrou (RG-01).
++        offre = barga.offre_pour(offres_barga, produit, variante)
++        if offre is not None:
++            offres_a_consommer.append(offre)
++            prix = offre.montant
+         lignes.append(
+             OrderItem(
+                 product=produit,
+@@ -241,6 +256,11 @@ def passer_commande(utilisateur, *, adresse, telephone, note="", code_coupon="")
+     if coupon_applique is not None:  # trace + compteur (RG-06)
+         coupons.consommer(utilisateur, coupon_applique, commande)
+ 
++    # Barga : chaque offre utilisée est consommée (B-4 — un accord
++    # vaut UN achat ; la commande qui paie au prix négocié l'épuise).
++    for offre in offres_a_consommer:
++        barga.consommer(offre)
++
+     for article in articles:  # réservation du stock
+         produit = produits_verrouilles[article.product_id]
+         if article.variante_id:
+diff --git a/backend/config/settings/base.py b/backend/config/settings/base.py
+index 76d410e..57c79e7 100644
+--- a/backend/config/settings/base.py
++++ b/backend/config/settings/base.py
+@@ -63,6 +63,7 @@ INSTALLED_APPS = [
+     "apps.favorites",
+     "apps.reports",
+     "apps.coupons",  # Niveau 2 : coupons & ventes flash
++    "apps.barga",  # Niveau 3 : négociation de prix
+ ]
+ 
+ MIDDLEWARE = [
+@@ -138,6 +139,7 @@ REST_FRAMEWORK = {
+         "chat": "120/min",       # polling 10 s + envois (lot 12)
+         "signalements": "10/min",  # dépôt de signalements (anti-spam)
+         "coupons": "10/min",  # essais de codes promo (anti-énumération)
++        "offres": "10/min",  # négociation (anti-spam d'offres)
+     },
+ }
+ 
+diff --git a/backend/config/urls.py b/backend/config/urls.py
+index ee8d9ec..cbc21dc 100644
+--- a/backend/config/urls.py
++++ b/backend/config/urls.py
+@@ -25,6 +25,7 @@ urlpatterns = [
+     path("api/v1/favorites/", include("apps.favorites.api.urls")),
+     path("api/v1/reports/", include("apps.reports.api.urls")),
+     path("api/v1/coupons/", include("apps.coupons.api.urls")),
++    path("api/v1/barga/", include("apps.barga.api.urls")),
+ ]
+ 
+ 
+diff --git a/frontend/src/app/barga/page.tsx b/frontend/src/app/barga/page.tsx
+new file mode 100644
+index 0000000..f4d9a9a
+--- /dev/null
++++ b/frontend/src/app/barga/page.tsx
+@@ -0,0 +1,304 @@
++"use client";
++
++// Page « Négociations » (barga, Niveau 3.1) — deux onglets :
++//   - « Mes offres » (acheteur) : propositions, contre-offres du
++//     vendeur, prix verrouillés et leur compte à rebours ;
++//   - « Reçues » (vendeur) : accepter / refuser / contre-offre.
++// Toutes les règles vivent côté backend — ici on affiche et on envoie.
++
++import { useState } from "react";
++import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
++import { BanniereErreur } from "@/components/auth/Champ";
++import Modale from "@/components/ui/Modale";
++import { mesOffres, offresRecues, repondreOffre } from "@/lib/api";
++import { formatFCFA, formatDateFR } from "@/lib/format";
++import type { OffreBarga } from "@/types";
++
++const CLASSES_STATUT: Record<string, string> = {
++  en_attente: "bg-amber-50 text-amber-700 border-amber-200",
++  acceptee: "bg-sarcelle-50 text-sarcelle-700 border-sarcelle-200",
++  refusee: "bg-marine-50 text-marine-500 border-marine-100",
++  depassee: "bg-marine-50 text-marine-500 border-marine-100",
++  expiree: "bg-marine-50 text-marine-500 border-marine-100",
++  utilisee: "bg-marine-100 text-marine-700 border-marine-200",
++};
++
++function LigneOffre({
++  offre,
++  coteVendeur,
++  onContreOffre,
++  onAction,
++}: {
++  offre: OffreBarga;
++  coteVendeur: boolean;
++  onContreOffre: (offre: OffreBarga) => void;
++  onAction: (offre: OffreBarga, action: "accepter" | "refuser") => void;
++}) {
++  const ma_reponse_attendue = coteVendeur
++    ? offre.provenance === "acheteur"
++    : offre.provenance === "vendeur";
++  return (
++    <li className="rounded-2xl border border-bordure bg-white p-5 shadow-sm">
++      <div className="flex flex-wrap items-center gap-2">
++        <span
++          className={
++            "rounded-full border px-2.5 py-1 text-[11px] font-bold " +
++            (CLASSES_STATUT[offre.statut] ?? "")
++          }
++        >
++          {offre.statut_affiche}
++        </span>
++        {offre.provenance === "vendeur" ? (
++          <span className="rounded-full bg-marine-50 px-2.5 py-1 text-[11px] font-bold text-marine-600">
++            contre-offre
++          </span>
++        ) : null}
++        {offre.variante_nom ? (
++          <span className="rounded-full bg-marine-100 px-2.5 py-1 text-[11px] font-bold text-marine-700">
++            {offre.variante_nom}
++          </span>
++        ) : null}
++        <span className="ml-auto text-xs text-texte-doux">
++          {formatDateFR(offre.created_at)}
++        </span>
++      </div>
++      <p className="mt-2.5 text-sm font-bold text-marine-900">
++        {offre.produit_titre}
++        <span className="ml-2 text-xs font-semibold text-texte-doux">
++          affiché {formatFCFA(offre.produit_prix)} · par{" "}
++          {offre.acheteur_nom}
++        </span>
++      </p>
++      <p className="mt-1 text-xl font-extrabold text-sarcelle-700">
++        {formatFCFA(offre.montant)}
++        {offre.expire_dans !== null ? (
++          <span className="ml-2 text-[11px] font-bold text-texte-doux">
++            · {offre.expire_dans} h restante(s)
++          </span>
++        ) : null}
++      </p>
++
++      {offre.statut === "en_attente" && ma_reponse_attendue ? (
++        <div className="mt-4 flex flex-wrap gap-2">
++          <button
++            type="button"
++            onClick={() => onAction(offre, "accepter")}
++            className="rounded-xl bg-sarcelle-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-sarcelle-700"
++          >
++            Accepter
++          </button>
++          {coteVendeur ? (
++            <button
++              type="button"
++              onClick={() => onContreOffre(offre)}
++              className="rounded-xl border border-sarcelle-600 bg-white px-4 py-2.5 text-xs font-bold text-sarcelle-700 transition hover:bg-sarcelle-50"
++            >
++              Contre-offre
++            </button>
++          ) : null}
++          <button
++            type="button"
++            onClick={() => onAction(offre, "refuser")}
++            className="rounded-xl border border-bordure bg-white px-4 py-2.5 text-xs font-bold text-marine-700 transition hover:bg-marine-50"
++          >
++            Refuser
++          </button>
++        </div>
++      ) : null}
++    </li>
++  );
++}
++
++export default function PageBarga() {
++  const client = useQueryClient();
++  const [onglet, setOnglet] = useState<"mes-offres" | "recues">("mes-offres");
++  const mesOffresQ = useQuery({
++    queryKey: ["barga", "mes-offres"],
++    queryFn: mesOffres,
++    retry: false,
++  });
++  const recuesQ = useQuery({
++    queryKey: ["barga", "recues"],
++    queryFn: offresRecues,
++    retry: false,
++  });
++
++  const [erreur, setErreur] = useState("");
++  const [contreDe, setContreDe] = useState<OffreBarga | null>(null);
++  const [montant, setMontant] = useState("");
++
++  const repondreM = useMutation({
++    mutationFn: ({
++      offreId,
++      action,
++      montant,
++    }: {
++      offreId: number;
++      action: "accepter" | "refuser" | "contre_offre";
++      montant?: string;
++    }) => repondreOffre(offreId, action, montant),
++    onSuccess: () => {
++      void client.invalidateQueries({ queryKey: ["barga"] });
++      void client.invalidateQueries({ queryKey: ["favoris"] });
++      setContreDe(null);
++      setMontant("");
++      setErreur("");
++    },
++    onError: (e) =>
++      setErreur(e instanceof Error ? e.message : "Une erreur est survenue."),
++  });
++
++  function action(offre: OffreBarga, act: "accepter" | "refuser") {
++    setErreur("");
++    repondreM.mutate({ offreId: offre.id, action: act });
++  }
++
++  const offres = onglet === "mes-offres" ? mesOffresQ.data ?? [] : recuesQ.data ?? [];
++
++  return (
++    <div className="mx-auto w-full max-w-4xl px-4 py-8">
++      <p className="text-xs font-extrabold uppercase tracking-widest text-sarcelle-600">
++        Barga — le marché, en ligne
++      </p>
++      <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-marine-900 sm:text-3xl">
++        Négociations
++      </h1>
++      <p className="mt-1 text-sm text-texte-doux">
++        Fais ton prix, le vendeur répond — un accord verrouille le prix 24 h
++        pour toi.
++      </p>
++
++      <div className="mt-6 flex gap-2">
++        <button
++          type="button"
++          onClick={() => setOnglet("mes-offres")}
++          className={
++            "rounded-xl border px-4 py-2 text-xs font-bold transition " +
++            (onglet === "mes-offres"
++              ? "border-marine-700 bg-marine-700 text-white"
++              : "border-bordure bg-white text-marine-700 hover:bg-marine-50")
++          }
++        >
++          Mes offres ({mesOffresQ.data?.length ?? 0})
++        </button>
++        <button
++          type="button"
++          onClick={() => setOnglet("recues")}
++          className={
++            "rounded-xl border px-4 py-2 text-xs font-bold transition " +
++            (onglet === "recues"
++              ? "border-marine-700 bg-marine-700 text-white"
++              : "border-bordure bg-white text-marine-700 hover:bg-marine-50")
++          }
++        >
++          Reçues ({recuesQ.data?.length ?? 0})
++        </button>
++      </div>
++
++      {erreur ? (
++        <div className="mt-4">
++          <BanniereErreur message={erreur} />
++        </div>
++      ) : null}
++
++      {(onglet === "mes-offres" ? mesOffresQ : recuesQ).isError ? (
++        <div className="mt-4">
++          <BanniereErreur message="Impossible de charger les négociations (backend allumé ?)." />
++        </div>
++      ) : null}
++
++      {(onglet === "mes-offres" ? mesOffresQ : recuesQ).isPending ? (
++        <div className="mt-6 space-y-3" aria-hidden="true">
++          <div className="h-24 animate-pulse rounded-2xl bg-marine-50" />
++          <div className="h-24 animate-pulse rounded-2xl bg-marine-50" />
++        </div>
++      ) : null}
++
++      {!(onglet === "mes-offres" ? mesOffresQ : recuesQ).isPending &&
++      offres.length === 0 ? (
++        <p className="mt-8 rounded-2xl border border-bordure bg-white px-6 py-8 text-center text-sm text-texte-doux">
++          {onglet === "mes-offres"
++            ? "Aucune offre pour le moment — le bouton « Faire une offre » est sur chaque fiche produit."
++            : "Aucune offre reçue — quand un acheteur négociera tes prix, elle apparaîtra ici."}
++        </p>
++      ) : null}
++
++      <ul className="mt-6 space-y-4">
++        {offres.map((offre) => (
++          <LigneOffre
++            key={offre.id}
++            offre={offre}
++            coteVendeur={onglet === "recues"}
++            onContreOffre={(o) => {
++              setContreDe(o);
++              setMontant("");
++            }}
++            onAction={(o, act) => action(o, act)}
++          />
++        ))}
++      </ul>
++
++      {/* Modale de contre-offre (vendeur) */}
++      <Modale
++        ouverte={contreDe !== null}
++        onFermer={() => setContreDe(null)}
++        titre="Contre-offre"
++        sousTitre={
++          contreDe
++            ? contreDe.produit_titre +
++              " — offert à " +
++              formatFCFA(contreDe.montant) +
++              " / affiché " +
++              formatFCFA(contreDe.produit_prix)
++            : ""
++        }
++      >
++        {contreDe ? (
++          <form
++            className="space-y-4"
++            onSubmit={(e) => {
++              e.preventDefault();
++              if (!montant) return;
++              setErreur("");
++              repondreM.mutate({
++                offreId: contreDe.id,
++                action: "contre_offre",
++                montant,
++              });
++            }}
++          >
++            <p className="text-sm leading-relaxed text-texte-doux">
++              Propose un autre prix — l&apos;acheteur pourra l&apos;accepter
++              ou le refuser. Chaque proposition reste visible dans
++              l&apos;historique.
++            </p>
++            <div>
++              <label
++                htmlFor="montant-contre"
++                className="text-xs font-extrabold uppercase tracking-wide text-marine-900"
++              >
++                Ta contre-offre (FCFA)
++              </label>
++              <input
++                id="montant-contre"
++                type="number"
++                min="1"
++                step="0.01"
++                value={montant}
++                onChange={(e) => setMontant(e.target.value)}
++                required
++                className="mt-1.5 w-full rounded-xl border border-bordure bg-white px-4 py-3 text-lg font-extrabold text-marine-900 outline-none transition focus:border-sarcelle-400 focus:ring-4 focus:ring-sarcelle-100"
++              />
++            </div>
++            <button
++              type="submit"
++              className="w-full rounded-xl bg-sarcelle-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-sarcelle-700"
++            >
++              Envoyer la contre-offre
++            </button>
++          </form>
++        ) : null}
++      </Modale>
++    </div>
++  );
++}
+diff --git a/frontend/src/app/produit/[id]/page.tsx b/frontend/src/app/produit/[id]/page.tsx
+index 04dc8c8..ffabb5e 100644
+--- a/frontend/src/app/produit/[id]/page.tsx
++++ b/frontend/src/app/produit/[id]/page.tsx
+@@ -10,11 +10,13 @@ import ChatWidget from "@/components/chat/ChatWidget";
+ import BoutonFavori from "@/components/produits/BoutonFavori";
+ import BoutonCoeur from "@/components/produits/BoutonCoeur";
+ import ProduitsSimilaires from "@/components/produits/ProduitsSimilaires";
++import ModaleOffre from "@/components/barga/ModaleOffre";
+ import BoutonSignaler from "@/components/signalements/BoutonSignaler";
+ import SectionAvis from "@/components/produits/SectionAvis";
+ import { apiJson, ErreurApi, urlMedia } from "@/lib/api";
+ import { formatFCFA } from "@/lib/format";
+ import { messageErreur, useAjouterAuPanier } from "@/hooks/usePanier";
++import { obtenirAccess } from "@/lib/api";
+ import type { Produit } from "@/types";
+ import Image from "next/image";
+ 
+@@ -49,6 +51,8 @@ function ContenuFiche() {
+   const id = parametres?.id ?? "";
+   const [quantite, setQuantite] = useState(1);
+   const [achatDirect, setAchatDirect] = useState(false);
++  // Barga (Niveau 3.1) : négocier le prix avec le vendeur.
++  const [offreOuverte, setOffreOuverte] = useState(false);
+ 
+   
+   const ouvrirChat = paramsRecherche.get("chat") === "1";
+@@ -677,6 +681,26 @@ function ContenuFiche() {
+                   <div className="sm:col-span-2">
+                     <BoutonFavori produitId={produit.id} variante="fiche" />
+                   </div>
++                  {/* Barga (Niveau 3.1) : négocier comme au marché. */}
++                  <div className="sm:col-span-2">
++                    <button
++                      type="button"
++                      onClick={() => {
++                        if (!obtenirAccess()) {
++                          router.push("/connexion");
++                          return;
++                        }
++                        setOffreOuverte(true);
++                      }}
++                      className="w-full rounded-xl border border-sarcelle-300 bg-sarcelle-50 px-5 py-2.5 text-sm font-extrabold text-sarcelle-800 transition hover:bg-sarcelle-100"
++                    >
++                      🤝 Faire une offre
++                    </button>
++                    <p className="mt-1 text-center text-[11px] leading-snug text-texte-doux">
++                      Le vendeur répond sous 48 h — un accord verrouille le
++                      prix 24 h pour toi.
++                    </p>
++                  </div>
+                 </div>
+                 {ajoute && !achatDirect ? (
+                   <div className="mt-3">
+@@ -715,6 +739,19 @@ function ContenuFiche() {
+       {/* Fonctionnalité n°6 — produits similaires (levier panier). */}
+       <ProduitsSimilaires produitId={produit.id} />
+ 
++      {/* Barga : la modale de négociation (prix + déclinaison visés). */}
++      {offreOuverte ? (
++        <ModaleOffre
++          ouverte
++          onFermer={() => setOffreOuverte(false)}
++          produitId={produit.id}
++          produitTitre={produit.title}
++          prix={promo ? promo.prix : varianteActive?.prix ?? produit.price}
++          varianteId={varianteActive?.id}
++          varianteNom={varianteActive?.nom}
++        />
++      ) : null}
++
+       <ChatWidget
+         produitId={produit.id}
+         titreProduit={produit.title}
+diff --git a/frontend/src/components/barga/ModaleOffre.tsx b/frontend/src/components/barga/ModaleOffre.tsx
+new file mode 100644
+index 0000000..fc40e75
+--- /dev/null
++++ b/frontend/src/components/barga/ModaleOffre.tsx
+@@ -0,0 +1,168 @@
++"use client";
++
++// Barga (feuille de route Niveau 3.1) — « Faire une offre ».
++// Le montant est validé par le BACKEND (B-1 : inférieur au prix affiché,
++// B-2 : une seule offre en attente) — cette modale ne fait que guider :
++// une barre de suggestion 70/80/90 % et un message d'erreur lisible.
++
++import { useState } from "react";
++import Modale from "@/components/ui/Modale";
++import { faireOffre } from "@/lib/api";
++import { formatFCFA } from "@/lib/format";
++
++export default function ModaleOffre({
++  ouverte,
++  onFermer,
++  produitId,
++  produitTitre,
++  prix,
++  varianteId,
++  varianteNom,
++}: {
++  ouverte: boolean;
++  onFermer: () => void;
++  produitId: number;
++  produitTitre: string;
++  prix: string;
++  varianteId?: number;
++  varianteNom?: string;
++}) {
++  const [montant, setMontant] = useState("");
++  const [erreur, setErreur] = useState("");
++  const [envoi, setEnvoi] = useState(false);
++  const [merci, setMerci] = useState(false);
++
++  const prixNombre = Number(prix);
++  const suggestions = [0.7, 0.8, 0.9]
++    .map((part) => Math.round((prixNombre * part) / 100) * 100)
++    .filter((s) => s > 0 && s < prixNombre);
++
++  async function envoyer() {
++    if (!montant) {
++      setErreur("Indique le montant de ton offre.");
++      return;
++    }
++    setErreur("");
++    setEnvoi(true);
++    try {
++      await faireOffre(produitId, montant, varianteId);
++      setMerci(true);
++    } catch (e) {
++      setErreur(
++        e instanceof Error ? e.message : "Une erreur est survenue — réessaie.",
++      );
++    } finally {
++      setEnvoi(false);
++    }
++  }
++
++  function fermer() {
++    setMontant("");
++    setErreur("");
++    setMerci(false);
++    onFermer();
++  }
++
++  return (
++    <Modale
++      ouverte={ouverte}
++      onFermer={fermer}
++      titre="Faire une offre (barga)"
++      sousTitre={
++        (varianteNom ? varianteNom + " · " : "") +
++        formatFCFA(prix) +
++        " affiché — négocie comme au marché."
++      }
++    >
++      {merci ? (
++        <div className="space-y-4 text-center">
++          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-sarcelle-100 text-2xl">
++            🤝
++          </div>
++          <p className="text-sm font-bold text-marine-900">
++            Offre envoyée au vendeur !
++          </p>
++          <p className="text-sm leading-relaxed text-texte-doux">
++            Il a 48 h pour répondre : accepter, refuser ou faire une
++            contre-offre. Tu suis tout depuis la page « Négociations » et
++            reçois la réponse ici même.
++          </p>
++          <button
++            type="button"
++            onClick={fermer}
++            className="w-full rounded-xl bg-marine-700 px-4 py-3 text-sm font-bold text-white transition hover:bg-marine-800"
++          >
++            Fermer
++          </button>
++        </div>
++      ) : (
++        <form
++          className="space-y-4"
++          onSubmit={(e) => {
++            e.preventDefault();
++            void envoyer();
++          }}
++        >
++          <p className="text-sm leading-relaxed text-texte-doux">
++            Propose ton prix pour «{" "}
++            <span className="font-bold text-marine-900">{produitTitre}</span>{" "}
++            ». Une fois d&apos;accord, le prix négocié est verrouillé 24 h
++            pour toi — le temps de commander.
++          </p>
++          <div className="flex flex-wrap gap-2">
++            {suggestions.map((s) => (
++              <button
++                key={s}
++                type="button"
++                onClick={() => setMontant(String(s))}
++                className="rounded-xl border border-bordure bg-white px-3.5 py-2 text-sm font-bold text-marine-700 transition hover:border-sarcelle-400 hover:text-sarcelle-700"
++              >
++                {formatFCFA(String(s))}
++              </button>
++            ))}
++          </div>
++          <div>
++            <label
++              htmlFor="montant-offre"
++              className="text-xs font-extrabold uppercase tracking-wide text-marine-900"
++            >
++              Ton offre (FCFA)
++            </label>
++            <input
++              id="montant-offre"
++              type="number"
++              min="1"
++              step="0.01"
++              value={montant}
++              onChange={(e) => setMontant(e.target.value)}
++              placeholder={String(suggestions[suggestions.length - 1] ?? "")}
++              required
++              className="mt-1.5 w-full rounded-xl border border-bordure bg-white px-4 py-3 text-lg font-extrabold text-marine-900 outline-none transition focus:border-sarcelle-400 focus:ring-4 focus:ring-sarcelle-100"
++            />
++            {montant && Number(montant) >= prixNombre ? (
++              <p className="mt-1 text-xs font-semibold text-red-600">
++                Une offre doit rester inférieure au prix affiché — sinon
++                autant acheter directement.
++              </p>
++            ) : null}
++          </div>
++          {erreur ? (
++            <p
++              role="alert"
++              className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700"
++            >
++              {erreur}
++            </p>
++          ) : null}
++          <button
++            type="submit"
++            disabled={envoi}
++            className="w-full rounded-xl bg-sarcelle-600 px-4 py-3 text-sm font-bold text-white shadow-md shadow-sarcelle-600/25 transition hover:bg-sarcelle-700 disabled:cursor-wait disabled:opacity-60"
++          >
++            {envoi ? "Envoi…" : "Envoyer l'offre au vendeur"}
++          </button>
++        </form>
++      )}
++    </Modale>
++  );
++}
+diff --git a/frontend/src/components/layout/EnTete.tsx b/frontend/src/components/layout/EnTete.tsx
+index a2e9bee..fe1d300 100644
+--- a/frontend/src/components/layout/EnTete.tsx
++++ b/frontend/src/components/layout/EnTete.tsx
+@@ -204,6 +204,26 @@ export default function EnTete() {
+                     <path d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
+                   </svg>
+                 </Link>
++                {/* Barga — négociations en cours (Niveau 3.1). */}
++                <Link
++                  href="/barga"
++                  className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
++                  aria-label="Négociations"
++                  title="Négociations (barga)"
++                >
++                  <svg
++                    viewBox="0 0 24 24"
++                    fill="none"
++                    stroke="currentColor"
++                    strokeWidth={1.8}
++                    strokeLinecap="round"
++                    strokeLinejoin="round"
++                    className="h-5 w-5"
++                    aria-hidden="true"
++                  >
++                    <path d="M12.75 3.75v3m-1.5-1.5h3M2.25 14.25h20.5M3.75 14.25l7.46-8.1a2.25 2.25 0 013.34 0l7.46 8.1M6.75 14.25v5.25a.75.75 0 00.75.75h9a.75.75 0 00.75-.75v-5.25M10.5 20.25v-3.75h3v3.75" />
++                  </svg>
++                </Link>
+                 {/* Messages — icône enveloppe à badge de non-lus (lot 18) */}
+                 <Link
+                   href="/messages"
+@@ -400,6 +420,15 @@ export default function EnTete() {
+                   Mes favoris
+                 </Link>
+               ) : null}
++              {estConnecte ? (
++                <Link
++                  href="/barga"
++                  onClick={() => setMenuOuvert(false)}
++                  className={CLASSES_LIEN(chemin === "/barga")}
++                >
++                  Négociations
++                </Link>
++              ) : null}
+             </nav>
+             <div className="mt-3 flex flex-col gap-2 border-t border-white/10 pt-3">
+               {estConnecte ? (
+diff --git a/frontend/src/lib/api.ts b/frontend/src/lib/api.ts
+index 79b08d8..5d7fc52 100644
+--- a/frontend/src/lib/api.ts
++++ b/frontend/src/lib/api.ts
+@@ -24,6 +24,7 @@ import type {
+   NotificationItem,
+   ApercuCoupon,
+   Coupon,
++  OffreBarga,
+   VarianteProduitGestion,
+   Paiement,
+   Panier,
+@@ -1198,3 +1199,39 @@ export async function modifierVariante(
+ export async function desactiverVariante(varianteId: number): Promise<void> {
+   await apiJson<void>(`/catalog/variantes/${varianteId}/`, { method: "DELETE" });
+ }
++
++// --- Barga : négociation de prix (Niveau 3.1) ---------------------------------
++
++export async function faireOffre(
++  produitId: number,
++  montant: string,
++  varianteId?: number,
++): Promise<OffreBarga> {
++  return apiJson<OffreBarga>("/barga/", {
++    method: "POST",
++    body: JSON.stringify({
++      produit: produitId,
++      montant,
++      ...(varianteId ? { variante: varianteId } : {}),
++    }),
++  });
++}
++
++export async function mesOffres(): Promise<OffreBarga[]> {
++  return apiJson<OffreBarga[]>("/barga/");
++}
++
++export async function offresRecues(): Promise<OffreBarga[]> {
++  return apiJson<OffreBarga[]>("/barga/recues/");
++}
++
++export async function repondreOffre(
++  offreId: number,
++  action: "accepter" | "refuser" | "contre_offre",
++  montant?: string,
++): Promise<OffreBarga> {
++  return apiJson<OffreBarga>(`/barga/${offreId}/repondre/`, {
++    method: "POST",
++    body: JSON.stringify({ action, ...(montant ? { montant } : {}) }),
++  });
++}
+diff --git a/frontend/src/types/index.ts b/frontend/src/types/index.ts
+index d45ebe5..4c6e2c5 100644
+--- a/frontend/src/types/index.ts
++++ b/frontend/src/types/index.ts
+@@ -618,3 +618,31 @@ export interface VarianteProduitGestion {
+   stock: number;
+   is_active: boolean;
+ }
++
++// --- Barga : négociation de prix (feuille de route Niveau 3.1) -----------------
++
++export type StatutOffre =
++  | "en_attente"
++  | "acceptee"
++  | "refusee"
++  | "depassee"
++  | "expiree"
++  | "utilisee";
++
++export interface OffreBarga {
++  id: number;
++  produit: number;
++  produit_titre: string;
++  produit_prix: string;
++  variante: number | null;
++  variante_nom: string;
++  acheteur_nom: string;
++  montant: string;
++  statut: StatutOffre;
++  statut_affiche: string;
++  provenance: "acheteur" | "vendeur";
++  reponse_a: number | null;
++  expire_le: string;
++  expire_dans: number | null;
++  created_at: string;
++}

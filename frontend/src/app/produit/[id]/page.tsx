@@ -10,11 +10,13 @@ import ChatWidget from "@/components/chat/ChatWidget";
 import BoutonFavori from "@/components/produits/BoutonFavori";
 import BoutonCoeur from "@/components/produits/BoutonCoeur";
 import ProduitsSimilaires from "@/components/produits/ProduitsSimilaires";
+import ModaleOffre from "@/components/barga/ModaleOffre";
 import BoutonSignaler from "@/components/signalements/BoutonSignaler";
 import SectionAvis from "@/components/produits/SectionAvis";
 import { apiJson, ErreurApi, urlMedia } from "@/lib/api";
 import { formatFCFA } from "@/lib/format";
 import { messageErreur, useAjouterAuPanier } from "@/hooks/usePanier";
+import { obtenirAccess } from "@/lib/api";
 import type { Produit } from "@/types";
 import Image from "next/image";
 
@@ -49,6 +51,8 @@ function ContenuFiche() {
   const id = parametres?.id ?? "";
   const [quantite, setQuantite] = useState(1);
   const [achatDirect, setAchatDirect] = useState(false);
+  // Barga (Niveau 3.1) : négocier le prix avec le vendeur.
+  const [offreOuverte, setOffreOuverte] = useState(false);
 
   
   const ouvrirChat = paramsRecherche.get("chat") === "1";
@@ -677,6 +681,26 @@ function ContenuFiche() {
                   <div className="sm:col-span-2">
                     <BoutonFavori produitId={produit.id} variante="fiche" />
                   </div>
+                  {/* Barga (Niveau 3.1) : négocier comme au marché. */}
+                  <div className="sm:col-span-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!obtenirAccess()) {
+                          router.push("/connexion");
+                          return;
+                        }
+                        setOffreOuverte(true);
+                      }}
+                      className="w-full rounded-xl border border-sarcelle-300 bg-sarcelle-50 px-5 py-2.5 text-sm font-extrabold text-sarcelle-800 transition hover:bg-sarcelle-100"
+                    >
+                      🤝 Faire une offre
+                    </button>
+                    <p className="mt-1 text-center text-[11px] leading-snug text-texte-doux">
+                      Le vendeur répond sous 48 h — un accord verrouille le
+                      prix 24 h pour toi.
+                    </p>
+                  </div>
                 </div>
                 {ajoute && !achatDirect ? (
                   <div className="mt-3">
@@ -714,6 +738,19 @@ function ContenuFiche() {
 
       {/* Fonctionnalité n°6 — produits similaires (levier panier). */}
       <ProduitsSimilaires produitId={produit.id} />
+
+      {/* Barga : la modale de négociation (prix + déclinaison visés). */}
+      {offreOuverte ? (
+        <ModaleOffre
+          ouverte
+          onFermer={() => setOffreOuverte(false)}
+          produitId={produit.id}
+          produitTitre={produit.title}
+          prix={promo ? promo.prix : varianteActive?.prix ?? produit.price}
+          varianteId={varianteActive?.id}
+          varianteNom={varianteActive?.nom}
+        />
+      ) : null}
 
       <ChatWidget
         produitId={produit.id}

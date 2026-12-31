@@ -53,7 +53,16 @@ class ArticlePanierSerializer(serializers.ModelSerializer):
 
     def get_prix_unitaire(self, article):
         """R-2 : prix de la déclinaison s'il en a un, sinon prix
-        effectif de la fiche (promo comprise)."""
+        effectif de la fiche (promo comprise) — et le prix NÉGOCIÉ
+        (barga accepté) remplace tout pour cet acheteur, comme la
+        commande le facturera."""
+        from apps.barga import services as barga
+
+        offre = barga.prix_negocie(
+            article.cart.owner, article.product, article.variante
+        )
+        if offre is not None:
+            return offre.montant
         if article.variante_id and article.variante.prix:
             return article.variante.prix
         return prix_effectif(article.product)

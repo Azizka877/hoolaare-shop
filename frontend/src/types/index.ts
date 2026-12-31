@@ -618,3 +618,31 @@ export interface VarianteProduitGestion {
   stock: number;
   is_active: boolean;
 }
+
+// --- Barga : négociation de prix (feuille de route Niveau 3.1) -----------------
+
+export type StatutOffre =
+  | "en_attente"
+  | "acceptee"
+  | "refusee"
+  | "depassee"
+  | "expiree"
+  | "utilisee";
+
+export interface OffreBarga {
+  id: number;
+  produit: number;
+  produit_titre: string;
+  produit_prix: string;
+  variante: number | null;
+  variante_nom: string;
+  acheteur_nom: string;
+  montant: string;
+  statut: StatutOffre;
+  statut_affiche: string;
+  provenance: "acheteur" | "vendeur";
+  reponse_a: number | null;
+  expire_le: string;
+  expire_dans: number | null;
+  created_at: string;
+}

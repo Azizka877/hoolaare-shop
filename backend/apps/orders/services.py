@@ -165,7 +165,15 @@ def passer_commande(utilisateur, *, adresse, telephone, note="", code_coupon="")
             )
         }
 
+    # Barga (Niveau 3.1) : les offres ACCEPTÉES de cet acheteur sur ces
+    # produits, verrouillées — deux commandes simultanées ne peuvent pas
+    # consommer deux fois le même accord (B-4, même discipline stock).
+    from apps.barga import services as barga
+
+    offres_barga = barga.offres_verrouillees(utilisateur, produit_ids)
+
     lignes = []
+    offres_a_consommer = []
     total = Decimal("0")
     for article in articles:
         produit = produits_verrouilles[article.product_id]
@@ -197,6 +205,13 @@ def passer_commande(utilisateur, *, adresse, telephone, note="", code_coupon="")
             if variante is not None and variante.prix
             else prix_effectif(produit)
         )
+        # Barga : un prix NÉGOCIÉ accepté (et non expiré, non
+        # consommé) remplace le prix affiché pour CET acheteur sur CE
+        # produit/déclinaison — revalidé ici, sous verrou (RG-01).
+        offre = barga.offre_pour(offres_barga, produit, variante)
+        if offre is not None:
+            offres_a_consommer.append(offre)
+            prix = offre.montant
         lignes.append(
             OrderItem(
                 product=produit,
@@ -240,6 +255,11 @@ def passer_commande(utilisateur, *, adresse, telephone, note="", code_coupon="")
 
     if coupon_applique is not None:  # trace + compteur (RG-06)
         coupons.consommer(utilisateur, coupon_applique, commande)
+
+    # Barga : chaque offre utilisée est consommée (B-4 — un accord
+    # vaut UN achat ; la commande qui paie au prix négocié l'épuise).
+    for offre in offres_a_consommer:
+        barga.consommer(offre)
 
     for article in articles:  # réservation du stock
         produit = produits_verrouilles[article.product_id]

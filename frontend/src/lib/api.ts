@@ -24,6 +24,7 @@ import type {
   NotificationItem,
   ApercuCoupon,
   Coupon,
+  OffreBarga,
   VarianteProduitGestion,
   Paiement,
   Panier,
@@ -1197,4 +1198,40 @@ export async function modifierVariante(
 /** Désactive une déclinaison (R-4 : jamais de suppression dure). */
 export async function desactiverVariante(varianteId: number): Promise<void> {
   await apiJson<void>(`/catalog/variantes/${varianteId}/`, { method: "DELETE" });
+}
+
+// --- Barga : négociation de prix (Niveau 3.1) ---------------------------------
+
+export async function faireOffre(
+  produitId: number,
+  montant: string,
+  varianteId?: number,
+): Promise<OffreBarga> {
+  return apiJson<OffreBarga>("/barga/", {
+    method: "POST",
+    body: JSON.stringify({
+      produit: produitId,
+      montant,
+      ...(varianteId ? { variante: varianteId } : {}),
+    }),
+  });
+}
+
+export async function mesOffres(): Promise<OffreBarga[]> {
+  return apiJson<OffreBarga[]>("/barga/");
+}
+
+export async function offresRecues(): Promise<OffreBarga[]> {
+  return apiJson<OffreBarga[]>("/barga/recues/");
+}
+
+export async function repondreOffre(
+  offreId: number,
+  action: "accepter" | "refuser" | "contre_offre",
+  montant?: string,
+): Promise<OffreBarga> {
+  return apiJson<OffreBarga>(`/barga/${offreId}/repondre/`, {
+    method: "POST",
+    body: JSON.stringify({ action, ...(montant ? { montant } : {}) }),
+  });
 }

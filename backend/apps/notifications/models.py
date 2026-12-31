@@ -22,6 +22,9 @@ class Notification(models.Model):
         NOUVEAU_PRODUIT = "nouveau_produit", "Nouveauté boutique"
         # Fonctionnalité n°3 : alerte rupture au vendeur.
         RUPTURE_STOCK = "rupture_stock", "Rupture de stock"
+        # Niveau 3.1 : négociation (barga).
+        NOUVELLE_OFFRE = "nouvelle_offre", "Nouvelle offre"
+        REPONSE_OFFRE = "reponse_offre", "Réponse à une offre"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

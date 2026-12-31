@@ -204,6 +204,26 @@ export default function EnTete() {
                     <path d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
                   </svg>
                 </Link>
+                {/* Barga — négociations en cours (Niveau 3.1). */}
+                <Link
+                  href="/barga"
+                  className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
+                  aria-label="Négociations"
+                  title="Négociations (barga)"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-5 w-5"
+                    aria-hidden="true"
+                  >
+                    <path d="M12.75 3.75v3m-1.5-1.5h3M2.25 14.25h20.5M3.75 14.25l7.46-8.1a2.25 2.25 0 013.34 0l7.46 8.1M6.75 14.25v5.25a.75.75 0 00.75.75h9a.75.75 0 00.75-.75v-5.25M10.5 20.25v-3.75h3v3.75" />
+                  </svg>
+                </Link>
                 {/* Messages — icône enveloppe à badge de non-lus (lot 18) */}
                 <Link
                   href="/messages"
@@ -398,6 +418,15 @@ export default function EnTete() {
                   className={CLASSES_LIEN(chemin === "/favoris")}
                 >
                   Mes favoris
+                </Link>
+              ) : null}
+              {estConnecte ? (
+                <Link
+                  href="/barga"
+                  onClick={() => setMenuOuvert(false)}
+                  className={CLASSES_LIEN(chemin === "/barga")}
+                >
+                  Négociations
                 </Link>
               ) : null}
             </nav>

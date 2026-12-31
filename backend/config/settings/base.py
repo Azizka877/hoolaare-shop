@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     "apps.favorites",
     "apps.reports",
     "apps.coupons",  # Niveau 2 : coupons & ventes flash
+    "apps.barga",  # Niveau 3 : négociation de prix
 ]
 
 MIDDLEWARE = [
@@ -138,6 +139,7 @@ REST_FRAMEWORK = {
         "chat": "120/min",       # polling 10 s + envois (lot 12)
         "signalements": "10/min",  # dépôt de signalements (anti-spam)
         "coupons": "10/min",  # essais de codes promo (anti-énumération)
+        "offres": "10/min",  # négociation (anti-spam d'offres)
     },
 }
 
