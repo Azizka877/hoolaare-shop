@@ -1,0 +1,42 @@
+diff --git a/frontend/src/components/layout/EnTete.tsx b/frontend/src/components/layout/EnTete.tsx
+index 014dc3c..a2e9bee 100755
+--- a/frontend/src/components/layout/EnTete.tsx
++++ b/frontend/src/components/layout/EnTete.tsx
+@@ -74,13 +74,16 @@ export default function EnTete() {
+   // Lot 18 — navbar épurée : « Comment ça marche » reste au pied de
+   // page et sur l'accueil ; « Messages » sort de la liste texte —
+   // icône enveloppe à badge côté bureau, entrée dédiée en mobile.
++  // Favoris suit le même traitement : « Favoris » ne figure plus dans
++  // la liste texte (il y doublonnait avec l'icône cœur côté bureau et
++  // avec l'entrée « Mes favoris » du menu mobile) — un seul point
++  // d'entrée par support : icône cœur au bureau, entrée dédiée en mobile.
+   const liens: { href: string; libelle: string }[] = [
+     { href: "/", libelle: "Catalogue" },
+     { href: "/boutiques", libelle: "Boutiques" },
+   ];
+   if (estConnecte) {
+     liens.push({ href: "/commandes", libelle: "Mes commandes" });
+-    liens.push({ href: "/favoris", libelle: "Favoris" });
+   }
+   if (utilisateur?.role === "vendeur") {
+     liens.push({ href: "/vendeur", libelle: "Espace vendeur" });
+@@ -180,7 +183,8 @@ export default function EnTete() {
+                   </svg>
+                   {nbArticles > 0 ? badgeCompteur(nbArticles) : null}
+                 </Link>
+-                                {/* Lot 40 — favoris : la wishlist et les boutiques suivies */}
++                {/* Favoris — icône cœur, unique point d'entrée bureau
++                    (la liste texte de la navbar ne le répète plus). */}
+                 <Link
+                   href="/favoris"
+                   className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
+@@ -385,7 +389,8 @@ export default function EnTete() {
+                 </Link>
+                 
+               ) : null}
+-                            {/* Lot 40 — favoris joignables sur mobile via le menu */}
++              {/* Favoris — entrée dédiée du menu mobile : c'est le seul
++                  point d'entrée mobile (pas d'icône cœur dans la barre). */}
+               {estConnecte ? (
+                 <Link
+                   href="/favoris"

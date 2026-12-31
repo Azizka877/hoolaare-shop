@@ -1,0 +1,441 @@
+diff --git a/frontend/public/icons/icon-192.png b/frontend/public/icons/icon-192.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..756c8df62f80c635d4e842b3093afe122ef17502
+GIT binary patch
+literal 635
+zcmeAS@N?(olHy`uVBq!ia0vp^2SAvE2}s`E_d9@rfyv3!#WAE}&fB|teGex{xCJ%^
+zE%i7oAgQW+;YhQ?CSH#}Q$lnmDe-PLU=(^J6)8W*xZ$fvcz){5)o))`u-cdI{laie
+zO+kopB1eadg9?+9pg?DX2aAgm9fa0Qm-`TFKKtzPyR|hZ-abD3`>E0CdF%JcE&H1n
+zKJP=Bo&S0N;<rC@^{D6~$!E;Ln=34Ry#0S<#}MVkPy6FEq#yOSCKoo+B3RaJTmJZx
+kw8RW<x`a5^IDR5rts(aD+T3Y3fQgF1)78&qol`;+0C_~PX8-^I
+
+literal 0
+HcmV?d00001
+
+diff --git a/frontend/public/icons/icon-512.png b/frontend/public/icons/icon-512.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..e11fe89387068723556dc0d42d2e7f707356f546
+GIT binary patch
+literal 1985
+zcmeAS@N?(olHy`uVBq!ia0y~yU;;9k7&t&wwUqN(1_t&HPZ!6KiaBquZ}e?SWN-~M
+zoYHbhc10pXwRD!$u?s9#a~s^m8+d0N{-nP~_5kmk#*9y*-{)|~m48k<{rDkY!@S=Y
+znHeOU85kC^FerG9Qo}X~vh1oD{y%&D^J(HniM@~5u4mqgJ-0Z#XM23U-|e?AM7LM|
+zsrdirpWNQ2{hvlt0cok=*<$t!U$;d4-LtPZjxkn_!C?vmgA3>2qt3eXFL-U`yZdzI
+zm#&ZBUZ2g}ExWf#iGMWTQ@iNP+GZo?md}vDFdDWarCO<DJo8v;$p`7}y}+uO!PC{x
+JWt~$(69Bs2Y+nEX
+
+literal 0
+HcmV?d00001
+
+diff --git a/frontend/public/icons/icon-maskable-512.png b/frontend/public/icons/icon-maskable-512.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..58e6a5a666f13acac12abb998198844d9d5b8f84
+GIT binary patch
+literal 1979
+zcmeAS@N?(olHy`uVBq!ia0y~yU;;9k7&t&wwUqN(1_t&fPZ!6KiaBquZ}e?SWN-~M
+zyz=JL=Ef~$Qw$iTGZOf$qO4{dnkQHy;;m$Qa(c!2nGZ_M^S4>NiD!6GDQnBnV93It
+z;KjhOXp|Za0-{pEv&HNN_nv2c{kTnP@1u7$yWg&xeo=c~j<s(8>#r|F%j50uzh8d&
+zg(%N6Mg|v728SsOBaJ%i&fnlZJM)$gFcd!guVi2dWMU9d9RTX{Mdk+=f0o^j)n6QL
+zbF(Z;?)vMC+7I~oM>9NXVVBl@xb6!Z1KWquVsNx3AiXktC4N9ivc0uFq#Rf&GkCiC
+KxvX<aXaWFI^Is1D
+
+literal 0
+HcmV?d00001
+
+diff --git a/frontend/public/sw.js b/frontend/public/sw.js
+new file mode 100644
+index 0000000..d6f8aa9
+--- /dev/null
++++ b/frontend/public/sw.js
+@@ -0,0 +1,92 @@
++// Service worker Hoolaare Shop (Niveau 2, item 5 — PWA installable).
++//
++// Stratégies volontairement prudentes pour un marché avec panier et
++// séquestre : on ne met JAMAIS l'API en cache, seules les pages et les
++// assets immuables sont servis hors ligne.
++//   - navigations (documents) : réseau d'abord (garde-temps 4,5 s),
++//     repli sur la copie en cache, sinon page /hors-ligne ;
++//   - /_next/static/, /icons/, /images/ : cache d'abord (contenu
++//     immuable ou décoratif) ;
++//   - /api/ et tout le reste : réseau seul, transparent — panier,
++//     JWT et données vivantes ne peuvent jamais être périmés.
++//
++// La version du cache : incrémenter CACHE (hoolaare-v2, …) à chaque
++// changement de stratégie ; l'ancien cache est purgé à l'activation.
++
++const CACHE = "hoolaare-v1";
++const HORS_LIGNE = "/hors-ligne";
++const PRECACHE = [HORS_LIGNE, "/icons/icon-192.png", "/icons/icon-512.png"];
++
++self.addEventListener("install", (evenement) => {
++  evenement.waitUntil(
++    caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)),
++  );
++  self.skipWaiting();
++});
++
++self.addEventListener("activate", (evenement) => {
++  evenement.waitUntil(
++    caches
++      .keys()
++      .then((cles) =>
++        Promise.all(
++          cles.filter((cle) => cle !== CACHE).map((cle) => caches.delete(cle)),
++        ),
++      )
++      .then(() => self.clients.claim()),
++  );
++});
++
++self.addEventListener("fetch", (evenement) => {
++  const requete = evenement.request;
++  if (requete.method !== "GET") return;
++
++  const url = new URL(requete.url);
++  // Les médias B2 et l'API ne sont pas same-origin : on ne les touche pas.
++  if (url.origin !== self.location.origin) return;
++  // API : réseau seul — aucune donnée métier en cache.
++  if (url.pathname.startsWith("/api/")) return;
++
++  // Navigations : réseau d'abord, repli cache puis page hors-ligne.
++  if (requete.mode === "navigate") {
++    evenement.respondWith(
++      fetch(requete, { signal: AbortSignal.timeout(4500) })
++        .then((reponse) => {
++          if (reponse.ok) {
++            const copie = reponse.clone();
++            caches.open(CACHE).then((cache) => cache.put(requete, copie));
++          }
++          return reponse;
++        })
++        .catch(async () => {
++          const cache = await caches.open(CACHE);
++          return (
++            (await cache.match(requete)) ||
++            (await cache.match(HORS_LIGNE)) ||
++            Response.error()
++          );
++        }),
++    );
++    return;
++  }
++
++  // Assets immuables et décoratifs : cache d'abord.
++  const immuable =
++    url.pathname.startsWith("/_next/static/") ||
++    url.pathname.startsWith("/icons/") ||
++    url.pathname.startsWith("/images/");
++  if (immuable) {
++    evenement.respondWith(
++      caches.match(requete).then((enCache) => {
++        if (enCache) return enCache;
++        return fetch(requete).then((reponse) => {
++          if (reponse.ok) {
++            const copie = reponse.clone();
++            caches.open(CACHE).then((cache) => cache.put(requete, copie));
++          }
++          return reponse;
++        });
++      }),
++    );
++  }
++});
+diff --git a/frontend/src/app/apple-icon.png b/frontend/src/app/apple-icon.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..cd55841f7bf906a3209ca77a0e5ddc6847136733
+GIT binary patch
+literal 589
+zcmeAS@N?(olHy`uVBq!ia0vp^TR@nD2}o{QKQWbofl0*E#WAE}&fB|+euo((+7jI^
+z6nih55Im>d+u;Gj+7$Ih?*ax9^%+muc6iEknX4@JwEkqX@1**@KdUmsUl;CZm>+Y_
+zw&AG|yQhpw;e;cOG-s@PCih|Y_T9f{zy0>)`1<eu^N&AnsowY2Z1(r|<CEp<ZDsP}
+z=c(T@ww&Iq!Z*pn<B>uq*^En)HBAru?b-_8aXvrwl#oG}{@2e>-njotgdG*EhPr%9
+nRR7^S(h(ZeGm)4;`NFEuE*{Xc@$(m8GGXv^^>bP0l+XkK9!lUi
+
+literal 0
+HcmV?d00001
+
+diff --git a/frontend/src/app/hors-ligne/page.tsx b/frontend/src/app/hors-ligne/page.tsx
+new file mode 100644
+index 0000000..cefd79d
+--- /dev/null
++++ b/frontend/src/app/hors-ligne/page.tsx
+@@ -0,0 +1,50 @@
++"use client";
++
++import Link from "next/link";
++
++// Niveau 2, item 5 — repli hors-ligne : servi par le service worker
++// quand une navigation échoue (pas de réseau, pas de copie en cache).
++// Page volontairement sans donnée : elle doit toujours fonctionner
++// même avec le réseau coupé.
++export default function PageHorsLigne() {
++  return (
++    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 py-16 text-center">
++      <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-sarcelle-600/10 text-sarcelle-600">
++        <svg
++          viewBox="0 0 24 24"
++          fill="none"
++          stroke="currentColor"
++          strokeWidth={1.8}
++          strokeLinecap="round"
++          strokeLinejoin="round"
++          className="h-8 w-8"
++          aria-hidden="true"
++        >
++          <path d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
++        </svg>
++      </span>
++      <h1 className="text-2xl font-extrabold text-texte">
++        Vous êtes hors ligne
++      </h1>
++      <p className="max-w-md text-sm leading-relaxed text-texte-doux">
++        Hoolaare Shop a besoin d&apos;une connexion Internet pour afficher le
++        catalogue, le panier et vos commandes. Les pages déjà visitées
++        restent lisibles pendant la coupure.
++      </p>
++      <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
++        <button
++          onClick={() => window.location.reload()}
++          className="rounded-lg bg-sarcelle-600 px-4 py-2 text-sm font-bold text-white shadow-md shadow-sarcelle-600/30 transition hover:bg-sarcelle-500"
++        >
++          Réessayer
++        </button>
++        <Link
++          href="/"
++          className="rounded-lg bg-marine-900/5 px-4 py-2 text-sm font-semibold text-texte transition hover:bg-marine-900/10"
++        >
++          Retour à l&apos;accueil
++        </Link>
++      </div>
++    </div>
++  );
++}
+diff --git a/frontend/src/app/layout.tsx b/frontend/src/app/layout.tsx
+index 57f486f..2e29ba5 100755
+--- a/frontend/src/app/layout.tsx
++++ b/frontend/src/app/layout.tsx
+@@ -1,9 +1,11 @@
+-import type { Metadata } from "next";
++import type { Metadata, Viewport } from "next";
+ import { Suspense } from "react";
+ import { Geist, Geist_Mono } from "next/font/google";
+ import EnTete from "@/components/layout/EnTete";
+ import PiedDePage from "@/components/layout/PiedDePage";
+ import Providers from "@/components/Providers";
++import EnregistreurSw from "@/components/pwa/EnregistreurSw";
++import BoutonInstaller from "@/components/pwa/BoutonInstaller";
+ import "./globals.css";
+ 
+ const geistSans = Geist({
+@@ -23,6 +25,20 @@ export const metadata: Metadata = {
+   },
+   description:
+     "Achetez et vendez en toute confiance : catalogue des boutiques vérifiées, paiement sous séquestre, livraison suivie.",
++  // Niveau 2, item 5 — PWA installable : le <link rel="manifest"> est
++  // injecté tout seul par la convention app/manifest.ts ; on déclare
++  // ici le mode web-app iOS et l'icône apple (convention app/apple-icon.png).
++  appleWebApp: {
++    capable: true,
++    statusBarStyle: "black-translucent",
++    title: "Hoolaare Shop",
++  },
++};
++
++// Niveau 2, item 5 — PWA : la barre du navigateur mobile prend la
++// couleur de marque (sarcelle-600) sur Android et iOS 15+.
++export const viewport: Viewport = {
++  themeColor: "#0e7c7b",
+ };
+ 
+ export default function RootLayout({ children }: LayoutProps<"/">) {
+@@ -49,6 +65,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
+           </Suspense>
+           <main className="flex-1">{children}</main>
+           <PiedDePage />
++          {/* Niveau 2, item 5 — PWA : enregistrement du service worker
++              (production seulement) + bandeau d'installation mobile. */}
++          <EnregistreurSw />
++          <BoutonInstaller />
+         </Providers>
+       </body>
+     </html>
+diff --git a/frontend/src/app/manifest.ts b/frontend/src/app/manifest.ts
+new file mode 100644
+index 0000000..938ea32
+--- /dev/null
++++ b/frontend/src/app/manifest.ts
+@@ -0,0 +1,43 @@
++import type { MetadataRoute } from "next";
++
++// Niveau 2, item 5 — PWA installable : le manifeste déclare l'identité
++// de l'app, ses icônes et son mode d'affichage autonome. Next sert ce
++// fichier sur /manifest.webmanifest (Content-Type correct) et injecte
++// tout seul <link rel="manifest"> dans le <head> : ne pas l'ajouter
++// aussi côté metadata, sinon le lien serait dupliqué.
++export default function manifest(): MetadataRoute.Manifest {
++  return {
++    name: "Hoolaare Shop — le marché qui rapproche acheteurs et vendeurs",
++    short_name: "Hoolaare Shop",
++    description:
++      "Achetez et vendez en toute confiance : boutiques vérifiées, paiement sous séquestre, livraison suivie.",
++    lang: "fr",
++    start_url: "/",
++    scope: "/",
++    display: "standalone",
++    orientation: "portrait-primary",
++    background_color: "#122339", // marine-900 : fond du splash Android
++    theme_color: "#0e7c7b", // sarcelle-600 : barre du navigateur mobile
++    categories: ["shopping"],
++    icons: [
++      {
++        src: "/icons/icon-192.png",
++        sizes: "192x192",
++        type: "image/png",
++        purpose: "any",
++      },
++      {
++        src: "/icons/icon-512.png",
++        sizes: "512x512",
++        type: "image/png",
++        purpose: "any",
++      },
++      {
++        src: "/icons/icon-maskable-512.png",
++        sizes: "512x512",
++        type: "image/png",
++        purpose: "maskable",
++      },
++    ],
++  };
++}
+diff --git a/frontend/src/components/pwa/BoutonInstaller.tsx b/frontend/src/components/pwa/BoutonInstaller.tsx
+new file mode 100644
+index 0000000..72d453c
+--- /dev/null
++++ b/frontend/src/components/pwa/BoutonInstaller.tsx
+@@ -0,0 +1,85 @@
++"use client";
++
++import { useEffect, useState } from "react";
++
++// Événement non standard émis par Chromium quand l'app devient
++// installable (manifest + service worker actifs). Typé ici car il ne
++// fait pas partie du DOM standard TypeScript.
++interface EvenementInstallation extends Event {
++  prompt: () => Promise<void>;
++  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
++}
++
++// Niveau 2, item 5 — mini-bandeau d'installation mobile. Apparaît quand
++// le navigateur juge l'app installable (iOS ne déclenche jamais
++// beforeinstallprompt : le bandeau ne s'affiche pas, l'installation
++// passe par Partager → « Sur l'écran d'accueil »). Disparaît après
++// installation, refus ou fermeture manuelle.
++export default function BoutonInstaller() {
++  const [evenement, setEvenement] = useState<EvenementInstallation | null>(
++    null,
++  );
++  const [ferme, setFerme] = useState(false);
++
++  useEffect(() => {
++    const capture = (e: Event) => {
++      e.preventDefault(); // neutralise la bannière native du navigateur
++      setEvenement(e as EvenementInstallation);
++    };
++    const installe = () => setEvenement(null);
++    window.addEventListener("beforeinstallprompt", capture);
++    window.addEventListener("appinstalled", installe);
++    return () => {
++      window.removeEventListener("beforeinstallprompt", capture);
++      window.removeEventListener("appinstalled", installe);
++    };
++  }, []);
++
++  if (!evenement || ferme) return null;
++
++  async function installer() {
++    if (!evenement) return;
++    await evenement.prompt();
++    const choix = await evenement.userChoice;
++    if (choix.outcome === "accepted") setEvenement(null);
++  }
++
++  return (
++    <div className="fixed inset-x-3 bottom-3 z-50 mx-auto flex max-w-sm items-center gap-3 rounded-xl border border-marine-950/40 bg-marine-800 p-3 shadow-2xl shadow-marine-950/40 lg:hidden">
++      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sarcelle-600 text-base font-extrabold text-white">
++        H
++      </span>
++      <div className="min-w-0 flex-1">
++        <p className="text-sm font-bold text-white">
++          Installer Hoolaare Shop
++        </p>
++        <p className="truncate text-xs text-white/70">
++          Accès direct depuis votre écran d&apos;accueil
++        </p>
++      </div>
++      <button
++        onClick={installer}
++        className="shrink-0 rounded-lg bg-sarcelle-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-sarcelle-500"
++      >
++        Installer
++      </button>
++      <button
++        onClick={() => setFerme(true)}
++        aria-label="Fermer la bannière d'installation"
++        className="shrink-0 rounded-lg p-1.5 text-white/70 transition hover:bg-white/10 hover:text-white"
++      >
++        <svg
++          viewBox="0 0 24 24"
++          fill="none"
++          stroke="currentColor"
++          strokeWidth={2}
++          strokeLinecap="round"
++          className="h-4 w-4"
++          aria-hidden="true"
++        >
++          <path d="M6 6l12 12M6 18L18 6" />
++        </svg>
++      </button>
++    </div>
++  );
++}
+diff --git a/frontend/src/components/pwa/EnregistreurSw.tsx b/frontend/src/components/pwa/EnregistreurSw.tsx
+new file mode 100644
+index 0000000..67279a9
+--- /dev/null
++++ b/frontend/src/components/pwa/EnregistreurSw.tsx
+@@ -0,0 +1,34 @@
++"use client";
++
++import { useEffect } from "react";
++
++// Niveau 2, item 5 — enregistre le service worker au chargement.
++// En production uniquement : avec `next dev` le SW mettrait le HMR et
++// les pages fraîches en cache et masquerait les changements pendant le
++// développement. Composant invisible monté dans le RootLayout.
++export default function EnregistreurSw() {
++  useEffect(() => {
++    if (process.env.NODE_ENV !== "production") return;
++    if (!("serviceWorker" in navigator)) return;
++
++    const enregistrer = () => {
++      navigator.serviceWorker
++        .register("/sw.js")
++        .catch((erreur) => {
++          // Non bloquant : sans SW l'app reste une web app classique.
++          console.warn("Service worker non enregistré :", erreur);
++        });
++    };
++
++    // On attend le chargement complet : l'enregistrement ne doit pas
++    // concurrencer les requêtes critiques du premier rendu.
++    if (document.readyState === "complete") {
++      enregistrer();
++      return;
++    }
++    window.addEventListener("load", enregistrer, { once: true });
++    return () => window.removeEventListener("load", enregistrer);
++  }, []);
++
++  return null;
++}
