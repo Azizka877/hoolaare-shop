@@ -35,22 +35,48 @@ def _valider_ajout(produit, utilisateur):
         raise ValidationError("Vous ne pouvez pas commander votre propre produit.")
 
 
-def ajouter_article(utilisateur, produit, quantite=1):
-    """Ajoute (ou cumule) un produit dans le panier, dans la limite du stock."""
+def _valider_variante(produit, variante):
+    """La variante appartient bien à CE produit et reste active."""
+    if variante.product_id != produit.pk:
+        raise ValidationError(
+            "Cette déclinaison n'appartient pas à ce produit."
+        )
+    if not variante.is_active:
+        raise ValidationError("Cette déclinaison n'est plus disponible.")
+
+
+def _stock_de(article):
+    """R-1 : le stock qui fait foi — celui de la VARIANTE si la ligne en
+    porte une, sinon celui de la fiche (produit sans variantes)."""
+    return (
+        article.variante.stock if article.variante_id else article.product.stock
+    )
+
+
+def ajouter_article(utilisateur, produit, quantite=1, variante=None):
+    """Ajoute (ou cumule) un produit — ou l'une de ses variantes — dans
+    le panier, dans la limite du stock qui fait foi (R-1)."""
     _valider_ajout(produit, utilisateur)
+    if variante is not None:
+        _valider_variante(produit, variante)
     if quantite < 1:
         raise ValidationError("La quantité doit être au moins 1.")
     panier = obtenir_panier(utilisateur)
     article, cree = CartItem.objects.get_or_create(
         cart=panier,
         product=produit,
+        variante=variante,
         defaults={"quantite": quantite},
     )
     if not cree:
         article.quantite += quantite
-    if article.quantite > produit.stock:
+    stock = variante.stock if variante is not None else produit.stock
+    libelle = produit.title + (
+        " — " + variante.nom if variante is not None else ""
+    )
+    if article.quantite > stock:
         raise ValidationError(
-            f"Stock insuffisant : {produit.stock} disponible(s) pour « {produit.title} »."
+            f"Stock insuffisant : {stock} disponible(s) pour « {libelle} »."
         )
     article.save()
     return article
@@ -60,7 +86,9 @@ def modifier_quantite(utilisateur, article_id, quantite):
     """Change la quantité d'une ligne (stock revalidé) ; 0 supprime la ligne."""
     panier = obtenir_panier(utilisateur)
     try:
-        article = panier.articles.select_related("product").get(pk=article_id)
+        article = panier.articles.select_related(
+            "product", "variante"
+        ).get(pk=article_id)
     except CartItem.DoesNotExist:
         raise ValidationError("Cet article n'est pas dans votre panier.")
     if quantite < 0:
@@ -68,10 +96,9 @@ def modifier_quantite(utilisateur, article_id, quantite):
     if quantite == 0:
         article.delete()
         return None
-    if quantite > article.product.stock:
-        raise ValidationError(
-            f"Stock insuffisant : {article.product.stock} disponible(s)."
-        )
+    stock = _stock_de(article)  # R-1 : variante si présente, fiche sinon
+    if quantite > stock:
+        raise ValidationError(f"Stock insuffisant : {stock} disponible(s).")
     article.quantite = quantite
     article.save()
     return article
@@ -111,9 +138,9 @@ def passer_commande(utilisateur, *, adresse, telephone, note="", code_coupon="")
 
     panier = obtenir_panier(utilisateur)
     articles = list(
-        panier.articles.select_related("product", "product__store").order_by(
-            "created_at"
-        )
+        panier.articles.select_related(
+            "product", "product__store", "variante"
+        ).order_by("created_at")
     )
     if not articles:
         raise ValidationError("Votre panier est vide.")
@@ -123,21 +150,58 @@ def passer_commande(utilisateur, *, adresse, telephone, note="", code_coupon="")
         p.pk: p
         for p in Product.objects.select_for_update().filter(pk__in=produit_ids)
     }
+    # Variantes (Niveau 2) : verrou d'écriture sur les déclinaisons
+    # commandées — deux acheteurs sur le dernier « Taille M » ne peuvent
+    # pas passer tous les deux (même garantie que pour le stock fiche).
+    variante_ids = [a.variante_id for a in articles if a.variante_id]
+    variantes_verrouillees = {}
+    if variante_ids:
+        from apps.catalog.models import ProductVariante
+
+        variantes_verrouillees = {
+            v.pk: v
+            for v in ProductVariante.objects.select_for_update().filter(
+                pk__in=variante_ids
+            )
+        }
 
     lignes = []
     total = Decimal("0")
     for article in articles:
         produit = produits_verrouilles[article.product_id]
         _valider_ajout(produit, utilisateur)  # toujours publié, jamais le sien
-        if article.quantite > produit.stock:
+        variante = (
+            variantes_verrouillees.get(article.variante_id)
+            if article.variante_id
+            else None
+        )
+        if variante is None and article.variante_id:
             raise ValidationError(
-                f"Stock insuffisant : {produit.stock} disponible(s) pour "
-                f"« {produit.title} »."
+                "Une déclinaison de ton panier n'existe plus."
             )
-        prix = prix_effectif(produit)  # RG-01 : relu du backend au moment T
+        if variante is not None:
+            _valider_variante(produit, variante)  # R-1 : active + au bon produit
+        stock = variante.stock if variante is not None else produit.stock
+        if article.quantite > stock:
+            libelle = produit.title + (
+                " — " + variante.nom if variante is not None else ""
+            )
+            raise ValidationError(
+                f"Stock insuffisant : {stock} disponible(s) pour "
+                f"« {libelle} »."
+            )
+        # R-2 : prix de la variante s'il en a un, sinon prix effectif
+        # de la fiche (promo comprise) — RG-01, relu au moment T.
+        prix = (
+            variante.prix
+            if variante is not None and variante.prix
+            else prix_effectif(produit)
+        )
         lignes.append(
             OrderItem(
                 product=produit,
+                variante=variante,
+                variante_nom=variante.nom if variante is not None else "",
                 titre=produit.title,
                 description=produit.description,
                 prix_unitaire=prix,
@@ -179,28 +243,52 @@ def passer_commande(utilisateur, *, adresse, telephone, note="", code_coupon="")
 
     for article in articles:  # réservation du stock
         produit = produits_verrouilles[article.product_id]
-        produit.stock -= article.quantite
-        rupture = produit.stock <= 0
-        if rupture:
-            produit.is_available = False
-        produit.save(update_fields=["stock", "is_available"])
-        if rupture:
-            _prevenir_rupture(produit)
+        if article.variante_id:
+            # R-1 : c'est le stock de la déclinaison qui est réservé —
+            # la rupture de la fiche n'a plus de sens, celle de la
+            # taille M prévient le vendeur avec son nom.
+            variante = variantes_verrouillees[article.variante_id]
+            variante.stock -= article.quantite
+            rupture = variante.stock <= 0
+            variante.save(update_fields=["stock"])
+            if rupture:
+                _prevenir_rupture(produit, variante.nom)
+        else:
+            produit.stock -= article.quantite
+            rupture = produit.stock <= 0
+            if rupture:
+                produit.is_available = False
+            produit.save(update_fields=["stock", "is_available"])
+            if rupture:
+                _prevenir_rupture(produit)
 
     panier.articles.all().delete()  # le panier est converti, il se vide
     return commande
 
 
-def _prevenir_rupture(produit):
+def _prevenir_rupture(produit, nom_variante=None):
     """Fonctionnalité n°3 — alerte rupture au vendeur.
 
     Best effort (N-2) : une notification qui échoue ne fait jamais
     échouer la commande. Le vendeur est prévenu dès que la réservation
     épuise son dernier exemplaire — c'est lui qui réapprovisionne
-    (is_available repasse à True quand il remonte le stock).
+    (is_available repasse à True quand il remonte le stock). Avec les
+    variantes, c'est la DÉCLINAISON qui est nommée (le dernier « Taille
+    M » parti n'épuise pas la fiche).
     """
     from apps.notifications.services import notifier
 
+    if nom_variante:
+        notifier(
+            produit.store.seller,
+            "rupture_stock",
+            "Rupture de stock",
+            f"« {produit.title} » ({nom_variante}) est épuisé — "
+            f"réapprovisionne cette déclinaison ou désactive-la : les "
+            f"acheteurs ne peuvent plus la commander.",
+            "/vendeur",
+        )
+        return
     notifier(
         produit.store.seller,
         "rupture_stock",

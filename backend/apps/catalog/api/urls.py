@@ -16,4 +16,15 @@ urlpatterns = [
         name="produits-similaires",
     ),
     path("products/<int:pk>/media/", views.ProduitMediaCreateView.as_view(), name="produit-media"),
+    # Variantes (Niveau 2, item 2) — gestion par le vendeur propriétaire
+    path(
+        "products/<int:pk>/variantes/",
+        views.VariantesProduitView.as_view(),
+        name="produit-variantes",
+    ),
+    path(
+        "variantes/<int:pk>/",
+        views.VarianteDetailView.as_view(),
+        name="variante-detail",
+    ),
 ]

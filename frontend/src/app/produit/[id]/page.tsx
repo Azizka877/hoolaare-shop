@@ -65,13 +65,30 @@ function ContenuFiche() {
 
   const ajoutQ = useAjouterAuPanier();
   const ajoute = ajoutQ.isSuccess && ajoutQ.data?.detail !== undefined;
-  const epuise = produit ? !produit.is_available || produit.stock === 0 : false;
+
+  // Variantes (Niveau 2) : dès que la fiche en a, on en CHOISIT une —
+  // le stock qui fait foi et le panier suivent la déclinaison (R-1).
+  const variantes = produit?.variantes ?? [];
+  const aVariantes = variantes.length > 0;
+  const [varianteChoisie, setVarianteChoisie] = useState<number | null>(null);
+  const varianteActive = variantes.find((v) => v.id === varianteChoisie) ?? null;
+  const epuise = produit
+    ? aVariantes
+      ? !produit.is_available || variantes.every((v) => v.stock === 0)
+      : !produit.is_available || produit.stock === 0
+    : false;
+  const epuiseVariante = aVariantes
+    ? varianteChoisie === null
+      ? false // pas encore choisie : le bouton demande de choisir
+      : (varianteActive?.stock ?? 0) === 0
+    : false;
 
   function ajouter(acheterMaintenant = false) {
     if (!produit) return;
+    if (aVariantes && varianteChoisie === null) return;
     setAchatDirect(acheterMaintenant);
     ajoutQ.mutate(
-      { produitId: produit.id, quantite: quantite },
+      { produitId: produit.id, quantite: quantite, varianteId: varianteChoisie ?? undefined },
       {
         onSuccess: () => {
           
@@ -366,11 +383,63 @@ function ContenuFiche() {
                 {formatFCFA(produit.price)}
               </p>
             )}
+            {aVariantes ? (
+              <div className="mt-3" aria-label="Choisir une déclinaison">
+                <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-texte-doux">
+                  Déclinaison{" "}
+                  <span className="text-red-600">*</span>
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {variantes.map((v) => {
+                    const stockNul = v.stock === 0;
+                    const choisie = varianteChoisie === v.id;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => setVarianteChoisie(v.id)}
+                        disabled={stockNul}
+                        aria-pressed={choisie}
+                        className={
+                          "rounded-xl border px-3.5 py-2 text-sm font-bold transition " +
+                          (choisie
+                            ? "border-sarcelle-600 bg-sarcelle-50 text-sarcelle-800 ring-2 ring-sarcelle-600/20"
+                            : "border-bordure bg-white text-marine-800 hover:border-sarcelle-300") +
+                          (stockNul ? " cursor-not-allowed opacity-45 line-through" : "")
+                        }
+                      >
+                        {v.nom}
+                        {v.prix ? (
+                          <span className="ml-1.5 text-xs font-semibold text-texte-doux">
+                            {formatFCFA(v.prix)}
+                          </span>
+                        ) : null}
+                        <span
+                          className={
+                            "ml-1.5 text-[11px] font-semibold " +
+                            (stockNul ? "text-red-500" : "text-texte-doux")
+                          }
+                        >
+                          {stockNul ? "épuisé" : v.stock + " restant(s)"}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-texte-doux">
               <span>
-                {!epuise
-                  ? produit.stock + " disponible(s) — réservé dès la commande"
-                  : "Momentanément indisponible"}
+                {aVariantes
+                  ? epuiseVariante
+                    ? "Cette déclinaison est épuisée"
+                    : varianteActive
+                      ? varianteActive.stock + " disponible(s) — réservé dès la commande"
+                      : "Choisis une déclinaison pour commander"
+                  : !epuise
+                    ? produit.stock + " disponible(s) — réservé dès la commande"
+                    : "Momentanément indisponible"}
               </span>
               {(produit.nb_vues ?? 0) > 0 ? (
                 <span className="inline-flex items-center gap-1">
@@ -528,9 +597,19 @@ function ContenuFiche() {
                     <button
                       type="button"
                       onClick={() =>
-                        setQuantite((q) => Math.min(produit.stock, q + 1))
+                        setQuantite((q) =>
+                          Math.min(
+                            aVariantes
+                              ? varianteActive?.stock ?? 1
+                              : produit.stock,
+                            q + 1,
+                          ),
+                        )
                       }
-                      disabled={quantite >= produit.stock}
+                      disabled={
+                        quantite >=
+                        (aVariantes ? varianteActive?.stock ?? 0 : produit.stock)
+                      }
                       className="h-10 w-10 rounded-r-xl text-lg font-bold text-marine-700 transition hover:bg-marine-50 disabled:opacity-40"
                       aria-label="Augmenter la quantité"
                     >
@@ -538,7 +617,13 @@ function ContenuFiche() {
                     </button>
                   </div>
                   <span className="ml-auto text-sm font-bold text-marine-700">
-                    Total : {formatFCFA(Number(produit.price) * quantite)}
+                    Total :{" "}
+                    {formatFCFA(
+                      Number(
+                        varianteActive?.prix ??
+                          (promo ? promo.prix : produit.price),
+                      ) * quantite,
+                    )}
                   </span>
                 </div>
 
@@ -561,9 +646,11 @@ function ContenuFiche() {
                     >
                       <path d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" />
                     </svg>
-                    {ajoutQ.isPending && !achatDirect
-                      ? "Ajout en cours…"
-                      : "Ajouter au panier"}
+                    {aVariantes && varianteChoisie === null
+                      ? "Choisis une déclinaison"
+                      : ajoutQ.isPending && !achatDirect
+                        ? "Ajout en cours…"
+                        : "Ajouter au panier"}
                   </button>
                   <button
                     type="button"

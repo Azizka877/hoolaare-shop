@@ -1,5 +1,5 @@
 from django.core.exceptions import ValidationError
-from django.db.models import Avg, Count, F
+from django.db.models import Avg, Count, F, Prefetch
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from rest_framework import generics
@@ -12,15 +12,24 @@ from apps.accounts.permissions import EstVendeur
 from apps.core.pagination import HoolaarePagination
 from apps.stores.models import Store
 from apps.favorites.services import prevenir_abonnes
-from ..models import Category, Product
+from ..models import Category, Product, ProductVariante
 from ..serializers import (
     CategorieSerializer,
     MediaSerializer,
     ProduitDetailSerializer,
     ProduitListSerializer,
     ProduitWriteSerializer,
+    VarianteSerializer,
+    VarianteWriteSerializer,
 )
 from ..services import ajouter_media, archiver_produit, creer_produit
+
+
+_PREFETCH_VARIANTES = Prefetch(
+    "variantes",
+    queryset=ProductVariante.objects.filter(is_active=True),
+    to_attr="variantes_cache",
+)
 
 
 def _est_proprietaire(produit, utilisateur):
@@ -68,6 +77,7 @@ class ProduitListCreateView(generics.ListCreateAPIView):
     queryset = (
         Product.objects.filter(statut="publie", is_available=True)
         .select_related("store", "category")
+        .prefetch_related(_PREFETCH_VARIANTES)
         .annotate(note_moyenne=Avg("avis__note"), nb_avis=Count("avis"))
     )
     permission_classes = [AllowAny]
@@ -172,7 +182,7 @@ class ProduitsSimilairesView(APIView):
             Product.objects.filter(statut="publie", is_available=True)
             .exclude(pk=produit.pk)
             .select_related("store", "category")
-            .prefetch_related("media")
+            .prefetch_related("media", _PREFETCH_VARIANTES)
             .annotate(note_moyenne=Avg("avis__note"), nb_avis=Count("avis"))
         )
         similaires = list(
@@ -198,6 +208,7 @@ class ProduitDetailView(generics.RetrieveUpdateDestroyAPIView):
     # Lot 19 — agrégats avis pour la fiche produit
     queryset = (
         Product.objects.select_related("store", "category")
+        .prefetch_related("media", _PREFETCH_VARIANTES)
         .annotate(note_moyenne=Avg("avis__note"), nb_avis=Count("avis"))
     )
     permission_classes = [AllowAny]
@@ -290,3 +301,102 @@ class MesProduitsView(generics.ListAPIView):
             .select_related("store", "category")
             .order_by("-created_at")
         )
+
+
+class VariantesProduitView(APIView):
+    """GET/POST /catalog/products/<pk>/variantes/ — les déclinaisons de
+    MA fiche (GET : toutes, même inactives — c'est un écran de gestion)
+    et création d'une déclinaison.
+
+    Réservé au vendeur propriétaire. Dès la première variante ACTIVE,
+    c'est le stock des déclinaisons qui fait foi (R-1) — le vendeur le
+    voit dans sa liste de produits.
+    """
+
+    permission_classes = [EstVendeur]
+
+    def get(self, request, pk):
+        produit = get_object_or_404(Product, pk=pk)
+        if produit.store.seller_id != request.user.id:
+            return Response(
+                {"detail": "Réservé au vendeur propriétaire."}, status=403
+            )
+        variantes = produit.variantes.all().order_by("id")
+        return Response(VarianteSerializer(variantes, many=True).data)
+
+    def post(self, request, pk):
+        produit = get_object_or_404(Product, pk=pk)
+        if produit.store.seller_id != request.user.id:
+            return Response(
+                {"detail": "Réservé au vendeur propriétaire."}, status=403
+            )
+        entree = VarianteWriteSerializer(data=request.data)
+        entree.is_valid(raise_exception=True)
+        from django.db import IntegrityError
+
+        try:
+            variante = ProductVariante.objects.create(
+                product=produit, **entree.validated_data
+            )
+        except IntegrityError:
+            return Response(
+                {
+                    "detail": "Cette déclinaison existe déjà pour ce produit "
+                    "(deux fois le même nom)."
+                },
+                status=400,
+            )
+        return Response(VarianteSerializer(variante).data, status=201)
+
+
+class VarianteDetailView(APIView):
+    """PATCH /catalog/variantes/<id>/ — modifie (nom, prix, stock, active).
+
+    DELETE — désactive (R-4) : jamais de suppression dure, les commandes
+    passées gardent leur instantané (RG-03) et le FK est PROTECT.
+    """
+
+    permission_classes = [EstVendeur]
+
+    def _ma_variante(self, request, pk):
+        variante = (
+            ProductVariante.objects.select_related("product", "product__store")
+            .filter(pk=pk)
+            .first()
+        )
+        if variante is None:
+            return None, Response(
+                {"detail": "Déclinaison introuvable."}, status=404
+            )
+        if variante.product.store.seller_id != request.user.id:
+            return None, Response(
+                {"detail": "Réservé au vendeur propriétaire."}, status=403
+            )
+        return variante, None
+
+    def patch(self, request, pk):
+        variante, erreur = self._ma_variante(request, pk)
+        if erreur:
+            return erreur
+        entree = VarianteWriteSerializer(data=request.data, partial=True)
+        entree.is_valid(raise_exception=True)
+        champs = entree.validated_data
+        if "nom" in champs and champs["nom"] != variante.nom:
+            if ProductVariante.objects.filter(
+                product=variante.product, nom=champs["nom"]
+            ).exclude(pk=variante.pk).exists():
+                return Response(
+                    {"detail": "Cette déclinaison existe déjà."}, status=400
+                )
+        for champ, valeur in champs.items():
+            setattr(variante, champ, valeur)
+        variante.save()
+        return Response(VarianteSerializer(variante).data)
+
+    def delete(self, request, pk):
+        variante, erreur = self._ma_variante(request, pk)
+        if erreur:
+            return erreur
+        variante.is_active = False  # R-4 : désactivation, pas suppression
+        variante.save(update_fields=["is_active", "updated_at"])
+        return Response(status=204)

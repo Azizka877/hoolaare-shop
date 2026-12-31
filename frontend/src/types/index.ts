@@ -43,6 +43,8 @@ export interface Produit {
   nb_avis?: number;
   /** Fonctionnalité n°4 : compteur de vues de la fiche (preuve sociale). */
   nb_vues?: number;
+  /** Variantes (Niveau 2) : déclinaisons actives de la fiche. */
+  variantes?: VarianteProduit[];
 }
 
 /** Lot 19 — avis vérifié d'un produit (RG-09 : adossé à une
@@ -103,10 +105,22 @@ export interface ResultatProduits {
 }
 
 
+/** Une déclinaison de produit (taille, couleur…). */
+export interface VarianteProduit {
+  id: number;
+  nom: string;
+  attributs: Record<string, string>;
+  prix: string | null;
+  stock: number;
+  is_active: boolean;
+}
+
 export interface ArticlePanier {
   id: number;
   produit_id: number;
   titre: string;
+  variante_id: number | null;
+  variante_nom: string;
   prix_unitaire: number;
   /** Ventes flash : le prix normal, affiché barré (null si pas de promo). */
   prix_barre: number | null;
@@ -585,4 +599,14 @@ export interface ApercuCoupon {
   remise: string;
   sous_total: string;
   total_apres: string;
+}
+
+/** Une déclinaison côté gestion vendeur (is_active pilotable). */
+export interface VarianteProduitGestion {
+  id: number;
+  nom: string;
+  attributs: Record<string, string>;
+  prix: string | null;
+  stock: number;
+  is_active: boolean;
 }

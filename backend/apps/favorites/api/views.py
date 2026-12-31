@@ -26,9 +26,19 @@ from ..services import basculer_abonnement, basculer_favori, ids_abonnements, id
 def _produits_annotes():
     """Gabarit du catalogue public : moyenne et nombre d'avis portés par
     l'annotation, jamais recalculés côté front (RG-01)."""
+    from django.db.models import Prefetch
+    from apps.catalog.models import ProductVariante
+
     return (
         Product.objects.select_related("store", "category")
-        .prefetch_related("media")
+        .prefetch_related(
+            "media",
+            Prefetch(
+                "variantes",
+                queryset=ProductVariante.objects.filter(is_active=True),
+                to_attr="variantes_cache",
+            ),
+        )
         .annotate(note_moyenne=Avg("avis__note"), nb_avis=Count("avis"))
     )
 

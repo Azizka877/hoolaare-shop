@@ -1,61 +1,323 @@
-J'ai passé en revu tout le code (les 11 apps backend, les 17 pages front, l'API) et fait un tour du marché. Voici le bilan : votre base est déjà très solide — panier, escrow PayDunya, livraison OTP, litiges, avis vérifiés, chat vocal, vérification vendeurs à 3 niveaux. C'est plus complet que la plupart des MVP. Ce qui suit est donc classé en 4 niveaux : quick wins (ce qui manque et se branche en quelques jours), standards de marketplace absents, game changers adaptés au Sénégal, et leviers business.
+Bilan d'analyse et recommandations d'évolution de Hoolaare Shop
+1. État actuel du projet
+Après avoir passé en revue l'ensemble du code (les 11 applications backend, les 17 pages frontend et l'API), ainsi que réalisé une étude du marché, voici le bilan.
 
-Ce qui n'existe pas encore (confirmé par le code)
-Pas de favoris, pas de coupons/promos, pas de variantes, pas de signalements, pas de compteur de vues, pas de commission, pas d'email/SMS/push (la cloche in-app uniquement), pas de recommandations, pas d'analytics, pas de suivi de boutique.
+Votre base est déjà très solide. Elle comprend notamment :
+1. Gestion du panier.
+2. Système de paiement sécurisé (Escrow PayDunya).
+3. Confirmation de livraison par OTP.
+4. Gestion des litiges.
+5. Avis vérifiés.
+6. Chat vocal.
+7. Vérification des vendeurs à trois niveaux.
+Votre plateforme est donc déjà plus complète que la plupart des MVP.
 
-Niveau 1 — Quick wins (2 à 4 jours chacun, impact immédiat)
-Favoris / Wishlist — modèle Favori(user, produit) + AbonnementBoutique(user, boutique) (« suivre » une boutique, alerte nouveautés). C'est le premier réflexe de tout acheteur (Etsy, Jumia). Se branche à côté de Cart, un hook useFavoris.ts de plus côté front.
+Les améliorations proposées sont réparties en quatre niveaux de priorité :
+- Niveau 1 : Quick Wins – fonctionnalités rapides à développer avec un impact immédiat.
+- Niveau 2 : Standards de marketplace – fonctionnalités essentielles pour une marketplace complète.
+- Niveau 3 : Game Changers – fonctionnalités différenciantes adaptées au marché sénégalais.
+- Niveau 4 : Business et consolidation – fonctionnalités permettant de structurer et développer l'activité commerciale.
+2. Fonctionnalités actuellement absentes
+Les fonctionnalités suivantes n'existent pas encore dans le code :
+1. Système de favoris.
+2. Coupons de réduction et promotions.
+3. Gestion des variantes de produits.
+4. Système de signalement.
+5. Compteur de vues des produits.
+6. Gestion des commissions de la plateforme.
+7. Notifications par email, SMS et push (seule la notification in-app est disponible).
+8. Système de recommandations de produits.
+9. Analytics et statistiques avancées.
+10. Suivi et abonnement aux boutiques.
+Niveau 1 — Quick Wins
+Priorité élevée
+ 2 à 4 jours par fonctionnalité
 
-Signalements (produit / boutique / avis) — modèle Signalement + file de modération dans adminconsole. Indispensable dès que le seed est public : une photo volée ou une arnaque doit pouvoir être signalée en 2 clics, sinon c'est WhatsApp direct et vous ne le saurez jamais.
 
-Suivi de stock automatique — Product.stock existe mais rien ne le décrémente. À la commande confirmée : décrément + passage auto en is_available=False à zéro + alerte rupture au vendeur. Tranche avec le problème classique de double vente.
+Ces fonctionnalités peuvent être développées rapidement et apporter un impact immédiat à l'expérience utilisateur.
+1.1. Favoris / Wishlist
+- Ajouter un modèle Favori(user, produit).
+- Permettre aux utilisateurs d'ajouter et de retirer des produits de leurs favoris.
+- Créer une page regroupant les produits favoris.
+- Ajouter un système d'abonnement aux boutiques avec AbonnementBoutique(user, boutique).
+- Permettre aux acheteurs de suivre leurs boutiques préférées et de recevoir des alertes lors de la publication de nouveaux produits.
+1.2. Signalements (produit, boutique et avis)
+- Créer un modèle Signalement.
+- Permettre de signaler un produit suspect, une boutique frauduleuse ou un avis abusif.
+- Ajouter un formulaire de signalement accessible en deux clics.
+- Mettre en place une file de modération dans l'administration.
+- Permettre aux administrateurs de consulter, traiter et clôturer les signalements.
+1.3. Suivi automatique du stock
+- Décrémenter automatiquement le stock lorsqu'une commande est confirmée.
+- Passer automatiquement is_available=False lorsque le stock atteint zéro.
+- Envoyer une alerte au vendeur en cas de rupture de stock.
+- Empêcher les commandes lorsque le stock est insuffisant.
+- Prévenir les doubles ventes d'un même produit.
+1.4. Compteur de vues et preuve sociale
+- Ajouter un champ nb_vues au modèle Product.
+- Incrémenter le compteur lors de la consultation d'une fiche produit.
+- Afficher le nombre de vues sur la fiche produit.
+- Afficher éventuellement le nombre de personnes consultant un produit.
+- Intégrer les statistiques de consultation dans le tableau de bord vendeur.
+1.5. Dashboard Analytics vendeur
+Ajouter de véritables statistiques au tableau de bord vendeur :
+- Nombre de ventes par jour et par semaine.
+- Chiffre d'affaires.
+- Panier moyen.
+- Produits les plus vendus.
+- Nombre de commandes.
+- Taux de litiges.
+- Évolution des performances commerciales.
+1.6. Produits similaires
+- Afficher des produits similaires sur chaque fiche produit.
+- Proposer des produits de la même catégorie.
+- Proposer d'autres produits de la même boutique.
+- Utiliser les recommandations pour encourager les achats complémentaires.
+Niveau 2 — Standards de marketplace
+Priorité moyenne
+ 1 à 2 semaines par fonctionnalité
 
 
-Compteur de vues + preuve sociale — un nb_vues incrémenté sur ProductDetail (« 234 vues », « 5 personnes regardent »), et côté vendeur dans le TableauDeBord. Coût quasi nul, effet psychologique énorme (TikTok Shop l'a prouvé).
-Dashboard analytics vendeur — ventes par jour/semaine, panier moyen, top produits, taux de litiges. Le TableauDeBord existe déjà, il ne lui manque que des vrais chiffres. Un vendeur qui voit ses chiffres revient ; un vendeur aveugle part vendre ailleurs.
+Ces fonctionnalités permettront de rapprocher Hoolaare Shop des standards des grandes plateformes e-commerce.
+2.1. Coupons et ventes flash
+- Créer un modèle Coupon.
+- Gérer les codes promotionnels.
+- Permettre les réductions en pourcentage ou en montant fixe.
+- Définir un plafond de réduction.
+- Définir une date d'expiration.
+- Autoriser les coupons globaux ou spécifiques à une boutique.
+- Afficher les anciens prix barrés.
+- Afficher les pourcentages de réduction.
+- Ajouter un compte à rebours pour les ventes flash.
+Amélioration technique : ajouter un champ prix_promo nullable au modèle Product, sans modifier le fonctionnement de l'escrow.
+2.2. Variantes de produits (taille, couleur, etc.)
+- Permettre aux vendeurs de créer plusieurs variantes d'un même produit.
+- Gérer les tailles (S, M, L, XL).
+- Gérer les couleurs (bleu, rouge, noir, etc.).
+- Définir un stock spécifique pour chaque variante.
+- Autoriser des prix différents selon les variantes.
+Amélioration technique : créer une application variants ou un modèle ProductVariante contenant :
+- stock
+- prix
+- attributs JSON
+2.3. Notifications multicanal
+- Intégrer un service d'envoi d'emails comme Brevo.
+- Prévoir l'envoi de SMS.
+- Ajouter les notifications push.
+- Compléter les types de notifications existants.
+Exemples de notifications à ajouter :
+1. Nouvel avis reçu.
+2. Paiement confirmé.
+3. Produit vérifié.
+4. Commande expédiée.
+5. Livraison effectuée.
+6. Litige ouvert ou résolu.
+2.4. Optimisation SEO
+Améliorer le référencement naturel des produits et des boutiques.
+- Ajouter des slugs uniques (Product.slug avec unique=True).
+- Générer automatiquement un sitemap.xml.
+- Ajouter les balises Open Graph.
+- Ajouter les métadonnées SEO.
+- Intégrer les données structurées JSON-LD.
+- Exposer les informations sur les prix, les stocks et les notes des produits aux moteurs de recherche.
+- Améliorer la visibilité sur Google et Google Shopping.
+2.5. PWA installable
+Transformer Hoolaare Shop en Progressive Web App (PWA).
+- Ajouter un fichier manifest.
+- Intégrer un service worker.
+- Permettre l'installation de la plateforme sur mobile.
+- Optimiser le chargement des pages.
+- Mettre en cache certaines ressources.
+- Préparer l'intégration des notifications push Web.
+L'objectif est de proposer une expérience proche d'une application mobile native, particulièrement adaptée aux utilisateurs disposant d'une connexion Internet limitée.
+2.6. Factures et reçus PDF
+- Générer automatiquement une facture après une commande.
+- Permettre le téléchargement de la facture au format PDF.
+- Ajouter les informations de l'acheteur et du vendeur.
+- Afficher les détails des produits, les quantités et les prix.
+- Afficher les frais de livraison et les informations de paiement.
+- Ajouter une référence unique à chaque facture.
+Amélioration technique : utiliser WeasyPrint pour générer les documents PDF.
+2.7. Vidéos produits
+- Permettre aux vendeurs d'ajouter des vidéos à leurs fiches produits.
+- Accepter des vidéos courtes de présentation.
+- Afficher les vidéos dans la galerie produit.
+- Ajouter un aperçu vidéo dans les résultats de recherche.
+- Optimiser le stockage et la diffusion des vidéos.
+Le modèle ProductMedia accepte déjà media_type="video", mais le formulaire vendeur ne propose actuellement que l'ajout d'images.
+Niveau 3 — Game Changers
+Différenciation stratégique
+Ces fonctionnalités permettront à Hoolaare Shop de se démarquer des marketplaces internationales en tenant compte des habitudes commerciales et des réalités du marché sénégalais.
+3.1. Système de négociation « Barga »
+Mettre en place un système permettant aux acheteurs de négocier directement le prix d'un produit.
 
-Produits similaires — « autres produits de la même catégorie/boutique » sur la fiche produit. Une requête annotée de plus, c'est le levier panier n°1.
+Fonctionnement :
+1. L'acheteur clique sur le bouton « Faire une offre ».
+2. Il propose un prix au vendeur.
+3. Le vendeur reçoit une notification.
+4. Le vendeur peut accepter, refuser ou proposer un autre prix.
+5. L'acheteur peut accepter ou refuser la contre-offre.
+6. Une fois l'offre acceptée, le prix négocié est verrouillé pendant 24 heures.
+7. L'acheteur peut finaliser sa commande au prix convenu.
+Amélioration technique : exploiter le système de messagerie existant et ajouter un payload JSON permettant de gérer les offres.
+3.2. Intégration WhatsApp Business Cloud API
+WhatsApp étant un canal de communication majeur au Sénégal, son intégration représente un avantage stratégique.
 
-Niveau 2 — Standards de marketplace (1 à 2 semaines)
-Coupons & ventes flash — modèle Coupon (code, %, plafond, expiration, par boutique ou global) + prix barré / « -30% » / compte à rebours. Le champ price est unique aujourd'hui : ajouter un prix_promo nullable suffit pour le prix barré sans toucher à l'escrow.
+Fonctionnalités :
+- Envoyer les notifications de commande sur WhatsApp.
+- Informer l'acheteur de l'évolution de sa livraison.
+- Envoyer des confirmations de paiement.
+- Ajouter un bouton « Commander via WhatsApp ».
+- Permettre aux vendeurs de répondre rapidement aux clients.
+- Envoyer des messages automatiques selon les événements de commande.
+Exemple :
 
-Variantes produit (taille, couleur) — votre Product est mono-référence. Pour le bazin brodé (S/M/L, bleu/rouge) le vendeur crée aujourd'hui 5 fiches. Une app variants ou des ProductVariante(stock, prix, attributs JSON).
+« Votre colis LIV-2026-XXX est actuellement en transit. »
+3.3. Achat sans compte avec OTP SMS
+Simplifier le processus d'achat pour les nouveaux utilisateurs.
+- Permettre de commander sans créer de compte avec mot de passe.
+- Demander uniquement un numéro de téléphone.
+- Envoyer un code OTP par SMS.
+- Vérifier le numéro de téléphone.
+- Permettre de finaliser la commande après validation.
+- Proposer éventuellement la création d'un compte après l'achat.
+Amélioration technique : exploiter les champs otp_code et is_phone_verified déjà présents dans le modèle User.
+3.4. Paiement direct Wave et QR Code
+Améliorer l'expérience de paiement en intégrant davantage les moyens de paiement locaux.
+- Ajouter un paiement par QR Code Wave.
+- Permettre à l'acheteur de scanner un QR Code depuis son téléphone.
+- Étudier l'intégration directe de Wave Business API.
+- Étudier l'intégration d'Orange Money Web Payment.
+- Réduire potentiellement les frais liés aux intermédiaires.
+Les canaux Canal.WAVE et Canal.ORANGE_MONEY existent déjà dans la structure actuelle.
 
-Notifications multicanal — la doc de votre app notifications le dit elle-même : « aucun email ». Brancher Brevo (email, tier gratuit) et surtout WhatsApp (voir niveau 3). Ajouter aussi les types manquants : avis reçu, paiement confirmé, produit vérifié…
+Attention : toute intégration directe devra préserver le mécanisme de paiement sécurisé et de libération conditionnelle des fonds.
+3.5. Intégration de transporteurs tiers
+- Connecter des services de livraison locaux.
+- Étudier l'intégration de Yobante Express et Diass Delivery.
+- Calculer automatiquement les tarifs selon les zones.
+- Permettre le suivi des colis.
+- Gérer les différents statuts de livraison.
+- Ajouter des points de retrait de proximité.
+- Permettre aux acheteurs de récupérer leurs commandes dans des relais de quartier.
+3.6. Intelligence artificielle appliquée au catalogue
+Intégrer des fonctionnalités IA pour faciliter la publication et la recherche de produits.
 
-SEO — Next.js App Router est SSR-ready mais il manque : slugs uniques (Product.slug n'est toujours pas unique=True en modèle), sitemap.xml, balises Open Graph, JSON-LD produit (prix, stock, note) pour Google Shopping gratuit. Vos produits sont invisibles sur Google aujourd'hui.
+3.6.1. Génération automatique de descriptions
+- Le vendeur renseigne le titre et quelques mots-clés.
+- L'IA génère automatiquement une description commerciale.
+- La description est rédigée dans un français correct et attractif.
+3.6.2. Suggestion automatique de catégorie et de prix
+- Analyser le titre et les photos du produit.
+- Suggérer une catégorie adaptée.
+- Proposer une fourchette de prix indicative.
+- Laisser le vendeur valider ou modifier les suggestions.
+3.6.3. Recherche intelligente et sémantique
+- Permettre des recherches en langage naturel.
+- Comprendre l'intention de l'acheteur.
+- Trouver des produits similaires même lorsque les mots utilisés sont différents.
+Exemple :
 
-PWA installable — manifest + service worker. Au Sénégal la totalité du trafic est mobile et les données coûtent cher : une app installable qui se recharge instantanément, c'est un vrai avantage (et ça prépare les notifications push Web gratuit).
+Une recherche « robe pour mariage traditionnel » pourrait également proposer des « boubous brodés pour cérémonie ».
 
-Facture / reçu PDF — vous avez déjà recu_url PayDunya, mais une facture Hoolaare téléchargeable (WeasyPrint) rassure et sert aux professionnels.
+Amélioration technique : exploiter les embeddings à partir des champs mots_cles et description.
+3.7. Gamification des vendeurs et acheteurs
+Mettre en place un système de récompenses pour encourager l'activité sur la plateforme.
 
-Vidéos produits — votre ProductMedia accepte déjà media_type="video" mais le formulaire vendeur ne propose qu'images. Une vidéo de 15 s d'un bazin vaut 10 photos (TikTok Shop a tout construit là-dessus).
+Côté vendeurs :
+- Badge « Réponse rapide ».
+- Badge « 50 ventes réalisées ».
+- Badge « Top vendeur du mois ».
+- Badges évolutifs selon les performances.
+- Mise en valeur des trois niveaux de vérification existants.
+Côté acheteurs :
+- Système de points de fidélité.
+- Cashback sous forme de points.
+- Récompenses après plusieurs achats.
+- Système de parrainage avec code ami.
+- Récompenses pour les clients réguliers.
+3.8. Live Shopping et partage social
+Fonctionnalités à envisager dans une phase ultérieure.
 
-Niveau 3 — Game changers (différenciation, contexte sénégalais)
-« Barga » — négociation d'offre : le c'est le trésor culturel qu'aucun concurrent international n'a. Bouton « Faire une offre » → offre structurée dans le chat existant → vendeur accepte/refuse/contre-offre → prix négocié verrouillé 24 h. Votre Message est déjà rattaché au produit, il manque juste un payload JSON offre au message. C'est LE différenciant face à Jumia.
+Live Shopping :
+- Permettre aux vendeurs de lancer des sessions vidéo en direct.
+- Présenter leurs produits en temps réel.
+- Permettre aux acheteurs de consulter les produits pendant le direct.
+- Ajouter un panier accessible pendant la diffusion.
+Partage social :
+- Permettre le partage des produits dans les statuts et conversations WhatsApp.
+- Générer des aperçus enrichis avec image, titre et prix.
+- Faciliter la redirection vers la fiche produit.
+Niveau 4 — Business et consolidation
+Priorité stratégique
+Ces fonctionnalités permettront de structurer le modèle économique, d'améliorer la gestion administrative et de préparer Hoolaare Shop à une montée en charge.
+4.1. Gestion des commissions de la plateforme
+Mettre en place un système permettant à Hoolaare Shop de générer des revenus sur les ventes.
+- Créer un modèle Commission.
+- Définir un pourcentage configurable.
+- Autoriser des commissions différentes selon les catégories.
+- Prévoir des commissions spécifiques selon le niveau du vendeur.
+- Calculer automatiquement la commission lors du reversement.
+- Séparer clairement les revenus de la plateforme et ceux du vendeur.
+Amélioration technique : intégrer les champs nécessaires dans Reversement :
+- Montant brut de la vente.
+- Commission de la plateforme.
+- Montant net reversé au vendeur.
+Cette fonctionnalité doit être définie avant une montée en charge importante afin d'éviter une migration complexe du modèle financier.
+4.2. Console d'administration enrichie
+Améliorer l'espace administrateur avec des indicateurs et des outils de gestion.
 
-WhatsApp Business Cloud API — canal roi au Sénégal, au-dessus de tout : notifications de commande sur WhatsApp (« Colis LIV-2026… en transit »), bouton « Commander via WhatsApp », réponses rapides vendeur. Gratuit en quantité suffisante au démarrage (conversations service).
+Statistiques globales :
+- GMV (volume brut des ventes).
+- Nombre de commandes par jour.
+- Chiffre d'affaires.
+- Nombre de vendeurs actifs.
+- Nombre d'acheteurs actifs.
+- Taux de litiges.
+- Évolution des ventes.
+Gestion administrative :
+- File de vérification des vendeurs.
+- Traitement des demandes de vérification.
+- Gestion des signalements.
+- Suivi des boutiques.
+- Gestion des litiges.
+- Suivi des commissions.
+- Consultation des performances des vendeurs.
+4.3. Système anti-fraude léger
+Renforcer la sécurité de la plateforme et limiter les comportements abusifs.
+- Limiter le nombre de créations de comptes.
+- Mettre en place un système de throttling DRF.
+- Détecter les avis suspects.
+- Identifier les comportements répétitifs provenant d'une même adresse IP.
+- Détecter les tentatives de manipulation des évaluations.
+- Bloquer temporairement les comptes suspects.
+- Journaliser les actions sensibles.
+L'infrastructure de journalisation existante pourra être exploitée pour faciliter cette mise en place.
+4.4. Internationalisation (FR / Wolof / EN)
+Préparer Hoolaare Shop à accueillir des utilisateurs parlant différentes langues.
+- Français : langue principale.
+- Wolof : langue locale pour renforcer l'accessibilité.
+- Anglais : ouverture à une clientèle internationale.
+- Traduire les interfaces, menus, boutons et notifications.
+- Permettre à chaque utilisateur de choisir sa langue.
+- Conserver les préférences linguistiques de l'utilisateur.
+Amélioration technique : utiliser next-intl pour gérer les traductions dans Next.js.
+5. Synthèse des fonctionnalités à développer
+Niveau	Nombre	Objectif
+Niveau 1 – Quick Wins	6	Améliorations immédiates
+Niveau 2 – Standards	7	Compléter la marketplace
+Niveau 3 – Game Changers	8	Différenciation
+Niveau 4 – Business	4	Rentabilité et consolidation
+Total	25	Évolution de Hoolaare Shop
+6. Recommandation sur l'ordre de développement
+Je recommande de ne pas développer les 25 fonctionnalités simultanément.
 
-Achat sans compte (OTP SMS) — vous avez déjà otp_code + is_phone_verified sur le User, pensés pour la connexion par téléphone. Pousser le concept jusqu'au bout : commander avec juste un numéro + OTP reçu par SMS, sans créer de mot de passe. La réduction de friction la plus rentable possible sur mobile.
-
-Paiement direct Wave + QR code — PayDunya reste l'agrégateur, mais ajouter le QR code Wave à scanner sur la page de paiement, et à terme l'API directe Wave Business / Orange Money Web Payment (APIs publiques, moins de commission). Vos canaux Canal.WAVE/ORANGE_MONEY existent déjà, la structure est prête.
-
-Transporteurs tiers — le champ nom_transporteur est marqué « réservé » dans votre Livraison : le chantier est prévu. Brancher un livreur local (Yobante Express, Diass Delivery…) avec tarif par zone, puis points de retrait (relais de quartier — modèle très efficace ici, cf. Wari).
-
-IA sur le catalogue (peu coûteux, effet wow) :
-description auto du produit à partir des photos + titre (le vendeur tape 3 mots, l'IA rédige la fiche complète en français propre) ;
-suggestion de catégorie et de prix à la création ;
-recherche sémantique (« robe pour mariage traditionnel » trouve « boubou brodé cérémonie ») via embeddings sur mots_cles + description.
-
-Gamification vendeurs — badges évolutifs sur la carte boutique : « Réponse rapide », « 50 ventes », « Top vendeur du mois » (déjà : 3 niveaux de vérification existent, il faut les afficher et les faire évoluer). Côté acheteurs : points fidélité / cashback (1 % en points), streaks, parrainage par code ami — mécaniques prouvées (Starbucks, Jumia) pour la rétention.
-
-Live shopping / resell social (plus tard) — session vidéo d'une boutique avec panier en direct, ou partage produit en story WhatsApp avec preview enrichie (les OG tags du point 10 servent à ça).
-
-Niveau 4 — Business & consolidation
-Commission plateforme — rien ne modélise vos revenus aujourd'hui : un Commission (% configurable par catégorie ou niveau vendeur) calculée au reversement, avec net vendeur / commission plateforme séparés dans Reversement. À trancher AVANT de monter en charge, sinon impossible à introduire après.
-
-Console admin enrichie — GMV, commandes/jour, cohortes, taux de litige par boutique, file de vérification vendeurs (la statut_demande existe, il manque l'interface pour la traiter en volume).
-
-Anti-fraude léger — throttling DRF sur création comptes/avis/chat, détection d'avis suspects (tous 5 étoiles même IP), blocage temporaire. Vous avez déjà l'infrastructure de journalisation parfaite pour ça (empreintes partout).
-
-i18n FR / Wolof / EN — vos chaînes front sont déjà en français dur ; passer par next-intl et offrir le wolof serait un signal d'identité fort.
+L'ordre de développement devrait être le suivant :
+1. Sécuriser les fondamentaux : suivi automatique du stock, signalements et anti-fraude.
+2. Améliorer l'expérience utilisateur : favoris, variantes, coupons et produits similaires.
+3. Améliorer la visibilité : SEO, PWA et vidéos produits.
+4. Renforcer la relation client : notifications multicanal et WhatsApp.
+5. Adapter la plateforme au marché sénégalais : Barga, achat sans compte et transporteurs locaux.
+6. Développer les revenus : commissions et analytics.
+7. Ajouter les fonctionnalités avancées : IA, gamification et Live Shopping.
+Objectif final : faire évoluer Hoolaare Shop vers une marketplace complète, sécurisée et adaptée aux habitudes commerciales sénégalaises, capable de concurrencer les plateformes existantes tout en proposant une expérience locale différenciante.

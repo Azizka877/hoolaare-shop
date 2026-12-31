@@ -1,5 +1,7 @@
 from django.db import models
 
+from apps.core.models import TimeStampedModel
+
 
 class Category(models.Model):
     """Catégories et sous-catégories (CDC §12)."""
@@ -104,6 +106,71 @@ class Product(models.Model):
 
     def __str__(self):
         return f"{self.title} — {self.price} FCFA"
+
+
+class ProductVariante(TimeStampedModel):
+    """Une déclinaison d'un produit (feuille de route Niveau 2) :
+    taille, couleur… — le bazin brodé S/M/L/bleu/rouge reste UNE fiche
+    au lieu de cinq.
+
+      R-1  dès qu'une fiche a des variantes ACTIVES, le stock de la
+           VARIANTE fait foi : le stock de la fiche ne sert plus à la
+           commande (panier et commande décrémentent la variante) ;
+      R-2  le prix de la variante est optionnel : sans prix, c'est le
+           prix EFFECTIF de la fiche (promo comprise) qui s'applique ;
+      R-3  le nom est unique par fiche ; le catalogue public ne montre
+           que les variantes actives ;
+      R-4  « supprimer » = désactiver : les commandes passées gardent
+           leur instantané variante_nom (RG-03) et le FK est PROTECT.
+    """
+
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.CASCADE,
+        related_name="variantes",
+        verbose_name="Produit",
+    )
+    nom = models.CharField(
+        "Nom (ex : Taille M — Bleu)", max_length=100
+    )
+    attributs = models.JSONField(
+        "Attributs",
+        default=dict,
+        blank=True,
+        help_text="Ex : {\"taille\": \"M\", \"couleur\": \"bleu\"}.",
+    )
+    prix = models.DecimalField(
+        "Prix spécifique (FCFA)",
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Vide = prix effectif de la fiche (promo comprise).",
+    )
+    stock = models.PositiveIntegerField("Stock de la variante", default=0)
+    is_active = models.BooleanField("Active", default=True)
+
+    class Meta:
+        verbose_name = "Variante de produit"
+        verbose_name_plural = "Variantes de produit"
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("product", "nom"),
+                name="variante_nom_unique_par_produit",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(stock__gte=0),
+                name="variante_stock_positif",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.product.title} — {self.nom}"
+
+    def stock_disponible(self):
+        """R-1 : le stock qui fait foi pour la commande."""
+        return self.stock
 
 
 class ProductMedia(models.Model):

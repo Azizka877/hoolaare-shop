@@ -238,6 +238,11 @@ export default function PagePanier() {
                         className="line-clamp-2 text-sm font-bold text-marine-900 hover:text-sarcelle-700"
                       >
                         {article.titre}
+                        {article.variante_nom ? (
+                          <span className="ml-1.5 rounded-full bg-marine-100 px-2 py-0.5 text-[11px] font-bold text-marine-700">
+                            {article.variante_nom}
+                          </span>
+                        ) : null}
                       </Link>
                       <p className="mt-0.5 text-xs text-texte-doux">
                         {article.boutique} · {formatFCFA(article.prix_unitaire)}{" "}

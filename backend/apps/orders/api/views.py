@@ -23,6 +23,7 @@ from ..serializers import (
 
 
 def _reponse_panier(utilisateur, detail=None, statut=status.HTTP_200_OK):
+    # Variantes (Niveau 2) : une seule requête pour toutes les lignes.
     """Le panier à jour après chaque opération — le front remplace tout
     le cache ['panier'] avec cette réponse, aucune requête de plus."""
     panier = services.obtenir_panier(utilisateur)
@@ -42,12 +43,14 @@ class PanierView(APIView):
 
 
 class ArticlesPanierView(APIView):
-    """POST /api/v1/orders/panier/articles/ — ajoute (ou cumule) un produit."""
+    """POST /api/v1/orders/panier/articles/ — ajoute (ou cumule) un
+    produit, ou l'une de ses déclinaisons (variante, Niveau 2)."""
 
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
         produit_id = request.data.get("produit_id")
+        variante_id = request.data.get("variante")
         quantite = request.data.get("quantite", 1)
         try:
             produit = Product.objects.get(pk=produit_id)
@@ -55,8 +58,21 @@ class ArticlesPanierView(APIView):
             return Response(
                 {"detail": "Produit introuvable."}, status=status.HTTP_404_NOT_FOUND
             )
+        variante = None
+        if variante_id:
+            from apps.catalog.models import ProductVariante
+
+            try:
+                variante = ProductVariante.objects.get(pk=variante_id)
+            except (ProductVariante.DoesNotExist, ValueError, TypeError):
+                return Response(
+                    {"detail": "Déclinaison introuvable."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
         try:
-            services.ajouter_article(request.user, produit, quantite=quantite)
+            services.ajouter_article(
+                request.user, produit, quantite=quantite, variante=variante
+            )
         except ValidationError as erreur:
             return Response({"detail": "; ".join(erreur.messages)}, status=400)
         return _reponse_panier(

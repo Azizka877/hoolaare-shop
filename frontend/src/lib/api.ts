@@ -24,6 +24,7 @@ import type {
   NotificationItem,
   ApercuCoupon,
   Coupon,
+  VarianteProduitGestion,
   Paiement,
   Panier,
   PieceLitige,
@@ -504,10 +505,15 @@ export async function monPanier(): Promise<Panier | null> {
 export async function ajouterAuPanier(
   produitId: number,
   quantite = 1,
+  varianteId?: number,
 ): Promise<Panier> {
   return apiJson<Panier>("/orders/panier/articles/", {
     method: "POST",
-    body: JSON.stringify({ produit_id: produitId, quantite: quantite }),
+    body: JSON.stringify({
+      produit_id: produitId,
+      quantite: quantite,
+      ...(varianteId ? { variante: varianteId } : {}),
+    }),
   });
 }
 
@@ -1109,4 +1115,40 @@ export async function creerCoupon(donnees: {
 /** Stoppe un code (idempotent — réservé à l'émetteur ou à un admin). */
 export async function desactiverCoupon(id: number): Promise<Coupon> {
   return apiJson<Coupon>(`/coupons/${id}/desactiver/`, { method: "POST" });
+}
+
+// --- Variantes produit (feuille de route Niveau 2) ----------------------------
+
+/** Les déclinaisons de MA fiche — toutes, même inactives (gestion). */
+export async function listerVariantes(produitId: number): Promise<VarianteProduitGestion[]> {
+  return apiJson<VarianteProduitGestion[]>(
+    `/catalog/products/${produitId}/variantes/`,
+  );
+}
+
+/** Crée une déclinaison (nom + stock ; prix et attributs optionnels). */
+export async function creerVariante(
+  produitId: number,
+  donnees: { nom: string; stock: number; prix?: string | null; attributs?: Record<string, string> },
+): Promise<VarianteProduitGestion> {
+  return apiJson<VarianteProduitGestion>(`/catalog/products/${produitId}/variantes/`, {
+    method: "POST",
+    body: JSON.stringify(donnees),
+  });
+}
+
+/** Modifie une déclinaison (stock, prix, nom, active). */
+export async function modifierVariante(
+  varianteId: number,
+  donnees: Partial<{ nom: string; stock: number; prix: string | null; is_active: boolean }>,
+): Promise<VarianteProduitGestion> {
+  return apiJson<VarianteProduitGestion>(`/catalog/variantes/${varianteId}/`, {
+    method: "PATCH",
+    body: JSON.stringify(donnees),
+  });
+}
+
+/** Désactive une déclinaison (R-4 : jamais de suppression dure). */
+export async function desactiverVariante(varianteId: number): Promise<void> {
+  await apiJson<void>(`/catalog/variantes/${varianteId}/`, { method: "DELETE" });
 }

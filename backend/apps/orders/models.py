@@ -34,7 +34,8 @@ class Cart(TimeStampedModel):
 
 
 class CartItem(TimeStampedModel):
-    """Ligne de panier : un produit, une quantité.
+    """Ligne de panier : un produit (ou une de ses VARIANTES), une
+    quantité.
 
     Le prix N'EST PAS stocké ici : il est toujours relu du Product au
     moment de l'affichage ET de la commande — le panier ne peut jamais
@@ -47,6 +48,17 @@ class CartItem(TimeStampedModel):
     product = models.ForeignKey(
         Product, on_delete=models.CASCADE, related_name="paniers"
     )
+    # Variantes (Niveau 2) : null = le produit sans déclinaison
+    # (comportement d'avant, inchangé). Deux contraintes partielles :
+    # un produit simple reste une seule ligne (cumul), un produit à
+    # variantes a une ligne par (produit, variante).
+    variante = models.ForeignKey(
+        "catalog.ProductVariante",
+        on_delete=models.CASCADE,
+        related_name="articles_panier",
+        null=True,
+        blank=True,
+    )
     quantite = models.PositiveIntegerField("Quantité", default=1)
 
     class Meta:
@@ -55,7 +67,14 @@ class CartItem(TimeStampedModel):
         ordering = ["created_at"]
         constraints = [
             models.UniqueConstraint(
-                fields=("cart", "product"), name="panier_produit_unique"
+                fields=("cart", "product"),
+                condition=models.Q(variante__isnull=True),
+                name="panier_produit_sans_variante_unique",
+            ),
+            models.UniqueConstraint(
+                fields=("cart", "product", "variante"),
+                condition=models.Q(variante__isnull=False),
+                name="panier_produit_variante_unique",
             ),
             models.CheckConstraint(
                 condition=models.Q(quantite__gt=0),
@@ -64,7 +83,10 @@ class CartItem(TimeStampedModel):
         ]
 
     def __str__(self):
-        return f"{self.quantite} × {self.product.title}"
+        nom = self.product.title
+        if self.variante_id:
+            nom += " (" + self.variante.nom + ")"
+        return f"{self.quantite} × {nom}"
 
 
 class Order(TimeStampedModel):
@@ -149,6 +171,19 @@ class OrderItem(TimeStampedModel):
     )
     product = models.ForeignKey(
         Product, on_delete=models.PROTECT, related_name="commandes"
+    )
+    # Variantes (Niveau 2) : la déclinaison commandée, figée par son
+    # nom dans variante_nom (RG-03) — même si elle est désactivée puis
+    # renommée après la commande, la trace reste exacte.
+    variante = models.ForeignKey(
+        "catalog.ProductVariante",
+        on_delete=models.PROTECT,
+        related_name="lignes",
+        null=True,
+        blank=True,
+    )
+    variante_nom = models.CharField(
+        "Variante (instantané)", max_length=100, blank=True, default=""
     )
     titre = models.CharField("Titre (instantané)", max_length=150)
     description = models.TextField("Description (instantané)", blank=True)

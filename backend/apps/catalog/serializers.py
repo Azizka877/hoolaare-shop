@@ -4,7 +4,16 @@ from rest_framework import serializers
 
 from apps.core.validation import nettoyer_texte
 
-from .models import Category, Product, ProductMedia
+from .models import Category, Product, ProductMedia, ProductVariante
+
+
+class VarianteSerializer(serializers.ModelSerializer):
+    """Une déclinaison lisible par l'acheteur (taille, couleur…)."""
+
+    class Meta:
+        model = ProductVariante
+        fields = ("id", "nom", "attributs", "prix", "stock", "is_active")
+        read_only_fields = fields
 
 
 class CategorieSerializer(serializers.ModelSerializer):
@@ -27,6 +36,13 @@ class ProduitListSerializer(serializers.ModelSerializer):
     medias = MediaSerializer(source="media", many=True, read_only=True)
     note_moyenne = serializers.SerializerMethodField()
     nb_avis = serializers.SerializerMethodField()
+    variantes = serializers.SerializerMethodField()
+
+    def get_variantes(self, obj):
+        """R-3 : le catalogue public ne montre que les déclinaisons
+        actives — la fiche sans variante reste inchangée (liste vide)."""
+        actives = [v for v in getattr(obj, "variantes_cache", []) if v.is_active]
+        return VarianteSerializer(actives, many=True).data
 
     def get_note_moyenne(self, obj):
         valeur = getattr(obj, "note_moyenne", None)
@@ -41,7 +57,7 @@ class ProduitListSerializer(serializers.ModelSerializer):
             "id", "title", "slug", "price", "prix_promo", "fin_promo", "etat",
             "stock", "is_available", "statut", "boutique", "categorie",
             "created_at", "medias", "note_moyenne", "nb_avis","description",
-            "mots_cles", "nb_vues",
+            "mots_cles", "nb_vues", "variantes",
         )
         
         extra_kwargs = {
@@ -119,3 +135,29 @@ class ProduitWriteSerializer(serializers.ModelSerializer):
                     "La date de fin de promo doit être dans le futur."
                 )
         return donnees
+
+
+class VarianteWriteSerializer(serializers.Serializer):
+    """Entrée de création/modification d'une déclinaison (vendeur)."""
+
+    nom = serializers.CharField(min_length=1, max_length=100)
+    attributs = serializers.JSONField(required=False, default=dict)
+    prix = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+        min_value=Decimal("0.01"),
+    )
+    stock = serializers.IntegerField(min_value=0, default=0)
+    is_active = serializers.BooleanField(default=True)
+
+    def validate_nom(self, valeur):
+        return nettoyer_texte(valeur, longueur_max=100)
+
+    def validate_attributs(self, valeur):
+        if not isinstance(valeur, dict):
+            raise serializers.ValidationError(
+                "Les attributs doivent être un objet (ex : {\"taille\": \"M\"})."
+            )
+        return valeur

@@ -21,9 +21,9 @@ class ArticlePanierSerializer(serializers.ModelSerializer):
     prix_unitaire = serializers.SerializerMethodField()
     prix_barre = serializers.SerializerMethodField()
     sous_total = serializers.SerializerMethodField()
-    stock_disponible = serializers.IntegerField(
-        source="product.stock", read_only=True
-    )
+    variante_id = serializers.IntegerField(read_only=True, default=None)
+    variante_nom = serializers.SerializerMethodField()
+    stock_disponible = serializers.SerializerMethodField()
     boutique = serializers.CharField(source="product.store.name", read_only=True)
     boutique_slug = serializers.CharField(source="product.store.slug", read_only=True)
     image = serializers.SerializerMethodField()
@@ -34,6 +34,8 @@ class ArticlePanierSerializer(serializers.ModelSerializer):
             "id",
             "produit_id",
             "titre",
+            "variante_id",
+            "variante_nom",
             "prix_unitaire",
             "prix_barre",
             "quantite",
@@ -45,8 +47,25 @@ class ArticlePanierSerializer(serializers.ModelSerializer):
         )
         read_only_fields = fields
 
+    def get_variante_nom(self, article):
+        """Le nom lisible de la déclinaison ("" si produit simple)."""
+        return article.variante.nom if article.variante_id else ""
+
     def get_prix_unitaire(self, article):
+        """R-2 : prix de la déclinaison s'il en a un, sinon prix
+        effectif de la fiche (promo comprise)."""
+        if article.variante_id and article.variante.prix:
+            return article.variante.prix
         return prix_effectif(article.product)
+
+    def get_stock_disponible(self, article):
+        """R-1 : le stock qui fait foi — la déclinaison si la ligne en
+        porte une, la fiche sinon."""
+        return (
+            article.variante.stock
+            if article.variante_id
+            else article.product.stock
+        )
 
     def get_prix_barre(self, article):
         """Le prix normal, affiché barré quand la promo est active."""
@@ -101,6 +120,7 @@ class LigneCommandeSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "titre",
+            "variante_nom",
             "description",
             "prix_unitaire",
             "quantite",

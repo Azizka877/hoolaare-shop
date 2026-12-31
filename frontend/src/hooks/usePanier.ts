@@ -56,10 +56,12 @@ export function useAjouterAuPanier() {
     mutationFn: ({
       produitId,
       quantite,
+      varianteId,
     }: {
       produitId: number;
       quantite: number;
-    }) => ajouterAuPanier(produitId, quantite),
+      varianteId?: number;
+    }) => ajouterAuPanier(produitId, quantite, varianteId),
     onSuccess: (panier) => {
       client.setQueryData(CLE_PANIER, panier);
     },

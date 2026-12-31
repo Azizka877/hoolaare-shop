@@ -10,8 +10,10 @@ import {
   useArchiverProduit,
   useChangerStatutProduit,
 } from "@/hooks/useVendeur";
+import { useState } from "react";
 import { BanniereErreur } from "@/components/auth/Champ";
 import BadgeStatut from "@/components/vendeur/BadgeStatut";
+import PanneauVariantes from "@/components/vendeur/PanneauVariantes";
 import type { Produit } from "@/types";
 import Image from "next/image";
 
@@ -22,6 +24,7 @@ export default function ListeMesProduits({
 }) {
   const statutM = useChangerStatutProduit();
   const archivageM = useArchiverProduit();
+  const [variantesDe, setVariantesDe] = useState<Produit | null>(null);
   const enCours = statutM.isPending || archivageM.isPending;
   const erreur = statutM.error?.message ?? archivageM.error?.message ?? "";
 
@@ -86,7 +89,20 @@ export default function ListeMesProduits({
                 </p>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={enCours}
+                  onClick={() => setVariantesDe(p)}
+                  className="rounded-xl border border-sarcelle-200 bg-white px-3 py-2 text-xs font-bold text-sarcelle-700 transition hover:bg-sarcelle-50 disabled:opacity-50"
+                >
+                  Variantes
+                  {(p.variantes?.length ?? 0) > 0 ? (
+                    <span className="ml-1.5 rounded-full bg-sarcelle-100 px-1.5 py-0.5 text-[10px] font-extrabold">
+                      {p.variantes!.length}
+                    </span>
+                  ) : null}
+                </button>
                 {p.statut === "brouillon" ? (
                   <button
                     type="button"
@@ -126,6 +142,9 @@ export default function ListeMesProduits({
           );
         })}
       </ul>
+      {variantesDe ? (
+        <PanneauVariantes produit={variantesDe} onFermer={() => setVariantesDe(null)} />
+      ) : null}
     </div>
   );
 }
