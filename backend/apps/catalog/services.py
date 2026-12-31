@@ -67,6 +67,26 @@ def valider_fichier_media(fichier, media_type):
     fichier.seek(0)
 
 
+def slug_produit_unique(titre, produit_id=None):
+    """Slug lisible et UNIQUE : bazin-riche, bazin-riche-2… (SEO).
+
+    Feuille de route Niveau 2 : deux fiches peuvent partager un titre —
+    jamais une URL.
+    """
+    from .models import Product
+
+    base = slugify(titre) or "produit"
+    candidat, numero = base, 2
+    while (
+        Product.objects.filter(slug=candidat)
+        .exclude(pk=produit_id)
+        .exists()
+    ):
+        candidat = f"{base}-{numero}"
+        numero += 1
+    return candidat
+
+
 def creer_produit(boutique, *, category, title, price, description="", mots_cles="",
                   etat="neuf", stock=0, statut="brouillon", is_available=True):
     """Crée un produit dans la boutique du vendeur connecté.
@@ -82,7 +102,7 @@ def creer_produit(boutique, *, category, title, price, description="", mots_cles
         store=boutique,
         category=category,
         title=title,
-        slug=slugify(title),
+        slug=slug_produit_unique(title),
         description=description,
         price=price,
         etat=etat if etat in ("neuf", "occasion") else "neuf",

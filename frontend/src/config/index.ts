@@ -10,6 +10,12 @@ export const ORIGINE =
   process.env.NEXT_PUBLIC_API_ORIGINE ?? "http://localhost:8000";
 export const API_BASE = ORIGINE + "/api/v1";
 
+// SEO (feuille de route Niveau 2) : l'URL PUBLIQUE du front — canonical,
+// sitemap.xml, robots.txt et balises Open Graph. Configurable au build :
+//   NEXT_PUBLIC_URL_SITE=https://hoolaare-shop.vercel.app npm run build
+export const URL_SITE =
+  process.env.NEXT_PUBLIC_URL_SITE ?? "https://hoolaare-shop.vercel.app";
+
 // Clés localStorage des tokens JWT (partagées avec le lot 3).
 export const CLE_ACCESS = "hoolaare_access";
 export const CLE_REFRESH = "hoolaare_refresh";

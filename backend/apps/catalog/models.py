@@ -54,7 +54,10 @@ class Product(models.Model):
         Category, on_delete=models.PROTECT, related_name="products"
     )
     title = models.CharField("Titre", max_length=150)
-    slug = models.SlugField(max_length=170, blank=True, db_index=True)
+    # SEO (Niveau 2) : unique — slug_produit_unique() garantit les
+    # doublons titrés (bazin-riche, bazin-riche-2…) ; la migration de
+    # données 0007 dédoublonne l'existant avant la contrainte.
+    slug = models.SlugField(max_length=180, unique=True, blank=True)
     description = models.TextField(blank=True)
     mots_cles = models.CharField(
         "Mots-clés",

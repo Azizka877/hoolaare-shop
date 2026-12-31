@@ -117,3 +117,35 @@ class GestionVariantesTests(APITestCase):
         )
         self.assertEqual(reponse.status_code, 200)
         self.assertEqual(reponse.data["variantes"], [])
+
+
+class SlugsUniquesTests(APITestCase):
+    """SEO (feuille de route Niveau 2) : deux fiches peuvent partager un
+    titre, jamais une URL — slug_produit_unique dédoublonne."""
+
+    def setUp(self):
+        from apps.core.aides_tests import creer_boutique_verifiee, creer_compte
+
+        vendeur = creer_compte("modou", role="vendeur")
+        self.boutique = creer_boutique_verifiee(vendeur)
+
+    def test_deux_titres_identiques_deux_slugs(self):
+        from apps.core.aides_tests import creer_produit_publie
+        from .models import Product
+
+        premier = creer_produit_publie(self.boutique, titre="Bazin riche")
+        second = creer_produit_publie(self.boutique, titre="Bazin riche")
+        self.assertEqual(premier.slug, "bazin-riche")
+        self.assertEqual(second.slug, "bazin-riche-2")
+        # L'unicité est aussi garantie par la base.
+        from django.db import IntegrityError, transaction
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Product.objects.create(
+                    store=self.boutique,
+                    category=premier.category,
+                    title="Encore un bazin",
+                    price=premier.price,
+                    slug="bazin-riche",  # collision volontaire
+                )
