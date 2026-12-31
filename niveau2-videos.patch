@@ -1,0 +1,665 @@
+diff --git a/backend/apps/catalog/serializers.py b/backend/apps/catalog/serializers.py
+index 335ee6e..1f9bced 100644
+--- a/backend/apps/catalog/serializers.py
++++ b/backend/apps/catalog/serializers.py
+@@ -24,11 +24,45 @@ class CategorieSerializer(serializers.ModelSerializer):
+ 
+ 
+ class MediaSerializer(serializers.ModelSerializer):
++    """Un média de fiche produit (image ou vidéo — feuille de route 2.7).
++
++    Le client peut fournir des métadonnées de lecture (durée, résolution
++    captées par le navigateur) : liste blanche stricte, valeurs numériques
++    positives. `taille_octets` reste l'affaire du backend — il la recalcule
++    au moment du stockage, le client n'a pas son mot dessus.
++    """
++
++    CLEFS_META = frozenset({"duree_s", "largeur", "hauteur"})
++
+     class Meta:
+         model = ProductMedia
+         fields = ("id", "file", "media_type", "position", "metadata", "created_at")
+         read_only_fields = ("id", "created_at")
+ 
++    def validate_metadata(self, valeur):
++        if valeur in (None, ""):
++            return {}
++        if not isinstance(valeur, dict):
++            raise serializers.ValidationError(
++                "Les métadonnées doivent être un objet JSON (ex : "
++                '{"duree_s": 12.4, "largeur": 1920, "hauteur": 1080}).'
++            )
++        inconnues = set(valeur) - self.CLEFS_META
++        if inconnues:
++            raise serializers.ValidationError(
++                "Métadonnées inconnues : " + ", ".join(sorted(inconnues)) + "."
++            )
++        for cle, val in valeur.items():
++            if (
++                isinstance(val, bool)
++                or not isinstance(val, (int, float))
++                or val <= 0
++            ):
++                raise serializers.ValidationError(
++                    f"« {cle} » doit être un nombre positif."
++                )
++        return valeur
++
+ 
+ class ProduitListSerializer(serializers.ModelSerializer):
+     boutique = serializers.CharField(source="store.name", read_only=True)
+diff --git a/backend/apps/catalog/services.py b/backend/apps/catalog/services.py
+index ef6c528..f1bebea 100644
+--- a/backend/apps/catalog/services.py
++++ b/backend/apps/catalog/services.py
+@@ -11,19 +11,42 @@ from .models import Product, ProductMedia
+ # depuis le bucket de médias (XSS stocké + hébergement de contenus actifs).
+ EXTENSIONS_IMAGE = frozenset({".jpg", ".jpeg", ".png", ".webp"})
+ EXTENSIONS_VIDEO = frozenset({".mp4", ".webm", ".mov"})
+-TAILLE_MEDIA_MAX_MO = 5
++
++# Feuille de route 2.7 — vidéos produits : une vidéo courte de
++# présentation dépasse vite le plafond image de 5 Mo. Sans limite DÉDIÉE,
++# le formulaire vendait « 50 Mo max » et le backend refusait à 5 Mo APRÈS
++# l'upload complet (expérience vendeur catastrophique). Réglable via
++# settings.CATALOG ; Django spouole au-delà de FILE_UPLOAD_MAX_MEMORY_SIZE
++# sur un fichier temporaire — une vidéo de 50 Mo ne passe jamais par la RAM.
++TAILLE_IMAGE_MAX_MO = 5
++TAILLE_VIDEO_MAX_MO = 50
++
++# Liste blanche des métadonnées de lecture fournies par le client (durée,
++# résolution) — taille_octets est TOUJOURS recalculée côté serveur.
++METADONNEES_MEDIA = frozenset({"duree_s", "largeur", "hauteur"})
++
++
++def taille_max_mo(media_type):
++    """Limite d'upload EN Mo pour ce type de média, settings.CATALOG en tête."""
++    from django.conf import settings
++
++    limites = getattr(settings, "CATALOG", {})
++    if media_type == "video":
++        return max(1, int(limites.get("VIDEO_TAILLE_MAX_MO", TAILLE_VIDEO_MAX_MO)))
++    return max(1, int(limites.get("IMAGE_TAILLE_MAX_MO", TAILLE_IMAGE_MAX_MO)))
+ 
+ 
+ def valider_fichier_media(fichier, media_type):
+     """Valide un média AVANT stockage (SEC-003) : extension listée, taille
+-    plafonnée, signature binaire cohérente, décodage réel des images.
+-    Lève ValidationError — jamais d'exception brute vers le client."""
++    plafonnée (par type — voir taille_max_mo), signature binaire cohérente,
++    décodage réel des images. Lève ValidationError — jamais d'exception
++    brute vers le client."""
+     if fichier is None or not getattr(fichier, "name", ""):
+         raise ValidationError("Aucun fichier reçu.")
+     extension = os.path.splitext(fichier.name)[1].lower()
+-    if fichier.size > TAILLE_MEDIA_MAX_MO * 1024 * 1024:
++    if fichier.size > taille_max_mo(media_type) * 1024 * 1024:
+         raise ValidationError(
+-            f"Fichier trop volumineux (maximum {TAILLE_MEDIA_MAX_MO} Mo)."
++            f"Fichier trop volumineux (maximum {taille_max_mo(media_type)} Mo)."
+         )
+     if fichier.size == 0:
+         raise ValidationError("Fichier vide.")
+@@ -120,15 +143,29 @@ def ajouter_media(produit, *, file, media_type="image", position=0, metadata=Non
+ 
+     SEC-003 : le fichier est VALIDÉ (extension + signature + décodage) avant
+     tout stockage — un .html/.svg/.php renommé ne passe jamais.
++
++    Feuille de route 2.7 : les métadonnées du client (durée, résolution
++    d'une vidéo) passent par la liste blanche METADONNEES_MEDIA — jamais
++    de clé arbitraire stockée — et taille_octets est recalculée ICI : le
++    client n'a pas son mot sur un chiffre que le back-office pourrait lire.
+     """
+     media_type = media_type if media_type in ("image", "video") else "image"
+     valider_fichier_media(file, media_type)
++    brut = metadata if isinstance(metadata, dict) else {}
++    meta = {
++        cle: val
++        for cle, val in brut.items()
++        if cle in METADONNEES_MEDIA
++        and isinstance(val, (int, float))
++        and not isinstance(val, bool)
++    }
++    meta["taille_octets"] = file.size
+     return ProductMedia.objects.create(
+         product=produit,
+         file=file,
+         media_type=media_type,
+         position=max(0, int(position)),
+-        metadata=metadata or {},
++        metadata=meta,
+     )
+ 
+ 
+diff --git a/backend/apps/catalog/test_videos.py b/backend/apps/catalog/test_videos.py
+new file mode 100644
+index 0000000..525dda1
+--- /dev/null
++++ b/backend/apps/catalog/test_videos.py
+@@ -0,0 +1,157 @@
++"""Feuille de route 2.7 — vidéos produits.
++
++Couvre : acceptation d'une vidéo courte valide (MP4/WebM), refus d'un
++faux MP4 (signature binaire), limite de taille DÉDIÉE aux vidéos
++(50 Mo — l'ancien plafond unique de 5 Mo rendait le champ vidéo du
++formulaire vendeur inutilisable : refus systématique après l'upload)
++et liste blanche des métadonnées de lecture (durée, résolution).
++"""
++
++from django.core.files.uploadedfile import SimpleUploadedFile
++from django.test import TestCase, override_settings
++
++from .models import Category, Product, ProductMedia
++from .services import valider_fichier_media
++
++
++def _mp4_bytes(taille_octets=64 * 1024) -> bytes:
++    """En-tête MP4 minimal (boîte ftyp — signature attendue par le
++    service) complété de bourrage pour atteindre la taille voulue."""
++    return b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00isom" + b"\x00" * max(
++        0, taille_octets - 16
++    )
++
++
++class ValidationVideoTests(TestCase):
++    """valider_fichier_media côté « video » : signatures et limites."""
++
++    def test_mp4_valide_accepte(self):
++        fichier = SimpleUploadedFile("demo.mp4", _mp4_bytes(), content_type="video/mp4")
++        valider_fichier_media(fichier, "video")  # ne lève pas
++
++    def test_webm_valide_accepte(self):
++        fichier = SimpleUploadedFile(
++            "demo.webm", b"\x1aE\xdf\xa3" + b"\x00" * 1024, content_type="video/webm"
++        )
++        valider_fichier_media(fichier, "video")  # ne lève pas
++
++    def test_faux_mp4_refuse(self):
++        """Un texte quelconque renommé .mp4 est refusé (signature ftyp)."""
++        fichier = SimpleUploadedFile(
++            "faux.mp4", b"ceci n'est pas une video", content_type="video/mp4"
++        )
++        with self.assertRaises(Exception):
++            valider_fichier_media(fichier, "video")
++
++    def test_png_renomme_mp4_refuse(self):
++        """Une image renommée .mp4 ne passe pas (signature incohérente)."""
++        fichier = SimpleUploadedFile(
++            "photo.mp4", b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, content_type="video/mp4"
++        )
++        with self.assertRaises(Exception):
++            valider_fichier_media(fichier, "video")
++
++    def test_video_de_6_mo_acceptee(self):
++        """6 Mo dépasse le plafond IMAGE (5 Mo) mais pas le plafond VIDÉO
++        (50 Mo) : la limite dédiée change réellement le comportement."""
++        fichier = SimpleUploadedFile(
++            "grosse.mp4", _mp4_bytes(6 * 1024 * 1024), content_type="video/mp4"
++        )
++        valider_fichier_media(fichier, "video")  # ne lève pas
++
++    @override_settings(CATALOG={"IMAGE_TAILLE_MAX_MO": 5, "VIDEO_TAILLE_MAX_MO": 1})
++    def test_video_trop_lourde_refusee(self):
++        gros = _mp4_bytes(2 * 1024 * 1024)
++        fichier = SimpleUploadedFile("trop.mp4", gros, content_type="video/mp4")
++        with self.assertRaises(Exception) as contexte:
++            valider_fichier_media(fichier, "video")
++        self.assertIn("1 Mo", str(contexte.exception))
++
++    def test_image_de_6_mo_toujours_refusee(self):
++        """Le plafond image reste à 5 Mo : la limite vidéo ne l'élargit pas."""
++        gros = b"\x89PNG\r\n\x1a\n" + b"\x00" * (6 * 1024 * 1024)
++        fichier = SimpleUploadedFile("gros.png", gros, content_type="image/png")
++        with self.assertRaises(Exception):
++            valider_fichier_media(fichier, "image")
++
++
++class VideoViaApiTests(TestCase):
++    """Parcours complet vendeur via l'API : vidéo acceptée = 201 avec
++    métadonnées contrôlées ; métadonnées douteuses = 400 propre."""
++
++    def setUp(self):
++        from django.contrib.auth import get_user_model
++        from django.urls import reverse
++        from rest_framework.test import APIClient
++
++        from apps.stores.models import Store
++
++        User = get_user_model()
++        self.client_api = APIClient()
++        vendeur = User.objects.create_user(
++            username="vendeur_video", password="kR7#mQv2!zT9w", role="vendeur"
++        )
++        categorie = Category.objects.create(name="Test vidéo", slug="test-video")
++        boutique = Store.objects.create(
++            seller=vendeur, name="Boutique vidéo", slug="boutique-video",
++            statut="verifiee",
++        )
++        self.produit = Product.objects.create(
++            store=boutique, category=categorie, title="Produit vidéo",
++            price=10, statut="publie",
++        )
++        reponse = self.client_api.post(
++            reverse("token-obtain"),
++            {"username": "vendeur_video", "password": "kR7#mQv2!zT9w"},
++            format="json",
++        )
++        self.client_api.credentials(
++            HTTP_AUTHORIZATION="Bearer " + reponse.json()["access"]
++        )
++        self.url = reverse("produit-media", args=[self.produit.pk])
++
++    def _poster_video(self, metadata=None):
++        donnees = {
++            "file": SimpleUploadedFile(
++                "presentation.mp4", _mp4_bytes(), content_type="video/mp4"
++            ),
++            "media_type": "video",
++            "position": 0,
++        }
++        if metadata is not None:
++            donnees["metadata"] = metadata
++        return self.client_api.post(self.url, donnees, format="multipart")
++
++    def test_video_valide_renvoie_201_avec_metas(self):
++        reponse = self._poster_video(
++            metadata='{"duree_s": 12.4, "largeur": 1920, "hauteur": 1080}'
++        )
++        self.assertEqual(reponse.status_code, 201)
++        media = ProductMedia.objects.get(pk=reponse.json()["id"])
++        self.assertEqual(media.media_type, "video")
++        self.assertEqual(media.metadata["duree_s"], 12.4)
++        self.assertEqual(media.metadata["largeur"], 1920)
++        # taille_octets vient du serveur, pas du client
++        self.assertEqual(media.metadata["taille_octets"], media.file.size)
++
++    def test_video_sans_metadata_renvoie_201(self):
++        reponse = self._poster_video()
++        self.assertEqual(reponse.status_code, 201)
++        media = ProductMedia.objects.get(pk=reponse.json()["id"])
++        self.assertEqual(
++            media.metadata, {"taille_octets": media.file.size}
++        )
++
++    def test_metadata_cle_inconnue_refusee(self):
++        reponse = self._poster_video(metadata='{"pirate": 1}')
++        self.assertEqual(reponse.status_code, 400)
++        self.assertIn("inconnues", reponse.json()["metadata"][0])
++
++    def test_metadata_valeur_texte_refusee(self):
++        reponse = self._poster_video(metadata='{"duree_s": "longue"}')
++        self.assertEqual(reponse.status_code, 400)
++
++    def test_metadata_taille_octets_client_ecrasee(self):
++        """Le client tente de poser taille_octets : clé inconnue → 400."""
++        reponse = self._poster_video(metadata='{"taille_octets": 2}')
++        self.assertEqual(reponse.status_code, 400)
+diff --git a/backend/config/settings/base.py b/backend/config/settings/base.py
+index 8cb7237..76d410e 100644
+--- a/backend/config/settings/base.py
++++ b/backend/config/settings/base.py
+@@ -179,6 +179,17 @@ SECURE_REFERRER_POLICY = "same-origin"
+ # Les fichiers uploadés ne doivent pas être interprétés comme scripts.
+ FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024          # 5 Mo par fichier
+ DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024         # 10 Mo par requête
++
++# Catalogue (feuille de route 2.7 — vidéos produits) : limites d'upload
++# PAR TYPE de média. Une vidéo courte de présentation dépasse vite le
++# plafond image de 5 Mo — sans limite dédiée, le formulaire vendeur
++# annonçait « 50 Mo » et l'API refusait à 5 Mo après l'upload complet.
++# Au-delà de FILE_UPLOAD_MAX_MEMORY_SIZE, Django spouole sur un fichier
++# temporaire : une vidéo de 50 Mo ne transite jamais par la RAM.
++CATALOG = {
++    "IMAGE_TAILLE_MAX_MO": 5,
++    "VIDEO_TAILLE_MAX_MO": 50,
++}
+ # Empêcher le téléchargement de secrets par un identifiant forgé : les
+ # erreurs serveur ne renvoient jamais la stack en production.
+ APPEND_SLASH = True
+diff --git a/frontend/src/components/produits/CarteProduit.tsx b/frontend/src/components/produits/CarteProduit.tsx
+index 8efcc09..b91249a 100644
+--- a/frontend/src/components/produits/CarteProduit.tsx
++++ b/frontend/src/components/produits/CarteProduit.tsx
+@@ -1,6 +1,14 @@
+ "use client";
+ 
++// Feuille de route 2.7 — aperçu vidéo dans les résultats de recherche :
++// badge « Vidéo » sur les fiches qui en ont une + lecture muette en boucle
++// après 350 ms de survol (pas de déclenchement accidentel au passage de
++// la souris). La vidéo n'est montée QUE au survol : zéro octet chargé au
++// simple scroll de la page — mobile incluse (pas de survol = pas d'aperçu,
++// le badge suffit et la fiche produit reste le lecteur).
++
+ import Link from "next/link";
++import { useEffect, useRef, useState } from "react";
+ import BoutonFavori from "@/components/produits/BoutonFavori";
+ import { urlMedia } from "@/lib/api";
+ import { formatFCFA } from "@/lib/format";
+@@ -28,12 +36,39 @@ export default function CarteProduit({ produit }: { produit: Produit }) {
+   const image = premiereImage(produit.medias);
+   const epuise = !produit.is_available || produit.stock === 0;
+   const promo = promoActive(produit);
++  const videoApercu =
++    produit.medias?.find((m) => m.media_type === "video") ?? null;
++  const urlVideoApercu = videoApercu ? urlMedia(videoApercu.file) : null;
++  const [survol, setSurvol] = useState(false);
++  const minuteur = useRef<ReturnType<typeof setTimeout> | null>(null);
++
++  // Nettoyage du minuteur si la carte disparaît pendant le délai.
++  useEffect(() => {
++    return () => {
++      if (minuteur.current) clearTimeout(minuteur.current);
++    };
++  }, []);
++
++  function survolDebut() {
++    if (!urlVideoApercu) return;
++    if (minuteur.current) clearTimeout(minuteur.current);
++    minuteur.current = setTimeout(() => setSurvol(true), 350);
++  }
++
++  function survolFin() {
++    if (minuteur.current) clearTimeout(minuteur.current);
++    setSurvol(false);
++  }
++
++  const apercuActif = survol && Boolean(urlVideoApercu);
+ 
+   return (
+     <Link
+       href={"/produit/" + produit.id}
+       className="group flex flex-col t overflow-hidden rounded-2xl border border-bordure bg-white shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-xl hover:shadow-marine-900/10"
+       aria-label={"Voir la fiche de " + produit.title}
++      onMouseEnter={survolDebut}
++      onMouseLeave={survolFin}
+     >
+       <div className="relative aspect-[4/3] w-full overflow-hidden bg-marine-50">
+         {image ? (
+@@ -41,10 +76,25 @@ export default function CarteProduit({ produit }: { produit: Produit }) {
+             src={image}
+             alt={produit.title}
+             loading="lazy"
+-            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
++            className={
++              "h-full w-full object-cover transition duration-300 group-hover:scale-105 " +
++              (apercuActif ? "opacity-0" : "")
++            }
+             width={1200}
+             height={900}
+           />
++        ) : urlVideoApercu ? (
++          /* Fiche avec vidéo mais sans photo : la première image de la
++             vidéo sert de vignette (preload="metadata" = juste le cadre,
++             pas la lecture) plutôt qu'un placeholder vide. */
++          <video
++            src={urlVideoApercu}
++            className="h-full w-full object-cover"
++            muted
++            playsInline
++            preload="metadata"
++            aria-hidden="true"
++          />
+         ) : (
+           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-marine-100 via-marine-50 to-sarcelle-50">
+             <svg
+@@ -61,6 +111,18 @@ export default function CarteProduit({ produit }: { produit: Produit }) {
+             </svg>
+           </div>
+         )}
++        {apercuActif && urlVideoApercu ? (
++          <video
++            src={urlVideoApercu}
++            className="absolute inset-0 h-full w-full object-cover"
++            autoPlay
++            muted
++            loop
++            playsInline
++            preload="metadata"
++            aria-hidden="true"
++          />
++        ) : null}
+         <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-xs font-bold text-marine-700 shadow-sm">
+           {produit.etat === "neuf" ? "Neuf" : "Occasion"}
+         </span>
+@@ -69,6 +131,19 @@ export default function CarteProduit({ produit }: { produit: Produit }) {
+             Épuisé
+           </span>
+         ) : null}
++        {videoApercu && !apercuActif ? (
++          <span className="absolute bottom-3 left-3 flex items-center gap-1 rounded-full bg-marine-900/85 px-2.5 py-1 text-xs font-bold text-white shadow-sm">
++            <svg
++              viewBox="0 0 24 24"
++              fill="currentColor"
++              className="h-3 w-3"
++              aria-hidden="true"
++            >
++              <path d="M4.5 5.653c0-1.427 1.529-2.33 2.779-1.643l11.54 6.347c1.295.712 1.295 2.573 0 3.286L7.28 19.99c-1.25.687-2.779-.217-2.779-1.643V5.653z" />
++            </svg>
++            Vidéo
++          </span>
++        ) : null}
+         <BoutonFavori produitId={produit.id} />
+       </div>
+ 
+diff --git a/frontend/src/components/vendeur/FormulaireProduit.tsx b/frontend/src/components/vendeur/FormulaireProduit.tsx
+index f39a32b..72da537 100644
+--- a/frontend/src/components/vendeur/FormulaireProduit.tsx
++++ b/frontend/src/components/vendeur/FormulaireProduit.tsx
+@@ -4,11 +4,53 @@
+ import { FormEvent, useRef, useState } from "react";
+ import { useCategories, useCreerProduit } from "@/hooks/useVendeur";
+ import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
++import type { MetadataVideo } from "@/lib/api";
+ 
+ 
+ const CLASSE_CHAMP =
+   "w-full rounded-xl border border-bordure bg-white px-4 py-2.5 text-sm text-marine-900 transition placeholder:text-texte-doux/60 focus:border-sarcelle-600 focus:outline-none focus:ring-4 focus:ring-sarcelle-600/15";
+ 
++function formaterDuree(secondes: number): string {
++  const s = Math.round(secondes);
++  if (s >= 60) {
++    return Math.floor(s / 60) + " min " + (s % 60 > 0 ? String(s % 60) + " s" : "").trim();
++  }
++  return s + " s";
++}
++
++/** Feuille de route 2.7 : capte durée + résolution de la vidéo choisie
++ * via l'URL objet du navigateur (aucun envoi réseau, gratuit et local).
++ * Le backend n'a pas ffprobe : ces métadonnées d'aperçu viennent du
++ * client et sont filtrées par sa liste blanche. Échec silencieux =
++ * pas de métadonnées — l'upload reste parfaitement valide. */
++async function lireMetadonneesVideo(fichier: File): Promise<MetadataVideo> {
++  return new Promise((resolve) => {
++    const url = URL.createObjectURL(fichier);
++    const video = document.createElement("video");
++    const terminer = (meta: MetadataVideo) => {
++      clearTimeout(minuteur);
++      URL.revokeObjectURL(url);
++      resolve(meta);
++    };
++    // Un fichier corrompu peut ne jamais déclencher loadedmetadata :
++    // on rend la main après 3 s plutôt que de bloquer le vendeur.
++    const minuteur = setTimeout(() => terminer({}), 3_000);
++    video.preload = "metadata";
++    video.muted = true;
++    video.onloadedmetadata = () => {
++      terminer({
++        duree_s: Number.isFinite(video.duration)
++          ? Math.round(video.duration * 10) / 10
++          : undefined,
++        largeur: video.videoWidth || undefined,
++        hauteur: video.videoHeight || undefined,
++      });
++    };
++    video.onerror = () => terminer({});
++    video.src = url;
++  });
++}
++
+ export default function FormulaireProduit() {
+   const categoriesQ = useCategories();
+   const creerM = useCreerProduit();
+@@ -25,6 +67,7 @@ export default function FormulaireProduit() {
+   const [motsCles, setMotsCles] = useState("");
+   const [photos, setPhotos] = useState<File[]>([]);
+   const [video, setVideo] = useState<File | null>(null);
++  const [metaVideo, setMetaVideo] = useState<MetadataVideo | null>(null);
+   // Ventes flash (feuille de route Niveau 2).
+   const [promoOuverte, setPromoOuverte] = useState(false);
+   const [prixPromo, setPrixPromo] = useState("");
+@@ -66,6 +109,7 @@ export default function FormulaireProduit() {
+         },
+         photos,
+         video,
++        videoMetadata: metaVideo,
+       },
+       {
+         onSuccess: () => {
+@@ -78,6 +122,7 @@ export default function FormulaireProduit() {
+           setStatut("publie");
+           setPhotos([]);
+           setVideo(null);
++          setMetaVideo(null);
+           setPromoOuverte(false);
+           setPrixPromo("");
+           setDureePromo("24");
+@@ -319,11 +364,16 @@ export default function FormulaireProduit() {
+             const fichier = e.target.files?.[0] ?? null;
+             if (fichier && fichier.size > 50 * 1024 * 1024) {
+               setVideo(null);
++              setMetaVideo(null);
+               e.target.value = "";
+               alert("Vidéo trop lourde : maximum 50 Mo (30–60 s recommandé).");
+               return;
+             }
+             setVideo(fichier);
++            setMetaVideo(null);
++            if (fichier) {
++              void lireMetadonneesVideo(fichier).then(setMetaVideo);
++            }
+           }}
+         />
+         <span className="mt-1 block text-xs text-texte-doux">
+@@ -333,6 +383,19 @@ export default function FormulaireProduit() {
+         {video ? (
+           <span className="mt-1 block text-xs font-bold text-sarcelle-700">
+             Vidéo sélectionnée : {video.name}
++            {metaVideo?.duree_s
++              ? " — " + formaterDuree(metaVideo.duree_s) +
++                (metaVideo.largeur && metaVideo.hauteur
++                  ? " · " + metaVideo.largeur + "×" + metaVideo.hauteur
++                  : "")
++              : ""}
++          </span>
++        ) : null}
++        {/* Vidéos courtes de présentation (feuille de route 2.7) : au-delà
++            de 90 s on avertit sans bloquer — le vendeur reste libre. */}
++        {metaVideo?.duree_s && metaVideo.duree_s > 90 ? (
++          <span className="mt-1 block text-xs font-semibold text-amber-600">
++            Vidéo longue : 30–60 s convertissent mieux les visiteurs.
+           </span>
+         ) : null}
+       </label>
+diff --git a/frontend/src/hooks/useVendeur.ts b/frontend/src/hooks/useVendeur.ts
+index c76ad2a..46eb528 100644
+--- a/frontend/src/hooks/useVendeur.ts
++++ b/frontend/src/hooks/useVendeur.ts
+@@ -22,7 +22,7 @@ import {
+   modifierBoutique,
+   tableauDeBord,
+ } from "@/lib/api";
+-import type { DonneesBoutique, DonneesProduit } from "@/lib/api";
++import type { DonneesBoutique, DonneesProduit, MetadataVideo } from "@/lib/api";
+ 
+ /** Clés de cache de l'espace vendeur — exportées pour les pages. */
+ export const CLE_BOUTIQUE = ["boutique"] as const;
+@@ -98,6 +98,8 @@ interface DonneesNouveauProduit {
+   donnees: DonneesProduit;
+   photos: File[];
+   video?: File | null;
++  /** Feuille de route 2.7 : durée/résolution lues par le navigateur. */
++  videoMetadata?: MetadataVideo | null;
+ }
+ 
+ /** Création du produit puis upload séquentiel des photos
+@@ -106,14 +108,21 @@ interface DonneesNouveauProduit {
+ export function useCreerProduit() {
+   const client = useQueryClient();
+   return useMutation({
+-    mutationFn: async ({ donnees, photos, video }: DonneesNouveauProduit) => {
++    mutationFn: async ({ donnees, photos, video, videoMetadata }: DonneesNouveauProduit) => {
+       const produit = await creerProduit(donnees);
+       for (let position = 0; position < photos.length; position++) {
+         await ajouterMediaProduit(produit.id, photos[position], position);
+       }
+-      // La vidéo (optionnelle) est uploadée après les photos, à la fin.
++      // La vidéo (optionnelle) est uploadée après les photos, à la fin,
++      // avec ses métadonnées de lecture si le navigateur a su les lire.
+       if (video) {
+-        await ajouterMediaProduit(produit.id, video, photos.length, "video");
++        await ajouterMediaProduit(
++          produit.id,
++          video,
++          photos.length,
++          "video",
++          videoMetadata ?? undefined,
++        );
+       }
+       return produit;
+     },
+diff --git a/frontend/src/lib/api.ts b/frontend/src/lib/api.ts
+index 74eb9b3..bdb268d 100644
+--- a/frontend/src/lib/api.ts
++++ b/frontend/src/lib/api.ts
+@@ -477,17 +477,31 @@ export async function archiverProduit(id: number): Promise<void> {
+   await apiJson<void>("/catalog/products/" + id + "/", { method: "DELETE" });
+ }
+ 
+-/** Ajout d'un média (photo ou vidéo) à la fiche produit (CDC §7). */
++/** Feuille de route 2.7 — métadonnées de lecture d'une vidéo, captées
++ * par le navigateur au moment du choix du fichier et stockées côté
++ * backend (liste blanche : le serveur filtre ce qu'il accepte). */
++export interface MetadataVideo {
++  duree_s?: number;
++  largeur?: number;
++  hauteur?: number;
++}
++
++/** Ajout d'un média (photo ou vidéo) à la fiche produit (CDC §7).
++ * `metadata` est optionnel et ne concerne en pratique que les vidéos. */
+ export async function ajouterMediaProduit(
+   produitId: number,
+   fichier: File,
+   position: number,
+   mediaType: "image" | "video" = "image",
++  metadata?: MetadataVideo,
+ ): Promise<void> {
+   const corps = new FormData();
+   corps.append("file", fichier);
+   corps.append("media_type", mediaType);
+   corps.append("position", String(position));
++  if (metadata && Object.keys(metadata).length > 0) {
++    corps.append("metadata", JSON.stringify(metadata));
++  }
+   await apiJson("/catalog/products/" + produitId + "/media/", {
+     method: "POST",
+     body: corps,
+diff --git a/frontend/src/types/index.ts b/frontend/src/types/index.ts
+index 15e1c21..d45ebe5 100644
+--- a/frontend/src/types/index.ts
++++ b/frontend/src/types/index.ts
+@@ -19,6 +19,14 @@ export interface MediaProduit {
+   file: string;
+   media_type: string;
+   position: number;
++  /** Feuille de route 2.7 : durée/résolution d'une vidéo, posées par le
++   * backend au moment du stockage — absentes des anciennes fiches. */
++  metadata?: {
++    duree_s?: number;
++    largeur?: number;
++    hauteur?: number;
++    taille_octets?: number;
++  } | null;
+ }
+ 
+ export interface Produit {

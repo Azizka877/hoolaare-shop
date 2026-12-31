@@ -179,6 +179,17 @@ SECURE_REFERRER_POLICY = "same-origin"
 # Les fichiers uploadés ne doivent pas être interprétés comme scripts.
 FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024          # 5 Mo par fichier
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024         # 10 Mo par requête
+
+# Catalogue (feuille de route 2.7 — vidéos produits) : limites d'upload
+# PAR TYPE de média. Une vidéo courte de présentation dépasse vite le
+# plafond image de 5 Mo — sans limite dédiée, le formulaire vendeur
+# annonçait « 50 Mo » et l'API refusait à 5 Mo après l'upload complet.
+# Au-delà de FILE_UPLOAD_MAX_MEMORY_SIZE, Django spouole sur un fichier
+# temporaire : une vidéo de 50 Mo ne transite jamais par la RAM.
+CATALOG = {
+    "IMAGE_TAILLE_MAX_MO": 5,
+    "VIDEO_TAILLE_MAX_MO": 50,
+}
 # Empêcher le téléchargement de secrets par un identifiant forgé : les
 # erreurs serveur ne renvoient jamais la stack en production.
 APPEND_SLASH = True

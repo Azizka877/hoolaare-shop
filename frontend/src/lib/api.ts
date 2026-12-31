@@ -477,17 +477,31 @@ export async function archiverProduit(id: number): Promise<void> {
   await apiJson<void>("/catalog/products/" + id + "/", { method: "DELETE" });
 }
 
-/** Ajout d'un média (photo ou vidéo) à la fiche produit (CDC §7). */
+/** Feuille de route 2.7 — métadonnées de lecture d'une vidéo, captées
+ * par le navigateur au moment du choix du fichier et stockées côté
+ * backend (liste blanche : le serveur filtre ce qu'il accepte). */
+export interface MetadataVideo {
+  duree_s?: number;
+  largeur?: number;
+  hauteur?: number;
+}
+
+/** Ajout d'un média (photo ou vidéo) à la fiche produit (CDC §7).
+ * `metadata` est optionnel et ne concerne en pratique que les vidéos. */
 export async function ajouterMediaProduit(
   produitId: number,
   fichier: File,
   position: number,
   mediaType: "image" | "video" = "image",
+  metadata?: MetadataVideo,
 ): Promise<void> {
   const corps = new FormData();
   corps.append("file", fichier);
   corps.append("media_type", mediaType);
   corps.append("position", String(position));
+  if (metadata && Object.keys(metadata).length > 0) {
+    corps.append("metadata", JSON.stringify(metadata));
+  }
   await apiJson("/catalog/products/" + produitId + "/media/", {
     method: "POST",
     body: corps,
@@ -570,6 +584,38 @@ export async function commandeParReference(
   return apiJson<Commande>(
     "/orders/commandes/reference/" + encodeURIComponent(reference) + "/",
   );
+}
+
+/** Niveau 2.6 — télécharge la facture PDF d'une commande payée et
+ * déclenche l'enregistrement dans le navigateur. On passe par apiFetch
+ * (JWT + refresh automatique) : une facture est un binaire, pas du
+ * JSON, et le lien direct sans en-tête Authorization serait refusé. */
+export async function telechargerFacture(reference: string): Promise<void> {
+  const reponse = await apiFetch(
+    "/orders/commandes/reference/" +
+      encodeURIComponent(reference) +
+      "/facture/",
+  );
+  if (!reponse.ok) {
+    let detail = "Erreur " + reponse.status;
+    try {
+      const corps = await reponse.json();
+      if (typeof corps.detail === "string") detail = corps.detail;
+    } catch {
+      // corps non JSON — on garde le message générique
+    }
+    throw new ErreurApi(reponse.status, detail);
+  }
+  const blob = await reponse.blob();
+  const url = URL.createObjectURL(blob);
+  const lien = document.createElement("a");
+  lien.href = url;
+  lien.download = "facture-" + reference + ".pdf";
+  document.body.appendChild(lien);
+  lien.click();
+  lien.remove();
+  // Le navigateur a copié le blob : on libère la mémoire après coup.
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
 /** Crée (ou reprend) le paiement d'une commande ; montant relu côté backend.

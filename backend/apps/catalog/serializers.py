@@ -24,10 +24,44 @@ class CategorieSerializer(serializers.ModelSerializer):
 
 
 class MediaSerializer(serializers.ModelSerializer):
+    """Un média de fiche produit (image ou vidéo — feuille de route 2.7).
+
+    Le client peut fournir des métadonnées de lecture (durée, résolution
+    captées par le navigateur) : liste blanche stricte, valeurs numériques
+    positives. `taille_octets` reste l'affaire du backend — il la recalcule
+    au moment du stockage, le client n'a pas son mot dessus.
+    """
+
+    CLEFS_META = frozenset({"duree_s", "largeur", "hauteur"})
+
     class Meta:
         model = ProductMedia
         fields = ("id", "file", "media_type", "position", "metadata", "created_at")
         read_only_fields = ("id", "created_at")
+
+    def validate_metadata(self, valeur):
+        if valeur in (None, ""):
+            return {}
+        if not isinstance(valeur, dict):
+            raise serializers.ValidationError(
+                "Les métadonnées doivent être un objet JSON (ex : "
+                '{"duree_s": 12.4, "largeur": 1920, "hauteur": 1080}).'
+            )
+        inconnues = set(valeur) - self.CLEFS_META
+        if inconnues:
+            raise serializers.ValidationError(
+                "Métadonnées inconnues : " + ", ".join(sorted(inconnues)) + "."
+            )
+        for cle, val in valeur.items():
+            if (
+                isinstance(val, bool)
+                or not isinstance(val, (int, float))
+                or val <= 0
+            ):
+                raise serializers.ValidationError(
+                    f"« {cle} » doit être un nombre positif."
+                )
+        return valeur
 
 
 class ProduitListSerializer(serializers.ModelSerializer):

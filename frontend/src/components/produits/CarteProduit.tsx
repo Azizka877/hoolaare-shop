@@ -1,6 +1,14 @@
 "use client";
 
+// Feuille de route 2.7 — aperçu vidéo dans les résultats de recherche :
+// badge « Vidéo » sur les fiches qui en ont une + lecture muette en boucle
+// après 350 ms de survol (pas de déclenchement accidentel au passage de
+// la souris). La vidéo n'est montée QUE au survol : zéro octet chargé au
+// simple scroll de la page — mobile incluse (pas de survol = pas d'aperçu,
+// le badge suffit et la fiche produit reste le lecteur).
+
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import BoutonFavori from "@/components/produits/BoutonFavori";
 import { urlMedia } from "@/lib/api";
 import { formatFCFA } from "@/lib/format";
@@ -28,12 +36,39 @@ export default function CarteProduit({ produit }: { produit: Produit }) {
   const image = premiereImage(produit.medias);
   const epuise = !produit.is_available || produit.stock === 0;
   const promo = promoActive(produit);
+  const videoApercu =
+    produit.medias?.find((m) => m.media_type === "video") ?? null;
+  const urlVideoApercu = videoApercu ? urlMedia(videoApercu.file) : null;
+  const [survol, setSurvol] = useState(false);
+  const minuteur = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Nettoyage du minuteur si la carte disparaît pendant le délai.
+  useEffect(() => {
+    return () => {
+      if (minuteur.current) clearTimeout(minuteur.current);
+    };
+  }, []);
+
+  function survolDebut() {
+    if (!urlVideoApercu) return;
+    if (minuteur.current) clearTimeout(minuteur.current);
+    minuteur.current = setTimeout(() => setSurvol(true), 350);
+  }
+
+  function survolFin() {
+    if (minuteur.current) clearTimeout(minuteur.current);
+    setSurvol(false);
+  }
+
+  const apercuActif = survol && Boolean(urlVideoApercu);
 
   return (
     <Link
       href={"/produit/" + produit.id}
       className="group flex flex-col t overflow-hidden rounded-2xl border border-bordure bg-white shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-xl hover:shadow-marine-900/10"
       aria-label={"Voir la fiche de " + produit.title}
+      onMouseEnter={survolDebut}
+      onMouseLeave={survolFin}
     >
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-marine-50">
         {image ? (
@@ -41,9 +76,24 @@ export default function CarteProduit({ produit }: { produit: Produit }) {
             src={image}
             alt={produit.title}
             loading="lazy"
-            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+            className={
+              "h-full w-full object-cover transition duration-300 group-hover:scale-105 " +
+              (apercuActif ? "opacity-0" : "")
+            }
             width={1200}
             height={900}
+          />
+        ) : urlVideoApercu ? (
+          /* Fiche avec vidéo mais sans photo : la première image de la
+             vidéo sert de vignette (preload="metadata" = juste le cadre,
+             pas la lecture) plutôt qu'un placeholder vide. */
+          <video
+            src={urlVideoApercu}
+            className="h-full w-full object-cover"
+            muted
+            playsInline
+            preload="metadata"
+            aria-hidden="true"
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-marine-100 via-marine-50 to-sarcelle-50">
@@ -61,12 +111,37 @@ export default function CarteProduit({ produit }: { produit: Produit }) {
             </svg>
           </div>
         )}
+        {apercuActif && urlVideoApercu ? (
+          <video
+            src={urlVideoApercu}
+            className="absolute inset-0 h-full w-full object-cover"
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            aria-hidden="true"
+          />
+        ) : null}
         <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-xs font-bold text-marine-700 shadow-sm">
           {produit.etat === "neuf" ? "Neuf" : "Occasion"}
         </span>
         {epuise ? (
           <span className="absolute right-3 top-3 rounded-full bg-marine-900/85 px-2.5 py-1 text-xs font-bold text-white">
             Épuisé
+          </span>
+        ) : null}
+        {videoApercu && !apercuActif ? (
+          <span className="absolute bottom-3 left-3 flex items-center gap-1 rounded-full bg-marine-900/85 px-2.5 py-1 text-xs font-bold text-white shadow-sm">
+            <svg
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              className="h-3 w-3"
+              aria-hidden="true"
+            >
+              <path d="M4.5 5.653c0-1.427 1.529-2.33 2.779-1.643l11.54 6.347c1.295.712 1.295 2.573 0 3.286L7.28 19.99c-1.25.687-2.779-.217-2.779-1.643V5.653z" />
+            </svg>
+            Vidéo
           </span>
         ) : null}
         <BoutonFavori produitId={produit.id} />

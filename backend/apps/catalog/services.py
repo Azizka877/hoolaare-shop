@@ -11,19 +11,42 @@ from .models import Product, ProductMedia
 # depuis le bucket de médias (XSS stocké + hébergement de contenus actifs).
 EXTENSIONS_IMAGE = frozenset({".jpg", ".jpeg", ".png", ".webp"})
 EXTENSIONS_VIDEO = frozenset({".mp4", ".webm", ".mov"})
-TAILLE_MEDIA_MAX_MO = 5
+
+# Feuille de route 2.7 — vidéos produits : une vidéo courte de
+# présentation dépasse vite le plafond image de 5 Mo. Sans limite DÉDIÉE,
+# le formulaire vendait « 50 Mo max » et le backend refusait à 5 Mo APRÈS
+# l'upload complet (expérience vendeur catastrophique). Réglable via
+# settings.CATALOG ; Django spouole au-delà de FILE_UPLOAD_MAX_MEMORY_SIZE
+# sur un fichier temporaire — une vidéo de 50 Mo ne passe jamais par la RAM.
+TAILLE_IMAGE_MAX_MO = 5
+TAILLE_VIDEO_MAX_MO = 50
+
+# Liste blanche des métadonnées de lecture fournies par le client (durée,
+# résolution) — taille_octets est TOUJOURS recalculée côté serveur.
+METADONNEES_MEDIA = frozenset({"duree_s", "largeur", "hauteur"})
+
+
+def taille_max_mo(media_type):
+    """Limite d'upload EN Mo pour ce type de média, settings.CATALOG en tête."""
+    from django.conf import settings
+
+    limites = getattr(settings, "CATALOG", {})
+    if media_type == "video":
+        return max(1, int(limites.get("VIDEO_TAILLE_MAX_MO", TAILLE_VIDEO_MAX_MO)))
+    return max(1, int(limites.get("IMAGE_TAILLE_MAX_MO", TAILLE_IMAGE_MAX_MO)))
 
 
 def valider_fichier_media(fichier, media_type):
     """Valide un média AVANT stockage (SEC-003) : extension listée, taille
-    plafonnée, signature binaire cohérente, décodage réel des images.
-    Lève ValidationError — jamais d'exception brute vers le client."""
+    plafonnée (par type — voir taille_max_mo), signature binaire cohérente,
+    décodage réel des images. Lève ValidationError — jamais d'exception
+    brute vers le client."""
     if fichier is None or not getattr(fichier, "name", ""):
         raise ValidationError("Aucun fichier reçu.")
     extension = os.path.splitext(fichier.name)[1].lower()
-    if fichier.size > TAILLE_MEDIA_MAX_MO * 1024 * 1024:
+    if fichier.size > taille_max_mo(media_type) * 1024 * 1024:
         raise ValidationError(
-            f"Fichier trop volumineux (maximum {TAILLE_MEDIA_MAX_MO} Mo)."
+            f"Fichier trop volumineux (maximum {taille_max_mo(media_type)} Mo)."
         )
     if fichier.size == 0:
         raise ValidationError("Fichier vide.")
@@ -120,15 +143,29 @@ def ajouter_media(produit, *, file, media_type="image", position=0, metadata=Non
 
     SEC-003 : le fichier est VALIDÉ (extension + signature + décodage) avant
     tout stockage — un .html/.svg/.php renommé ne passe jamais.
+
+    Feuille de route 2.7 : les métadonnées du client (durée, résolution
+    d'une vidéo) passent par la liste blanche METADONNEES_MEDIA — jamais
+    de clé arbitraire stockée — et taille_octets est recalculée ICI : le
+    client n'a pas son mot sur un chiffre que le back-office pourrait lire.
     """
     media_type = media_type if media_type in ("image", "video") else "image"
     valider_fichier_media(file, media_type)
+    brut = metadata if isinstance(metadata, dict) else {}
+    meta = {
+        cle: val
+        for cle, val in brut.items()
+        if cle in METADONNEES_MEDIA
+        and isinstance(val, (int, float))
+        and not isinstance(val, bool)
+    }
+    meta["taille_octets"] = file.size
     return ProductMedia.objects.create(
         product=produit,
         file=file,
         media_type=media_type,
         position=max(0, int(position)),
-        metadata=metadata or {},
+        metadata=meta,
     )
 
 

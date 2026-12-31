@@ -22,7 +22,7 @@ import {
   modifierBoutique,
   tableauDeBord,
 } from "@/lib/api";
-import type { DonneesBoutique, DonneesProduit } from "@/lib/api";
+import type { DonneesBoutique, DonneesProduit, MetadataVideo } from "@/lib/api";
 
 /** Clés de cache de l'espace vendeur — exportées pour les pages. */
 export const CLE_BOUTIQUE = ["boutique"] as const;
@@ -98,6 +98,8 @@ interface DonneesNouveauProduit {
   donnees: DonneesProduit;
   photos: File[];
   video?: File | null;
+  /** Feuille de route 2.7 : durée/résolution lues par le navigateur. */
+  videoMetadata?: MetadataVideo | null;
 }
 
 /** Création du produit puis upload séquentiel des photos
@@ -106,14 +108,21 @@ interface DonneesNouveauProduit {
 export function useCreerProduit() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ donnees, photos, video }: DonneesNouveauProduit) => {
+    mutationFn: async ({ donnees, photos, video, videoMetadata }: DonneesNouveauProduit) => {
       const produit = await creerProduit(donnees);
       for (let position = 0; position < photos.length; position++) {
         await ajouterMediaProduit(produit.id, photos[position], position);
       }
-      // La vidéo (optionnelle) est uploadée après les photos, à la fin.
+      // La vidéo (optionnelle) est uploadée après les photos, à la fin,
+      // avec ses métadonnées de lecture si le navigateur a su les lire.
       if (video) {
-        await ajouterMediaProduit(produit.id, video, photos.length, "video");
+        await ajouterMediaProduit(
+          produit.id,
+          video,
+          photos.length,
+          "video",
+          videoMetadata ?? undefined,
+        );
       }
       return produit;
     },

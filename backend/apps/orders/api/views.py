@@ -6,6 +6,7 @@ du demandeur, les commandes celles de l'acheteur : aucune route ne
 """
 
 from django.core.exceptions import ValidationError
+from django.http import HttpResponse
 from rest_framework import generics, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -13,7 +14,7 @@ from rest_framework.views import APIView
 
 from apps.catalog.models import Product
 
-from .. import services
+from .. import factures, services
 from ..models import Order
 from ..serializers import (
     CommandeSerializer,
@@ -167,3 +168,55 @@ class CommandeParReferenceView(generics.RetrieveAPIView):
         return Order.objects.filter(buyer=self.request.user).prefetch_related(
             "lignes"
         )
+
+
+class FactureCommandeView(APIView):
+    """GET /api/v1/orders/commandes/reference/<ref>/facture/ — le PDF.
+
+    Niveau 2.6 : facture téléchargeable d'une commande PAYÉE. Accès :
+    l'acheteur, le(s) vendeur(s) des articles commandés, ou un admin —
+    jamais un tiers (une facture expose adresse et téléphone). Le PDF
+    est régénéré à chaque appel depuis les instantanés figés de la
+    commande (RG-01/RG-03) : toujours exact, rien à stocker.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, reference: str):
+        commande = generics.get_object_or_404(Order, reference=reference)
+
+        utilisateur = request.user
+        est_acheteur = commande.buyer_id == utilisateur.pk
+        est_vendeur = commande.lignes.filter(
+            product__store__seller=utilisateur
+        ).exists()
+        if not (est_acheteur or est_vendeur or utilisateur.role == "admin"):
+            return Response(
+                {"detail": "Cette facture ne vous concerne pas."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if commande.statut == Order.Statut.ANNULEE:
+            return Response(
+                {"detail": "Commande annulée — aucune facture n'est émise."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if commande.statut not in factures.STATUTS_FACTURABLES:
+            return Response(
+                {
+                    "detail": (
+                        "La facture sera disponible dès que le paiement "
+                        "sera confirmé (fonds sous séquestre)."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        pdf = factures.generer_facture_pdf(commande)
+        reponse = HttpResponse(
+            pdf, content_type="application/pdf"
+        )
+        reponse["Content-Disposition"] = (
+            f'attachment; filename="facture-{commande.reference}.pdf"'
+        )
+        return reponse

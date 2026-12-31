@@ -29,7 +29,7 @@ import {
   useOuvrirLitige,
   useRepondreLitige,
 } from "@/hooks/useLitige";
-import { urlMedia } from "@/lib/api";
+import { urlMedia, telechargerFacture } from "@/lib/api";
 import type { Litige, PieceLitige } from "@/types";
 import { MOTIFS_LITIGE } from "@/types";
 import { formatDateFR, formatFCFA } from "@/lib/format";
@@ -142,6 +142,9 @@ function ContenuSuivi() {
   const [minuteur, setMinuteur] = useState(0);
   // Lot 10 — formulaire d'ouverture du litige (acheteur, dans les délais).
   const [montrerLitige, setMontrerLitige] = useState(false);
+  // Niveau 2.6 — facture PDF : état de téléchargement + erreur lisible.
+  const [factureEnCours, setFactureEnCours] = useState(false);
+  const [erreurFacture, setErreurFacture] = useState<string | null>(null);
 
   // Décompte local de la fenêtre d'inspection (affichage) : le backend
   // reste la source de vérité (fenetre_restante_secondes), ici on ne
@@ -159,6 +162,21 @@ function ContenuSuivi() {
   // preuves depuis la même page que l'acheteur (transparence CDC §3).
   const estVendeurCommande =
     livraison !== null && livraison.vendeur === profilQ.data?.username;
+
+  // Niveau 2.6 — télécharge la facture ; apiFetch ajoute le JWT et
+  // repart automatiquement sur un refresh si l'access token a expiré.
+  async function telechargerLaFacture() {
+    if (!commande || factureEnCours) return;
+    setFactureEnCours(true);
+    setErreurFacture(null);
+    try {
+      await telechargerFacture(commande.reference);
+    } catch (erreur) {
+      setErreurFacture(messageErreur(erreur));
+    } finally {
+      setFactureEnCours(false);
+    }
+  }
  
 
   if (commandeQ.isPending || profilQ.isPending) {
@@ -248,6 +266,29 @@ function ContenuSuivi() {
           {formatFCFA(commande.total)}
         </span>
       </p>
+
+      {/* Niveau 2.6 — facture PDF dès que la commande est payée (le
+          séquestre est confirmé) ; invisible pour un panier en attente
+          ou une commande annulée, comme côté backend. */}
+      {commande.statut !== "en_attente_paiement" &&
+      commande.statut !== "annulee" ? (
+        <div className="mt-4">
+          <button
+            onClick={telechargerLaFacture}
+            disabled={factureEnCours}
+            className="rounded-lg border border-marine-100 bg-marine-50 px-4 py-2 text-xs font-extrabold text-marine-700 transition hover:bg-marine-100 disabled:opacity-60"
+          >
+            {factureEnCours
+              ? "Préparation du PDF…"
+              : "Télécharger la facture (PDF)"}
+          </button>
+          {erreurFacture ? (
+            <div className="mt-3">
+              <BanniereErreur message={erreurFacture} />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Bande paiement si la commande n'est pas encore payée */}
       {commande.statut === "en_attente_paiement" ? (

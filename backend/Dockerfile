@@ -12,8 +12,9 @@ WORKDIR /app
 # défaut (config.settings) charge les réglages de DÉVELOPPEMENT (DEBUG=True).
 ENV DJANGO_SETTINGS_MODULE=config.settings.prod
 
-# psycopg[binary] et Pillow fournissent des wheels pré-compilées :
-# aucun compilateur nécessaire, build rapide et léger
+# psycopg[binary], Pillow et reportlab fournissent des wheels
+# pré-compilées : aucun compilateur ni paquet système nécessaire,
+# build rapide et léger (Niveau 2.6 : factures PDF sans dépendance native).
 COPY requirements/base.txt requirements/
 RUN pip install --no-cache-dir -r requirements/base.txt
 

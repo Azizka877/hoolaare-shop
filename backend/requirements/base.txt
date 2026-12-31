@@ -13,3 +13,6 @@ gunicorn>=23.0
 whitenoise>=6.8
 django-storages[s3]>=1.14
 redis>=5.0
+# Niveau 2.6 — factures PDF : ReportLab est un wheel pur Python (aucune
+# bibliothèque native requise — Windows, CI GitHub et Docker slim OK).
+reportlab>=4

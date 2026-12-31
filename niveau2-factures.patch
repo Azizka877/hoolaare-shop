@@ -1,0 +1,795 @@
+diff --git a/backend/Dockerfile b/backend/Dockerfile
+index 6ba263e..5b3d551 100644
+--- a/backend/Dockerfile
++++ b/backend/Dockerfile
+@@ -12,8 +12,9 @@ WORKDIR /app
+ # défaut (config.settings) charge les réglages de DÉVELOPPEMENT (DEBUG=True).
+ ENV DJANGO_SETTINGS_MODULE=config.settings.prod
+ 
+-# psycopg[binary] et Pillow fournissent des wheels pré-compilées :
+-# aucun compilateur nécessaire, build rapide et léger
++# psycopg[binary], Pillow et reportlab fournissent des wheels
++# pré-compilées : aucun compilateur ni paquet système nécessaire,
++# build rapide et léger (Niveau 2.6 : factures PDF sans dépendance native).
+ COPY requirements/base.txt requirements/
+ RUN pip install --no-cache-dir -r requirements/base.txt
+ 
+diff --git a/backend/apps/orders/api/urls.py b/backend/apps/orders/api/urls.py
+index 23658a0..7ae5383 100644
+--- a/backend/apps/orders/api/urls.py
++++ b/backend/apps/orders/api/urls.py
+@@ -29,4 +29,9 @@ urlpatterns = [
+         views.CommandeParReferenceView.as_view(),
+         name="commande-par-reference",
+     ),
++    path(
++        "commandes/reference/<str:reference>/facture/",
++        views.FactureCommandeView.as_view(),
++        name="commande-facture",
++    ),
+ ]
+diff --git a/backend/apps/orders/api/views.py b/backend/apps/orders/api/views.py
+index 36c113b..f43a67f 100644
+--- a/backend/apps/orders/api/views.py
++++ b/backend/apps/orders/api/views.py
+@@ -6,6 +6,7 @@ du demandeur, les commandes celles de l'acheteur : aucune route ne
+ """
+ 
+ from django.core.exceptions import ValidationError
++from django.http import HttpResponse
+ from rest_framework import generics, status
+ from rest_framework.permissions import IsAuthenticated
+ from rest_framework.response import Response
+@@ -13,7 +14,7 @@ from rest_framework.views import APIView
+ 
+ from apps.catalog.models import Product
+ 
+-from .. import services
++from .. import factures, services
+ from ..models import Order
+ from ..serializers import (
+     CommandeSerializer,
+@@ -167,3 +168,55 @@ class CommandeParReferenceView(generics.RetrieveAPIView):
+         return Order.objects.filter(buyer=self.request.user).prefetch_related(
+             "lignes"
+         )
++
++
++class FactureCommandeView(APIView):
++    """GET /api/v1/orders/commandes/reference/<ref>/facture/ — le PDF.
++
++    Niveau 2.6 : facture téléchargeable d'une commande PAYÉE. Accès :
++    l'acheteur, le(s) vendeur(s) des articles commandés, ou un admin —
++    jamais un tiers (une facture expose adresse et téléphone). Le PDF
++    est régénéré à chaque appel depuis les instantanés figés de la
++    commande (RG-01/RG-03) : toujours exact, rien à stocker.
++    """
++
++    permission_classes = [IsAuthenticated]
++
++    def get(self, request, reference: str):
++        commande = generics.get_object_or_404(Order, reference=reference)
++
++        utilisateur = request.user
++        est_acheteur = commande.buyer_id == utilisateur.pk
++        est_vendeur = commande.lignes.filter(
++            product__store__seller=utilisateur
++        ).exists()
++        if not (est_acheteur or est_vendeur or utilisateur.role == "admin"):
++            return Response(
++                {"detail": "Cette facture ne vous concerne pas."},
++                status=status.HTTP_403_FORBIDDEN,
++            )
++
++        if commande.statut == Order.Statut.ANNULEE:
++            return Response(
++                {"detail": "Commande annulée — aucune facture n'est émise."},
++                status=status.HTTP_400_BAD_REQUEST,
++            )
++        if commande.statut not in factures.STATUTS_FACTURABLES:
++            return Response(
++                {
++                    "detail": (
++                        "La facture sera disponible dès que le paiement "
++                        "sera confirmé (fonds sous séquestre)."
++                    )
++                },
++                status=status.HTTP_400_BAD_REQUEST,
++            )
++
++        pdf = factures.generer_facture_pdf(commande)
++        reponse = HttpResponse(
++            pdf, content_type="application/pdf"
++        )
++        reponse["Content-Disposition"] = (
++            f'attachment; filename="facture-{commande.reference}.pdf"'
++        )
++        return reponse
+diff --git a/backend/apps/orders/factures.py b/backend/apps/orders/factures.py
+new file mode 100644
+index 0000000..f624652
+--- /dev/null
++++ b/backend/apps/orders/factures.py
+@@ -0,0 +1,398 @@
++# -*- coding: utf-8 -*-
++"""Factures PDF des commandes (Niveau 2.6 — CDC « Factures et reçus »).
++
++Pourquoi ReportLab plutôt que WeasyPrint : c'est un wheel PUR PYTHON —
++il fonctionne partout sans bibliothèque native (Windows du développeur,
++CI GitHub sans couche apt, image Docker slim de Northflank). Le gabarit
++reproduit l'identité de marque : sarcelle/marine, tableau de lignes,
++blocs acheteur/vendeur/paiement, mentions de séquestre.
++
++Principes :
++  - la facture est générée À LA DEMANDE (rien à stocker, rien à purger)
++    mais son NUMÉRO est déterministe et stable :
++    FACT-<année>-<id commande sur 5 chiffres> — deux téléchargements de
++    la même commande donnent la même facture ;
++  - elle n'existe que pour une commande PAYÉE (séquestre confirmé) —
++    ni en attente de paiement, ni annulée ;
++  - tout texte issu de saisies utilisateur est échappé avant rendu :
++    les Paragraph de ReportLab interprètent <b>/<i>/<font>, du HTML cru
++    serait donc exécuté comme balise — html.escape neutralise tout ;
++  - le PDF n'embarque aucun secret : produits, montants, parties, canal
++    de paiement — un reçu commercial, pas une page d'admin.
++"""
++
++import html
++from io import BytesIO
++
++from reportlab.lib import colors
++from reportlab.lib.pagesizes import A4
++from reportlab.lib.styles import ParagraphStyle
++from reportlab.lib.units import mm
++from reportlab.platypus import (
++    Paragraph,
++    SimpleDocTemplate,
++    Spacer,
++    Table,
++    TableStyle,
++)
++
++from .models import Order
++
++# Statuts pour lesquels la facture a un sens : le paiement est confirmé
++# (fonds sous séquestre) ou le parcours a déjà avancé. Un panier non
++# payé n'est pas un achat ; une annulation n'a rien à facturer.
++STATUTS_FACTURABLES = frozenset(
++    {
++        Order.Statut.PAYEE,
++        Order.Statut.ACCEPTEE,
++        Order.Statut.EN_PREPARATION,
++        Order.Statut.EXPEDIEE,
++        Order.Statut.LIVREE,
++        Order.Statut.TERMINEE,
++        Order.Statut.EN_LITIGE,
++        Order.Statut.RETOURNEE,
++    }
++)
++
++# Palette de marque (identique au front : globals.css).
++SARCELLE = colors.HexColor("#0e7c7b")
++MARINE = colors.HexColor("#122339")
++GRIS = colors.HexColor("#64748b")
++BORDURE = colors.HexColor("#e2e8f0")
++FOND_GRIS = colors.HexColor("#f2f5f9")
++
++
++def numero_facture(commande: Order) -> str:
++    """Numéro unique et stable : FACT-<année>-<id sur 5 chiffres>."""
++    return f"FACT-{commande.created_at:%Y}-{commande.pk:05d}"
++
++
++def _fcfa(montant) -> str:
++    """Format monétaire « 250 000 FCFA » (séparateur espace)."""
++    entier = f"{int(montant):,}".replace(",", " ")
++    return f"{entier} FCFA"
++
++
++def _paiement_confirme(commande: Order):
++    """Le paiement retenu sur la facture : le dernier CONFIRMÉ (le
++    séquestre), pas les tentatives échouées ou annulées."""
++    return (
++        commande.paiements.filter(statut="confirmee")
++        .order_by("-created_at")
++        .first()
++    )
++
++
++def _echapper(texte: str) -> str:
++    """Neutralise le HTML avant Paragraph (anti-injection de balises)."""
++    return html.escape(str(texte or ""), quote=False)
++
++
++def _parties(commande: Order) -> dict:
++    """Lignes enrichies et boutiques concernées (nom + vendeur)."""
++    lignes = list(
++        commande.lignes.select_related(
++            "product", "product__store", "product__store__seller"
++        )
++    )
++    boutiques = {}
++    for ligne in lignes:
++        boutique = ligne.product.store
++        boutiques.setdefault(boutique.slug, boutique)
++    return {
++        "lignes": lignes,
++        "boutiques": list(boutiques.values()),
++    }
++
++
++def donnees_facture(commande: Order) -> dict:
++    """Les données lisibles de la facture — source unique du gabarit et
++    cible directe des tests (référence, lignes, parties, paiement)."""
++    parties = _parties(commande)
++    paiement = _paiement_confirme(commande)
++    return {
++        "numero": numero_facture(commande),
++        "reference": commande.reference,
++        "date": commande.created_at,
++        "statut": commande.get_statut_display(),
++        "acheteur": {
++            "username": commande.buyer.username,
++            "telephone": commande.telephone,
++            "adresse": commande.adresse,
++        },
++        "boutiques": [
++            f"{boutique.name} — {boutique.seller.username}"
++            for boutique in parties["boutiques"]
++        ],
++        "lignes": [
++            {
++                "titre": ligne.titre,
++                "variante": ligne.variante_nom,
++                "boutique": ligne.product.store.name,
++                "quantite": int(ligne.quantite),
++                "prix_unitaire": ligne.prix_unitaire,
++                "montant": ligne.prix_unitaire * ligne.quantite,
++            }
++            for ligne in parties["lignes"]
++        ],
++        "remise": (
++            {
++                "code": commande.coupon.code if commande.coupon else "coupon",
++                "montant": commande.remise,
++            }
++            if commande.remise and commande.remise > 0
++            else None
++        ),
++        "total": commande.total,
++        "paiement": (
++            {
++                "reference": paiement.reference,
++                "canal": paiement.get_canal_display(),
++                "mode": paiement.get_mode_display(),
++                "date": paiement.created_at,
++            }
++            if paiement
++            else None
++        ),
++    }
++
++
++def _carte(titre: str, contenu: str, styles: dict) -> list:
++    """Une carte d'information : petit titre sarcelle + corps."""
++    return [
++        Paragraph(titre, styles["carte_titre"]),
++        Spacer(1, 1.5 * mm),
++        Paragraph(contenu, styles["carte"]),
++    ]
++
++
++def generer_facture_pdf(commande: Order) -> bytes:
++    """Construit le PDF (ReportLab) et retourne les octets — prêt pour
++    une HttpResponse application/pdf."""
++    donnees = donnees_facture(commande)
++
++    styles = {
++        "marque": ParagraphStyle(
++            "marque", fontName="Helvetica-Bold", fontSize=10, textColor=MARINE
++        ),
++        "titre": ParagraphStyle(
++            "titre",
++            fontName="Helvetica-Bold",
++            fontSize=18,
++            leading=22,
++            textColor=SARCELLE,
++            spaceBefore=2,
++            spaceAfter=4,
++        ),
++        "meta": ParagraphStyle(
++            "meta", fontName="Helvetica", fontSize=8.5, textColor=GRIS, leading=11
++        ),
++        "carte_titre": ParagraphStyle(
++            "carte_titre",
++            fontName="Helvetica-Bold",
++            fontSize=7.5,
++            textColor=SARCELLE,
++        ),
++        "carte": ParagraphStyle(
++            "carte", fontName="Helvetica", fontSize=8, leading=11
++        ),
++        "ligne": ParagraphStyle(
++            "ligne", fontName="Helvetica", fontSize=8.5, leading=11
++        ),
++        "mention": ParagraphStyle(
++            "mention",
++            fontName="Helvetica",
++            fontSize=8,
++            leading=11.5,
++            textColor=MARINE,
++        ),
++    }
++
++    def pied_de_page(canvas, _document):
++        canvas.saveState()
++        canvas.setFont("Helvetica", 7.5)
++        canvas.setFillColor(GRIS)
++        canvas.drawCentredString(
++            A4[0] / 2,
++            10 * mm,
++            "Hoolaare Shop — paiement sous séquestre : les fonds ne sont "
++            "versés au vendeur qu'après validation de l'acheteur",
++        )
++        canvas.restoreState()
++
++    paiement = donnees["paiement"]
++    paiement_txt = (
++        f"<b>{_echapper(paiement['reference'])}</b> — "
++        f"{_echapper(paiement['canal'])} "
++        f"(PayDunya {_echapper(paiement['mode'].lower())}), "
++        f"le {paiement['date']:%d/%m/%Y à %H:%M} UTC<br/>"
++        "Fonds protégés sous séquestre (RG-02)."
++        if paiement
++        else "Paiement confirmé (séquestre)."
++    )
++    acheteur = donnees["acheteur"]
++    adresse_html = _echapper(acheteur["adresse"]).replace("\n", "<br/>")
++
++    tampon = BytesIO()
++    document = SimpleDocTemplate(
++        tampon,
++        pagesize=A4,
++        topMargin=14 * mm,
++        bottomMargin=20 * mm,
++        leftMargin=14 * mm,
++        rightMargin=14 * mm,
++        title=donnees["numero"],
++        author="Hoolaare Shop",
++        subject=f"Facture commande {commande.reference}",
++    )
++
++    histoire = [
++        Paragraph(
++            "Hoolaare Shop — le marché qui rapproche acheteurs et vendeurs",
++            styles["marque"],
++        ),
++        Paragraph("Facture " + donnees["numero"], styles["titre"]),
++        Paragraph(
++            f"Émise pour la commande <b>{_echapper(commande.reference)}</b>"
++            f" · passée le {commande.created_at:%d/%m/%Y à %H:%M} UTC"
++            f" · statut : {_echapper(donnees['statut'])}",
++            styles["meta"],
++        ),
++        Spacer(1, 4 * mm),
++        Table(
++            [
++                [
++                    _carte(
++                        "ACHETEUR",
++                        f"{_echapper(acheteur['username'])}<br/>"
++                        f"Téléphone de contact : {_echapper(acheteur['telephone'])}"
++                        f"<br/>Livraison : {adresse_html}",
++                        styles,
++                    ),
++                    _carte(
++                        "VENDEUR(S)",
++                        "<br/>".join(_echapper(b) for b in donnees["boutiques"])
++                        or "—",
++                        styles,
++                    ),
++                    _carte("PAIEMENT", paiement_txt, styles),
++                ]
++            ],
++            colWidths=[62 * mm, 60 * mm, 64 * mm],
++        ),
++        Spacer(1, 4 * mm),
++    ]
++    histoire[-2].setStyle(
++        TableStyle(
++            [
++                ("BOX", (0, 0), (-1, -1), 0.75, BORDURE),
++                ("INNERGRID", (0, 0), (-1, -1), 0.75, BORDURE),
++                ("VALIGN", (0, 0), (-1, -1), "TOP"),
++                ("TOPPADDING", (0, 0), (-1, -1), 5),
++                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
++                ("LEFTPADDING", (0, 0), (-1, -1), 6),
++                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
++            ]
++        )
++    )
++
++    # Tableau des lignes : entête marine, colonnes numériques alignées à
++    # droite, boutique en sous-libellé gris sous chaque article.
++    entete = ["Article", "Qté", "Prix unitaire", "Montant"]
++    corps = [[*entete]]
++    for ligne in donnees["lignes"]:
++        variante = (
++            " — " + _echapper(ligne["variante"]) if ligne["variante"] else ""
++        )
++        corps.append(
++            [
++                Paragraph(
++                    _echapper(ligne["titre"]) + variante
++                    + "<br/><font size=7 color='#64748b'>"
++                    + _echapper(ligne["boutique"])
++                    + "</font>",
++                    styles["ligne"],
++                ),
++                str(ligne["quantite"]),
++                _fcfa(ligne["prix_unitaire"]),
++                _fcfa(ligne["montant"]),
++            ]
++        )
++    if donnees["remise"]:
++        sous_total_catalogue = donnees["total"] + donnees["remise"]["montant"]
++        corps.append(["Sous-total catalogue", "", "", _fcfa(sous_total_catalogue)])
++        corps.append(
++            [
++                f"Remise coupon {_echapper(donnees['remise']['code'])}"
++                " (déjà déduite)",
++                "",
++                "",
++                "- " + _fcfa(donnees["remise"]["montant"]),
++            ]
++        )
++    corps.append(
++        ["Total payé (séquestre)", "", "", _fcfa(donnees["total"])]
++    )
++
++    tableau = Table(
++        corps,
++        colWidths=[86 * mm, 14 * mm, 40 * mm, 46 * mm],
++        repeatRows=1,
++    )
++    derniere = len(corps) - 1
++    style_tableau = [
++        ("BACKGROUND", (0, 0), (-1, 0), MARINE),
++        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
++        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
++        ("FONTSIZE", (0, 0), (-1, 0), 8.5),
++        ("FONTNAME", (0, derniere), (-1, derniere), "Helvetica-Bold"),
++        ("TEXTCOLOR", (0, derniere), (-1, derniere), SARCELLE),
++        ("LINEABOVE", (0, derniere), (-1, derniere), 1.5, SARCELLE),
++        ("ALIGN", (1, 1), (-1, -1), "RIGHT"),
++        ("VALIGN", (0, 0), (-1, -1), "TOP"),
++        ("TOPPADDING", (0, 0), (-1, -1), 5),
++        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
++        ("LEFTPADDING", (0, 0), (-1, -1), 6),
++        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
++        ("LINEBELOW", (0, 1), (-1, -2), 0.5, BORDURE),
++    ]
++    if donnees["remise"]:
++        style_tableau += [
++            ("FONTSIZE", (0, derniere - 2), (-1, derniere - 2), 8),
++            ("FONTSIZE", (0, derniere - 1), (-1, derniere - 1), 8),
++            ("TEXTCOLOR", (0, derniere - 1), (-1, derniere - 1), GRIS),
++        ]
++    tableau.setStyle(TableStyle(style_tableau))
++    histoire.append(tableau)
++    histoire.append(Spacer(1, 5 * mm))
++
++    mention = Table(
++        [
++            [
++                Paragraph(
++                    "Document généré automatiquement par Hoolaare Shop — "
++                    "valable comme reçu d'achat. Les fonds ne sont versés au "
++                    "vendeur qu'après la validation de la livraison par "
++                    "l'acheteur (fenêtre d'inspection) ou à l'issue de la "
++                    "résolution d'un éventuel litige (RG-04, RG-05).",
++                    styles["mention"],
++                )
++            ]
++        ],
++        colWidths=[186 * mm],
++    )
++    mention.setStyle(
++        TableStyle(
++            [
++                ("BACKGROUND", (0, 0), (-1, -1), FOND_GRIS),
++                ("TOPPADDING", (0, 0), (-1, -1), 7),
++                ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
++                ("LEFTPADDING", (0, 0), (-1, -1), 8),
++                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
++            ]
++        )
++    )
++    histoire.append(mention)
++
++    document.build(histoire, onFirstPage=pied_de_page, onLaterPages=pied_de_page)
++    return tampon.getvalue()
+diff --git a/backend/apps/orders/test_factures.py b/backend/apps/orders/test_factures.py
+new file mode 100644
+index 0000000..eb97d71
+--- /dev/null
++++ b/backend/apps/orders/test_factures.py
+@@ -0,0 +1,145 @@
++# -*- coding: utf-8 -*-
++"""Niveau 2.6 — factures PDF : accès, règles métier, contenu du PDF.
++
++Chemin réel testé : commande payée (séquestre confirmé) → GET facture →
++PDF avec numéro stable ; refus pour un tiers, une commande non payée ou
++annulée ; l'acheteur, le vendeur et l'admin sont les seuls admis.
++"""
++
++from django.urls import reverse
++from rest_framework.test import APITestCase
++
++from apps.core.aides_tests import (
++    ADRESSE_TEST,
++    TELEPHONE_TEST,
++    creer_boutique_verifiee,
++    creer_compte,
++    creer_commande_payee,
++    creer_produit_publie,
++)
++from apps.orders.factures import (
++    donnees_facture,
++    generer_facture_pdf,
++    numero_facture,
++)
++from apps.orders.models import Order
++from apps.orders.services import ajouter_article, passer_commande
++
++
++class FactureBaseTest(APITestCase):
++    """Base commune : un vendeur, un acheteur, une commande payée."""
++
++    def setUp(self):
++        self.vendeur = creer_compte("vendeur_daral", role="vendeur")
++        self.boutique = creer_boutique_verifiee(self.vendeur)
++        self.produit = creer_produit_publie(
++            self.boutique, titre="Boubou brodé Bazin"
++        )
++        self.acheteur = creer_compte("acheteur_aziz")
++        self.commande = creer_commande_payee(self.acheteur, self.produit)
++
++    def url_facture(self):
++        return reverse("commande-facture", args=[self.commande.reference])
++
++
++class FactureAccesTest(FactureBaseTest):
++    """Qui peut télécharger la facture, et quand elle existe."""
++
++    def test_401_sans_authentification(self):
++        reponse = self.client.get(self.url_facture())
++        self.assertEqual(reponse.status_code, 401)
++
++    def test_403_pour_un_tiers(self):
++        tiers = creer_compte("tiers")
++        self.client.force_authenticate(user=tiers)
++        reponse = self.client.get(self.url_facture())
++        self.assertEqual(reponse.status_code, 403)
++
++    def test_200_acheteur_recoit_un_pdf(self):
++        self.client.force_authenticate(user=self.acheteur)
++        reponse = self.client.get(self.url_facture())
++        self.assertEqual(reponse.status_code, 200)
++        self.assertEqual(reponse["Content-Type"], "application/pdf")
++        self.assertIn(
++            f"facture-{self.commande.reference}.pdf",
++            reponse["Content-Disposition"],
++        )
++        self.assertTrue(reponse.content.startswith(b"%PDF"))
++
++    def test_200_vendeur_des_lignes(self):
++        self.client.force_authenticate(user=self.vendeur)
++        reponse = self.client.get(self.url_facture())
++        self.assertEqual(reponse.status_code, 200)
++
++    def test_200_admin(self):
++        admin = creer_compte("admin_plateforme", role="admin")
++        self.client.force_authenticate(user=admin)
++        reponse = self.client.get(self.url_facture())
++        self.assertEqual(reponse.status_code, 200)
++
++    def test_400_tant_que_non_payee(self):
++        produit = creer_produit_publie(self.boutique, titre="Collier perles")
++        ajouter_article(self.acheteur, produit, 1)
++        commande_brouillon = passer_commande(
++            self.acheteur, adresse=ADRESSE_TEST, telephone=TELEPHONE_TEST
++        )
++        self.assertEqual(
++            commande_brouillon.statut, Order.Statut.EN_ATTENTE_PAIEMENT
++        )
++        self.client.force_authenticate(user=self.acheteur)
++        reponse = self.client.get(
++            reverse("commande-facture", args=[commande_brouillon.reference])
++        )
++        self.assertEqual(reponse.status_code, 400)
++        self.assertIn("paiement", reponse.json()["detail"])
++
++    def test_400_commande_annulee(self):
++        self.commande.statut = Order.Statut.ANNULEE
++        self.commande.save(update_fields=["statut"])
++        self.client.force_authenticate(user=self.acheteur)
++        reponse = self.client.get(self.url_facture())
++        self.assertEqual(reponse.status_code, 400)
++        self.assertIn("annulée", reponse.json()["detail"])
++
++
++class FactureContenuTest(FactureBaseTest):
++    """Le numéro est stable et le PDF porte les données de la commande."""
++
++    def test_numero_stable_et_formate(self):
++        attendu = f"FACT-{self.commande.created_at:%Y}-{self.commande.pk:05d}"
++        self.assertEqual(numero_facture(self.commande), attendu)
++
++    def test_le_pdf_est_reproductible(self):
++        premier = generer_facture_pdf(self.commande)
++        second = generer_facture_pdf(self.commande)
++        # ReportLab horodate les métadonnées internes : on vérifie que
++        # les deux rendus ont la même taille et la même signature PDF.
++        self.assertEqual(len(premier), len(second))
++        self.assertTrue(premier.startswith(b"%PDF"))
++
++    def test_les_donnees_portent_les_cles(self):
++        donnees = donnees_facture(self.commande)
++        self.assertEqual(donnees["numero"], numero_facture(self.commande))
++        self.assertEqual(donnees["reference"], self.commande.reference)
++        titres = [ligne["titre"] for ligne in donnees["lignes"]]
++        self.assertIn("Boubou brodé Bazin", titres)
++        self.assertIn("Daral Bi", donnees["boutiques"][0])
++        self.assertEqual(donnees["acheteur"]["username"], self.acheteur.username)
++        self.assertIsNotNone(donnees["paiement"])
++        self.assertTrue(donnees["paiement"]["reference"].startswith("PAY-"))
++
++    def test_titre_hostile_ne_casse_pas_le_rendu(self):
++        """Anti-injection : un titre avec balises est échappé avant
++        rendu — le PDF est produit sans exception ni balise exécutée."""
++        produit_hostile = creer_produit_publie(
++            self.boutique, titre='<script>alert("x")</script>'
++        )
++        ajouter_article(self.acheteur, produit_hostile, 1)
++        commande_hostile = passer_commande(
++            self.acheteur, adresse=ADRESSE_TEST, telephone=TELEPHONE_TEST
++        )
++        donnees = donnees_facture(commande_hostile)
++        titre_renseigne = [l for l in donnees["lignes"] if "script" in l["titre"]]
++        self.assertTrue(titre_renseigne)  # la donnée brute reste tracée
++        pdf = generer_facture_pdf(commande_hostile)
++        self.assertTrue(pdf.startswith(b"%PDF"))
+diff --git a/backend/requirements/base.txt b/backend/requirements/base.txt
+index 55da8c2..9cfd98a 100644
+--- a/backend/requirements/base.txt
++++ b/backend/requirements/base.txt
+@@ -12,4 +12,7 @@ drf-spectacular>=0.27
+ gunicorn>=23.0
+ whitenoise>=6.8
+ django-storages[s3]>=1.14
+-redis>=5.0
+\ No newline at end of file
++redis>=5.0
++# Niveau 2.6 — factures PDF : ReportLab est un wheel pur Python (aucune
++# bibliothèque native requise — Windows, CI GitHub et Docker slim OK).
++reportlab>=4
+\ No newline at end of file
+diff --git a/frontend/src/app/commandes/[reference]/page.tsx b/frontend/src/app/commandes/[reference]/page.tsx
+index a0e694e..a1d4a21 100644
+--- a/frontend/src/app/commandes/[reference]/page.tsx
++++ b/frontend/src/app/commandes/[reference]/page.tsx
+@@ -29,7 +29,7 @@ import {
+   useOuvrirLitige,
+   useRepondreLitige,
+ } from "@/hooks/useLitige";
+-import { urlMedia } from "@/lib/api";
++import { urlMedia, telechargerFacture } from "@/lib/api";
+ import type { Litige, PieceLitige } from "@/types";
+ import { MOTIFS_LITIGE } from "@/types";
+ import { formatDateFR, formatFCFA } from "@/lib/format";
+@@ -142,6 +142,9 @@ function ContenuSuivi() {
+   const [minuteur, setMinuteur] = useState(0);
+   // Lot 10 — formulaire d'ouverture du litige (acheteur, dans les délais).
+   const [montrerLitige, setMontrerLitige] = useState(false);
++  // Niveau 2.6 — facture PDF : état de téléchargement + erreur lisible.
++  const [factureEnCours, setFactureEnCours] = useState(false);
++  const [erreurFacture, setErreurFacture] = useState<string | null>(null);
+ 
+   // Décompte local de la fenêtre d'inspection (affichage) : le backend
+   // reste la source de vérité (fenetre_restante_secondes), ici on ne
+@@ -159,6 +162,21 @@ function ContenuSuivi() {
+   // preuves depuis la même page que l'acheteur (transparence CDC §3).
+   const estVendeurCommande =
+     livraison !== null && livraison.vendeur === profilQ.data?.username;
++
++  // Niveau 2.6 — télécharge la facture ; apiFetch ajoute le JWT et
++  // repart automatiquement sur un refresh si l'access token a expiré.
++  async function telechargerLaFacture() {
++    if (!commande || factureEnCours) return;
++    setFactureEnCours(true);
++    setErreurFacture(null);
++    try {
++      await telechargerFacture(commande.reference);
++    } catch (erreur) {
++      setErreurFacture(messageErreur(erreur));
++    } finally {
++      setFactureEnCours(false);
++    }
++  }
+  
+ 
+   if (commandeQ.isPending || profilQ.isPending) {
+@@ -249,6 +267,29 @@ function ContenuSuivi() {
+         </span>
+       </p>
+ 
++      {/* Niveau 2.6 — facture PDF dès que la commande est payée (le
++          séquestre est confirmé) ; invisible pour un panier en attente
++          ou une commande annulée, comme côté backend. */}
++      {commande.statut !== "en_attente_paiement" &&
++      commande.statut !== "annulee" ? (
++        <div className="mt-4">
++          <button
++            onClick={telechargerLaFacture}
++            disabled={factureEnCours}
++            className="rounded-lg border border-marine-100 bg-marine-50 px-4 py-2 text-xs font-extrabold text-marine-700 transition hover:bg-marine-100 disabled:opacity-60"
++          >
++            {factureEnCours
++              ? "Préparation du PDF…"
++              : "Télécharger la facture (PDF)"}
++          </button>
++          {erreurFacture ? (
++            <div className="mt-3">
++              <BanniereErreur message={erreurFacture} />
++            </div>
++          ) : null}
++        </div>
++      ) : null}
++
+       {/* Bande paiement si la commande n'est pas encore payée */}
+       {commande.statut === "en_attente_paiement" ? (
+         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-marine-100 bg-marine-50 px-5 py-4">
+diff --git a/frontend/src/lib/api.ts b/frontend/src/lib/api.ts
+index 74eb9b3..9341fcd 100644
+--- a/frontend/src/lib/api.ts
++++ b/frontend/src/lib/api.ts
+@@ -572,6 +572,38 @@ export async function commandeParReference(
+   );
+ }
+ 
++/** Niveau 2.6 — télécharge la facture PDF d'une commande payée et
++ * déclenche l'enregistrement dans le navigateur. On passe par apiFetch
++ * (JWT + refresh automatique) : une facture est un binaire, pas du
++ * JSON, et le lien direct sans en-tête Authorization serait refusé. */
++export async function telechargerFacture(reference: string): Promise<void> {
++  const reponse = await apiFetch(
++    "/orders/commandes/reference/" +
++      encodeURIComponent(reference) +
++      "/facture/",
++  );
++  if (!reponse.ok) {
++    let detail = "Erreur " + reponse.status;
++    try {
++      const corps = await reponse.json();
++      if (typeof corps.detail === "string") detail = corps.detail;
++    } catch {
++      // corps non JSON — on garde le message générique
++    }
++    throw new ErreurApi(reponse.status, detail);
++  }
++  const blob = await reponse.blob();
++  const url = URL.createObjectURL(blob);
++  const lien = document.createElement("a");
++  lien.href = url;
++  lien.download = "facture-" + reference + ".pdf";
++  document.body.appendChild(lien);
++  lien.click();
++  lien.remove();
++  // Le navigateur a copié le blob : on libère la mémoire après coup.
++  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
++}
++
+ /** Crée (ou reprend) le paiement d'une commande ; montant relu côté backend.
+  * En mode simulation l'URL est interne, sinon c'est la page PayDunya. */
+ export async function initierPaiement(

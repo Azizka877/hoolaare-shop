@@ -4,10 +4,52 @@
 import { FormEvent, useRef, useState } from "react";
 import { useCategories, useCreerProduit } from "@/hooks/useVendeur";
 import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
+import type { MetadataVideo } from "@/lib/api";
 
 
 const CLASSE_CHAMP =
   "w-full rounded-xl border border-bordure bg-white px-4 py-2.5 text-sm text-marine-900 transition placeholder:text-texte-doux/60 focus:border-sarcelle-600 focus:outline-none focus:ring-4 focus:ring-sarcelle-600/15";
+
+function formaterDuree(secondes: number): string {
+  const s = Math.round(secondes);
+  if (s >= 60) {
+    return Math.floor(s / 60) + " min " + (s % 60 > 0 ? String(s % 60) + " s" : "").trim();
+  }
+  return s + " s";
+}
+
+/** Feuille de route 2.7 : capte durée + résolution de la vidéo choisie
+ * via l'URL objet du navigateur (aucun envoi réseau, gratuit et local).
+ * Le backend n'a pas ffprobe : ces métadonnées d'aperçu viennent du
+ * client et sont filtrées par sa liste blanche. Échec silencieux =
+ * pas de métadonnées — l'upload reste parfaitement valide. */
+async function lireMetadonneesVideo(fichier: File): Promise<MetadataVideo> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(fichier);
+    const video = document.createElement("video");
+    const terminer = (meta: MetadataVideo) => {
+      clearTimeout(minuteur);
+      URL.revokeObjectURL(url);
+      resolve(meta);
+    };
+    // Un fichier corrompu peut ne jamais déclencher loadedmetadata :
+    // on rend la main après 3 s plutôt que de bloquer le vendeur.
+    const minuteur = setTimeout(() => terminer({}), 3_000);
+    video.preload = "metadata";
+    video.muted = true;
+    video.onloadedmetadata = () => {
+      terminer({
+        duree_s: Number.isFinite(video.duration)
+          ? Math.round(video.duration * 10) / 10
+          : undefined,
+        largeur: video.videoWidth || undefined,
+        hauteur: video.videoHeight || undefined,
+      });
+    };
+    video.onerror = () => terminer({});
+    video.src = url;
+  });
+}
 
 export default function FormulaireProduit() {
   const categoriesQ = useCategories();
@@ -25,6 +67,7 @@ export default function FormulaireProduit() {
   const [motsCles, setMotsCles] = useState("");
   const [photos, setPhotos] = useState<File[]>([]);
   const [video, setVideo] = useState<File | null>(null);
+  const [metaVideo, setMetaVideo] = useState<MetadataVideo | null>(null);
   // Ventes flash (feuille de route Niveau 2).
   const [promoOuverte, setPromoOuverte] = useState(false);
   const [prixPromo, setPrixPromo] = useState("");
@@ -66,6 +109,7 @@ export default function FormulaireProduit() {
         },
         photos,
         video,
+        videoMetadata: metaVideo,
       },
       {
         onSuccess: () => {
@@ -78,6 +122,7 @@ export default function FormulaireProduit() {
           setStatut("publie");
           setPhotos([]);
           setVideo(null);
+          setMetaVideo(null);
           setPromoOuverte(false);
           setPrixPromo("");
           setDureePromo("24");
@@ -319,11 +364,16 @@ export default function FormulaireProduit() {
             const fichier = e.target.files?.[0] ?? null;
             if (fichier && fichier.size > 50 * 1024 * 1024) {
               setVideo(null);
+              setMetaVideo(null);
               e.target.value = "";
               alert("Vidéo trop lourde : maximum 50 Mo (30–60 s recommandé).");
               return;
             }
             setVideo(fichier);
+            setMetaVideo(null);
+            if (fichier) {
+              void lireMetadonneesVideo(fichier).then(setMetaVideo);
+            }
           }}
         />
         <span className="mt-1 block text-xs text-texte-doux">
@@ -333,6 +383,19 @@ export default function FormulaireProduit() {
         {video ? (
           <span className="mt-1 block text-xs font-bold text-sarcelle-700">
             Vidéo sélectionnée : {video.name}
+            {metaVideo?.duree_s
+              ? " — " + formaterDuree(metaVideo.duree_s) +
+                (metaVideo.largeur && metaVideo.hauteur
+                  ? " · " + metaVideo.largeur + "×" + metaVideo.hauteur
+                  : "")
+              : ""}
+          </span>
+        ) : null}
+        {/* Vidéos courtes de présentation (feuille de route 2.7) : au-delà
+            de 90 s on avertit sans bloquer — le vendeur reste libre. */}
+        {metaVideo?.duree_s && metaVideo.duree_s > 90 ? (
+          <span className="mt-1 block text-xs font-semibold text-amber-600">
+            Vidéo longue : 30–60 s convertissent mieux les visiteurs.
           </span>
         ) : null}
       </label>

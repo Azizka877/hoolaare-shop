@@ -19,6 +19,14 @@ export interface MediaProduit {
   file: string;
   media_type: string;
   position: number;
+  /** Feuille de route 2.7 : durée/résolution d'une vidéo, posées par le
+   * backend au moment du stockage — absentes des anciennes fiches. */
+  metadata?: {
+    duree_s?: number;
+    largeur?: number;
+    hauteur?: number;
+    taille_octets?: number;
+  } | null;
 }
 
 export interface Produit {
