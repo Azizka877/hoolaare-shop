@@ -1,0 +1,865 @@
+diff --git a/backend/apps/disputes/services.py b/backend/apps/disputes/services.py
+index 06922d6..13ebd7f 100644
+--- a/backend/apps/disputes/services.py
++++ b/backend/apps/disputes/services.py
+@@ -268,6 +268,23 @@ def ouvrir_litige(acheteur, reference, motif, description):
+     commande.statut = Order.Statut.EN_LITIGE
+     commande.save(update_fields=["statut", "updated_at"])
+ 
++    # Feuille de route 2.3/3.2 : le VENDEUR apprend le litige (l'acheteur,
++    # lui, vient de l'ouvrir) — cloche + relais WhatsApp éventuel.
++    from apps.accounts.models import User  # noqa: PLC0415
++    from apps.notifications.services import notifier  # noqa: PLC0415
++
++    vendeur_litige = User.objects.filter(pk=vendeur_pk).first()
++    if vendeur_litige is not None:
++        notifier(
++            vendeur_litige,
++            "nouveau_litige",
++            "Litige ouvert ⚠️",
++            f"{acheteur.username} conteste la commande {commande.reference} "
++            f"({litige.get_motif_display()}). Dépose ta réponse et tes "
++            "preuves — un arbitre tranche.",
++            f"/commandes/{commande.reference}",
++        )
++
+     # RG-05 : le reversement (déjà demandé ou à venir) ne partira pas.
+     livraison = Livraison.objects.select_for_update().filter(commande=commande).first()
+     if livraison is not None and livraison.statut_reversement in (
+@@ -527,6 +544,22 @@ def trancher(admin, reference, issue, decision):
+         issue=issue,
+     )
+ 
++    # Feuille de route 2.3/3.2 : la décision est OPPOSABLE — les deux
++    # parties en sont informées (cloche + relais WhatsApp éventuel).
++    from apps.notifications.services import notifier  # noqa: PLC0415
++
++    issue_affichee = litige.get_issue_display()
++    for partie in (litige.ouvert_par, litige.vendeur):
++        notifier(
++            partie,
++            "maj_commande",
++            "Décision rendue sur ton litige ⚖️",
++            f"Litige {litige.reference} ({commande.reference}) : "
++            f"{issue_affichee}. La décision motivée t'attend sur la page "
++            "de la commande.",
++            f"/commandes/{commande.reference}",
++        )
++
+     if issue == Litige.Issue.REVERSEMENT_VENDEUR:
+         # RG-04 : décision admin = événement admissible → libération.
+         if commande.statut == Order.Statut.EN_LITIGE:
+diff --git a/backend/apps/notifications/services.py b/backend/apps/notifications/services.py
+index 5aba794..73903dd 100644
+--- a/backend/apps/notifications/services.py
++++ b/backend/apps/notifications/services.py
+@@ -24,9 +24,14 @@ def _erreur(message, statut=400):
+ 
+ 
+ def notifier(user, type_notification, titre, corps="", url=""):
+-    """N-2 : crée la notification sans jamais remonter l'erreur."""
++    """N-2 : crée la notification sans jamais remonter l'erreur.
++
++    Feuille de route 3.2 : les types du cycle de vie d'une commande
++    partent AUSSI sur WhatsApp (si l'utilisateur a un téléphone vérifié
++    et que le canal est activé) — même discipline best effort.
++    """
+     try:
+-        return Notification.objects.create(
++        notification = Notification.objects.create(
+             user=user,
+             type_notification=type_notification,
+             titre=titre[:200],
+@@ -35,6 +40,16 @@ def notifier(user, type_notification, titre, corps="", url=""):
+         )
+     except Exception:  # noqa: BLE001 — volontairement large (N-2)
+         return None
++    if type_notification in ("maj_commande", "nouveau_litige"):
++        try:
++            from apps.whatsapp.services import notifier_whatsapp_si_pertinent
++
++            notifier_whatsapp_si_pertinent(
++                user, type_notification, titre, corps
++            )
++        except Exception:  # noqa: BLE001 — le relais n'est jamais fatal
++            pass
++    return notification
+ 
+ 
+ def liste_de(user):
+diff --git a/backend/apps/payments/services.py b/backend/apps/payments/services.py
+index 9bce92b..1fbd111 100644
+--- a/backend/apps/payments/services.py
++++ b/backend/apps/payments/services.py
+@@ -86,6 +86,18 @@ def _marquer_payee(paiement, commande, *, statut_prestataire, recu_url=""):
+     if commande.statut == Order.Statut.EN_ATTENTE_PAIEMENT:
+         commande.statut = Order.Statut.PAYEE  # « Payée — fonds protégés »
+         commande.save(update_fields=["statut", "updated_at"])
++        # Feuille de route 2.3/3.2 : l'acheteur apprend que ses fonds
++        # sont protégés — cloche in-app + relais WhatsApp éventuel.
++        from apps.notifications.services import notifier  # noqa: PLC0415
++
++        notifier(
++            commande.buyer,
++            "maj_commande",
++            "Paiement confirmé ✅",
++            f"Commande {commande.reference} payée — fonds protégés. "
++            "Le vendeur prépare ton colis.",
++            f"/commandes/{commande.reference}",
++        )
+     _journaliser(
+         paiement,
+         EvenementPaiement.Type.CONFIRMATION,
+diff --git a/backend/apps/shipments/services.py b/backend/apps/shipments/services.py
+index b331089..459878f 100644
+--- a/backend/apps/shipments/services.py
++++ b/backend/apps/shipments/services.py
+@@ -372,6 +372,18 @@ def expedier(utilisateur, reference):
+     if commande.statut != Order.Statut.EXPEDIEE:
+         commande.statut = Order.Statut.EXPEDIEE
+         commande.save(update_fields=["statut", "updated_at"])
++        # Feuille de route 2.3/3.2 : colis en route — cloche + WhatsApp.
++        from apps.notifications.services import notifier  # noqa: PLC0415
++
++        notifier(
++            commande.buyer,
++            "maj_commande",
++            "Colis expédié 📦",
++            f"Commande {commande.reference} en route. Ton code de remise "
++            "t'attend sur la page de suivi — communique-le au livreur à "
++            "la remise.",
++            f"/commandes/{commande.reference}",
++        )
+     return livraison
+ 
+ 
+@@ -488,6 +500,18 @@ def livrer_avec_otp(utilisateur, reference, code):
+             )
+         commande.statut = Order.Statut.LIVREE
+         commande.save(update_fields=["statut", "updated_at"])
++    # Feuille de route 2.3/3.2 : colis remis contre code — l'acheteur
++    # confirme la conformité pour libérer les fonds (RG-04).
++    from apps.notifications.services import notifier  # noqa: PLC0415
++
++    notifier(
++        commande.buyer,
++        "maj_commande",
++        "Colis livré 🎉",
++        f"Commande {commande.reference} remise. Vérifie ton colis puis "
++        "confirme la conformité pour libérer le paiement au vendeur.",
++        f"/commandes/{commande.reference}",
++    )
+     return livraison
+ 
+ 
+diff --git a/backend/apps/whatsapp/__init__.py b/backend/apps/whatsapp/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/apps/whatsapp/api/__init__.py b/backend/apps/whatsapp/api/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/apps/whatsapp/api/urls.py b/backend/apps/whatsapp/api/urls.py
+new file mode 100644
+index 0000000..567da5d
+--- /dev/null
++++ b/backend/apps/whatsapp/api/urls.py
+@@ -0,0 +1,13 @@
++"""Routage API whatsapp (monté sous /api/v1/whatsapp/)."""
++
++from django.urls import path
++
++from . import views
++
++urlpatterns = [
++    path(
++        "webhook/",
++        views.WebhookWhatsAppView.as_view(),
++        name="webhook-whatsapp",
++    ),
++]
+diff --git a/backend/apps/whatsapp/api/views.py b/backend/apps/whatsapp/api/views.py
+new file mode 100644
+index 0000000..2d85d19
+--- /dev/null
++++ b/backend/apps/whatsapp/api/views.py
+@@ -0,0 +1,75 @@
++# -*- coding: utf-8 -*-
++"""Webhook WhatsApp Cloud API (feuille de route 3.2).
++
++Meta POSTE ici les événements (statuts de message, messages entrants).
++Deux routes, appelées par Meta SANS session :
++
++  GET  /api/v1/whatsapp/webhook/  — poignée de main de configuration :
++       Meta envoie hub.mode=subscribe + hub.verify_token ; si le token
++       est celui de l'environnement, on renvoie hub.challenge TEL QUEL
++       (texte brut — c'est ce que Meta exige) ;
++  POST /api/v1/whatsapp/webhook/  — réception des événements. V1 : tout
++       est journalisé puis accusé (200 rapide, Meta rediffuse sinon).
++       La V2 (relayer un message entrant vers le chat produit) se
++       branchera sur le même endroit, sans toucher au reste.
++
++Aucune règle métier ici : le webhook ne modifie JAMAIS une commande sur
++la seule foi d'un POST — les confirmations de paiement passent par
++PayDunya (RG-02), jamais par ce canal.
++"""
++
++import logging
++
++from django.conf import settings
++from django.http import HttpResponse
++from rest_framework import status
++from rest_framework.permissions import AllowAny
++from rest_framework.response import Response
++from rest_framework.views import APIView
++
++LOGGER = logging.getLogger("hoolaare.whatsapp")
++
++
++class WebhookWhatsAppView(APIView):
++    """Poignée de main + réception des événements Meta."""
++
++    permission_classes = [AllowAny]
++    authentication_classes = []
++    throttle_classes = []  # Meta rediffuse massivement : jamais bloquer
++
++    def get(self, request):
++        # Poignée de main de configuration (docs Meta « How to configure
++        # Webhooks ») : renvoyer hub.challenge TEL QUEL, texte brut —
++        # Meta compare l'octet pour l'octet (pas de JSON, pas de quotes).
++        mode = request.query_params.get("hub.mode", "")
++        token = request.query_params.get("hub.verify_token", "")
++        challenge = request.query_params.get("hub.challenge", "")
++        attendu = getattr(settings, "WHATSAPP", {}).get("VERIFY_TOKEN", "")
++        if mode == "subscribe" and attendu and token == attendu:
++            return HttpResponse(challenge, content_type="text/plain")
++        # Token absent/incorrect : refus franc (ce n'est pas nous qui
++        # parlons à Meta ici, c'est Meta qui doit se prouver).
++        return Response(
++            {"detail": "Token de vérification invalide."},
++            status=status.HTTP_403_FORBIDDEN,
++        )
++
++    def post(self, request):
++        """Accusé de réception rapide + journal (V1 : observation)."""
++        entree = request.data
++        statuts = 0
++        messages = 0
++        try:
++            for element in entree.get("entry", []):
++                for changement in element.get("changes", []):
++                    valeur = changement.get("value", {})
++                    statuts += len(valeur.get("statuses", []))
++                    messages += len(valeur.get("messages", []))
++        except Exception:  # noqa: BLE001 — un webhook malformé n'est pas notre erreur
++            LOGGER.warning("Webhook WhatsApp : payload inattendu — ignoré.")
++        LOGGER.info(
++            "Webhook WhatsApp : %s statut(s), %s message(s) entrant(s).",
++            statuts,
++            messages,
++        )
++        return Response({"recu": True}, status=status.HTTP_200_OK)
+diff --git a/backend/apps/whatsapp/apps.py b/backend/apps/whatsapp/apps.py
+new file mode 100644
+index 0000000..9a562c2
+--- /dev/null
++++ b/backend/apps/whatsapp/apps.py
+@@ -0,0 +1,8 @@
++from django.apps import AppConfig
++
++
++class WhatsappConfig(AppConfig):
++    """Canal WhatsApp Business Cloud API (feuille de route 3.2)."""
++
++    name = "apps.whatsapp"
++    verbose_name = "WhatsApp"
+diff --git a/backend/apps/whatsapp/migrations/__init__.py b/backend/apps/whatsapp/migrations/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/apps/whatsapp/services.py b/backend/apps/whatsapp/services.py
+new file mode 100644
+index 0000000..a290f5b
+--- /dev/null
++++ b/backend/apps/whatsapp/services.py
+@@ -0,0 +1,129 @@
++# -*- coding: utf-8 -*-
++"""Canal WhatsApp Business Cloud API — feuille de route 3.2.
++
++« WhatsApp étant un canal de communication majeur au Sénégal » : les
++notifications clés du cycle de vie d'une commande partent AUSSI sur
++WhatsApp, en plus de la cloche in-app (feuille de route 2.3 : les types
++« paiement confirmé », « commande expédiée », « livraison effectuée »,
++« litige ouvert ou résolu » — complétés par ce lot).
++
++W-1  PILOTÉ PAR L'ENVIRONNEMENT : rien n'est envoyé tant que
++     WHATSAPP_ACTIF n'est pas vrai (et le token / l'ID de numéro
++     renseignés). L'intégration est PRÊTE : la mise en service est une
++     variable d'environnement, pas un déploiement ;
++W-2  BEST EFFORT (même discipline que notifier(), N-2) : un échec
++     d'envoi — token invalide, quota Meta, réseau — ne fait JAMAIS
++     échouer l'action métier qui l'a déclenché. Tout est journalisé ;
++W-3  MESSAGES TEMPLATES uniquement : Meta n'autorise une entreprise à
++     INITIER une conversation que via un template approuvé (les
++     réponses libres sont réservées à la fenêtre de service de 24 h).
++     Deux templates à créer dans le tableau de bord Meta (texte exact
++     dans WHATSAPP.md) : maj_commande, litige ;
++W-4  DESTINATAIRE : uniquement un utilisateur dont le téléphone est
++     RENSEIGNÉ et VÉRIFIÉ (is_phone_verified) — pas de message sur un
++     numéro non confirmé (anti-spam / anti-usurpation). Les comptes
++     invités (3.3) sont vérifiés par construction : ils reçoivent le
++     suivi de leur commande sur WhatsApp, leur seul canal ;
++W-5  un SEUL point de sortie HTTP (envoyer_message_template) : le jour
++     où Meta change de version d'API, c'est ici et seulement ici.
++"""
++
++import logging
++import re
++
++import requests
++from django.conf import settings
++
++LOGGER = logging.getLogger("hoolaare.whatsapp")
++
++
++def _numero_whatsapp(brut):
++    """Le numéro au format Meta : chiffres uniquement, indicatif inclus
++    (+221 77 123 45 67 → 221771234567). '' si trop court."""
++    chiffres = re.sub(r"\D", "", str(brut or ""))
++    return chiffres if len(chiffres) >= 8 else ""
++
++
++def _parametres(type_notification, titre, corps):
++    """Les paramètres du template pour ce type — ou None si ce type ne
++    part pas sur WhatsApp (W-3 : la liste est volontairement courte,
++    chaque message initiateur est facturé par Meta)."""
++    if type_notification == "maj_commande":
++        # corps contient déjà référence + statut, formaté par l'émetteur.
++        return [titre[:60], (corps or "")[:600]]
++    if type_notification == "nouveau_litige":
++        return [titre[:60], (corps or "")[:600]]
++    return None
++
++
++def envoyer_message_template(numero, slug, parametres):
++    """POST Graph API → messages (template). Best effort (W-2, W-5).
++
++    Retour True/False — jamais d'exception vers l'appelant.
++    """
++    conf = getattr(settings, "WHATSAPP", {})
++    if not conf.get("ACTIF"):
++        return False
++    if not conf.get("TOKEN") or not conf.get("PHONE_NUMBER_ID"):
++        LOGGER.warning("WhatsApp inactif : token ou ID de numéro manquant.")
++        return False
++    destinataire = _numero_whatsapp(numero)
++    if not destinataire:
++        return False
++    try:
++        reponse = requests.post(
++            f"{conf['API_BASE']}/{conf['VERSION']}/{conf['PHONE_NUMBER_ID']}/messages",
++            headers={"Authorization": "Bearer " + conf["TOKEN"]},
++            json={
++                "messaging_product": "whatsapp",
++                "to": destinataire,
++                "type": "template",
++                "template": {
++                    "name": slug,
++                    "language": {"code": "fr"},
++                    "components": [
++                        {
++                            "type": "body",
++                            "parameters": [
++                                {"type": "text", "text": str(p)} for p in parametres
++                            ],
++                        }
++                    ],
++                },
++            },
++            timeout=15,
++        )
++        if reponse.status_code >= 400:
++            LOGGER.warning(
++                "WhatsApp : échec d'envoi (%s) — %s",
++                reponse.status_code,
++                reponse.text[:200],
++            )
++            return False
++        return True
++    except Exception:  # noqa: BLE001 — W-2 : best effort
++        LOGGER.exception("WhatsApp : envoi impossible (réseau ?).")
++        return False
++
++
++def notifier_whatsapp_si_pertinent(user, type_notification, titre, corps):
++    """Le relais WhatsApp d'une notification in-app — appelé par
++    apps.notifications.services.notifier (W-4 sur le destinataire)."""
++    try:
++        if user is None or user.is_anonymous:
++            return False
++        if not getattr(user, "phone", ""):
++            return False
++        if not getattr(user, "is_phone_verified", False):
++            return False  # W-4
++        parametres = _parametres(type_notification, titre, corps)
++        if parametres is None:
++            return False  # ce type ne part pas sur WhatsApp (W-3)
++        return envoyer_message_template(
++            user.phone,
++            "maj_commande" if type_notification == "maj_commande" else "litige",
++            parametres,
++        )
++    except Exception:  # noqa: BLE001 — W-2
++        LOGGER.exception("WhatsApp : relais de notification impossible.")
++        return False
+diff --git a/backend/apps/whatsapp/tests.py b/backend/apps/whatsapp/tests.py
+new file mode 100644
+index 0000000..ef66f3c
+--- /dev/null
++++ b/backend/apps/whatsapp/tests.py
+@@ -0,0 +1,290 @@
++"""Tests du canal WhatsApp — feuille de route 3.2.
++
++Ce que ces tests garantissent (le risque métier : spammer des numéros
++non vérifiés, faire échouer une commande à cause de Meta, ou payer des
++messages qui ne partent pas) :
++
++  - W-1 inactif par défaut : AUCUN appel HTTP tant que WHATSAPP_ACTIF
++    n'est pas vrai (et le relais notifier() ne lève jamais) ;
++  - W-2 best effort : un échec Graph (500, réseau coupé) ne fait jamais
++    échouer l'action métier qui déclenche l'envoi ;
++  - W-3 seuls maj_commande et nouveau_litige partent sur WhatsApp —
++    points, badges et ruptures de stock restent in-app ;
++  - W-4 destinataire : téléphone renseigné ET vérifié, sinon rien ;
++  - le webhook répond à la poignée de main Meta (hub.challenge) et
++    refuse un mauvais token ; un POST d'événement est accusé (200) ;
++  - le cycle de vie notifie VRAIMENT (2.3 complété) : paiement confirmé,
++    expédition, livraison, litige ouvert et décision rendue créent
++    chacun leur notification in-app.
++
++Lancement :
++    python manage.py test apps.whatsapp --settings=config.settings.test
++"""
++
++from unittest import mock
++
++from django.test import TestCase, override_settings
++from rest_framework.test import APIClient, APITestCase
++
++from apps.core.aides_tests import (
++    creer_boutique_verifiee,
++    creer_commande_payee,
++    creer_compte,
++    creer_produit_publie,
++)
++from apps.notifications.models import Notification
++from apps.notifications.services import notifier
++
++
++class ReponseFausse:
++    """Réponse HTTP factice pour mocker requests.post."""
++
++    def __init__(self, statut=200, texte=""):
++        self.status_code = statut
++        self.text = texte
++
++
++CONF_OFF = {"ACTIF": False}
++CONF_ON = {
++    "ACTIF": True,
++    "TOKEN": "token-test",
++    "PHONE_NUMBER_ID": "123456",
++    "VERIFY_TOKEN": "verif-secret",
++    "API_BASE": "https://graph.facebook.com",
++    "VERSION": "v21.0",
++}
++
++
++class EnvoiTemplateTests(TestCase):
++    """W-1/W-2/W-4 : la porte d'envoi et ses gardes."""
++
++    def setUp(self):
++        self.acheteur = creer_compte("wa_acheteur")
++
++    def test_inactif_aucun_envoi(self):
++        with override_settings(WHATSAPP=CONF_OFF):
++            with mock.patch("apps.whatsapp.services.requests.post") as poste:
++                from apps.whatsapp.services import envoyer_message_template
++
++                self.assertFalse(
++                    envoyer_message_template(
++                        "+221 77 111 22 33", "maj_commande", ["a", "b"]
++                    )
++                )
++                poste.assert_not_called()
++
++    def test_actif_numero_normalise_et_template(self):
++        with override_settings(WHATSAPP=CONF_ON):
++            with mock.patch("apps.whatsapp.services.requests.post") as poste:
++                poste.return_value = ReponseFausse(200)
++                from apps.whatsapp.services import envoyer_message_template
++
++                self.assertTrue(
++                    envoyer_message_template(
++                        "+221 77 111 22 33", "maj_commande", ["Paiement", "ok"]
++                    )
++                )
++                arguments = poste.call_args
++                self.assertIn("/123456/messages", arguments.args[0])
++                corps = arguments.kwargs["json"]
++                self.assertEqual(corps["to"], "221771112233")
++                self.assertEqual(corps["type"], "template")
++                self.assertEqual(
++                    corps["template"]["components"][0]["parameters"],
++                    [{"type": "text", "text": "Paiement"}, {"type": "text", "text": "ok"}],
++                )
++                self.assertEqual(
++                    arguments.kwargs["headers"]["Authorization"],
++                    "Bearer token-test",
++                )
++
++    def test_echec_graph_pas_dexception(self):
++        with override_settings(WHATSAPP=CONF_ON):
++            with mock.patch(
++                "apps.whatsapp.services.requests.post",
++                side_effect=ConnectionError("réseau coupé"),
++            ):
++                from apps.whatsapp.services import envoyer_message_template
++
++                self.assertFalse(  # W-2 : jamais d'exception
++                    envoyer_message_template("771112233", "maj_commande", ["a"])
++                )
++
++    def test_statut_http_erreur_renvoie_faux(self):
++        with override_settings(WHATSAPP=CONF_ON):
++            with mock.patch("apps.whatsapp.services.requests.post") as poste:
++                poste.return_value = ReponseFausse(500, "boom Meta")
++                from apps.whatsapp.services import envoyer_message_template
++
++                self.assertFalse(
++                    envoyer_message_template("771112233", "maj_commande", ["a"])
++                )
++
++
++class RelaisNotifierTests(TestCase):
++    """Le relais dans notifier() — types, téléphone vérifié, best effort."""
++
++    def setUp(self):
++        self.acheteur = creer_compte("wa_relais", phone="+221771112233")
++
++    def test_telephone_non_verifie_aucun_envoi(self):
++        self.acheteur.is_phone_verified = False
++        self.acheteur.save(update_fields=["is_phone_verified"])
++        with override_settings(WHATSAPP=CONF_ON):
++            with mock.patch("apps.whatsapp.services.requests.post") as poste:
++                notifier(self.acheteur, "maj_commande", "Paiement", "ok")
++                poste.assert_not_called()  # W-4
++
++    def test_type_non_whatsapp_aucun_envoi(self):
++        self.acheteur.is_phone_verified = True
++        self.acheteur.save(update_fields=["is_phone_verified"])
++        with override_settings(WHATSAPP=CONF_ON):
++            with mock.patch("apps.whatsapp.services.requests.post") as poste:
++                notifier(self.acheteur, "points", "Points", "gagnés")
++                notifier(self.acheteur, "badge", "Badge", "gagné")
++                notifier(self.acheteur, "nouveau_message", "Message", "recu")
++                poste.assert_not_called()  # W-3
++
++    def test_telephone_verifie_envoi_effectif(self):
++        self.acheteur.is_phone_verified = True
++        self.acheteur.save(update_fields=["is_phone_verified"])
++        with override_settings(WHATSAPP=CONF_ON):
++            with mock.patch("apps.whatsapp.services.requests.post") as poste:
++                poste.return_value = ReponseFausse(200)
++                notification = notifier(
++                    self.acheteur, "maj_commande", "Colis expédié", "HOL en route"
++                )
++                poste.assert_called_once()
++                self.assertIsNotNone(notification)  # l'in-app est créée aussi
++
++    def test_echec_whatsapp_ne_casse_pas_la_notification(self):
++        self.acheteur.is_phone_verified = True
++        self.acheteur.save(update_fields=["is_phone_verified"])
++        with override_settings(WHATSAPP=CONF_ON):
++            with mock.patch(
++                "apps.whatsapp.services.requests.post",
++                side_effect=ConnectionError("coupé"),
++            ):
++                notification = notifier(
++                    self.acheteur, "maj_commande", "Colis livré", "HOL remis"
++                )
++                self.assertIsNotNone(notification)  # N-2 tient toujours
++
++
++class CycleDeVieNotifieTests(APITestCase):
++    """Feuille de route 2.3 complétée : chaque étape notifie l'acheteur
++    (ou le vendeur) — vérifié de bout en bout sur une vraie commande."""
++
++    def setUp(self):
++        with override_settings(WHATSAPP=CONF_OFF):
++            self.vendeur = creer_compte("wa_vendeur", role="vendeur")
++            self.acheteur = creer_compte("wa_acheteur_cmd")
++            self.boutique = creer_boutique_verifiee(self.vendeur)
++            self.produit = creer_produit_publie(self.boutique, prix="5000.00")
++
++    def _nb_notifications(self, user, type_notification):
++        return Notification.objects.filter(
++            user=user, type_notification=type_notification
++        ).count()
++
++    def test_paiement_confirme_notifie_acheteur(self):
++        with override_settings(WHATSAPP=CONF_OFF):
++            commande = creer_commande_payee(self.acheteur, self.produit, quantite=1)
++        self.assertEqual(
++            self._nb_notifications(self.acheteur, "maj_commande"), 1
++        )
++        notification = Notification.objects.filter(
++            user=self.acheteur, type_notification="maj_commande"
++        ).first()
++        self.assertIn(commande.reference, notification.titre + notification.corps)
++
++    def test_expedition_et_livraison_notifient(self):
++        from apps.shipments.services import (
++            expedier,
++            livrer_avec_otp,
++            regenerer_otp_acheteur,
++        )
++
++        with override_settings(WHATSAPP=CONF_OFF):
++            commande = creer_commande_payee(self.acheteur, self.produit, quantite=1)
++            expedier(self.vendeur, commande.reference)
++            code = regenerer_otp_acheteur(self.acheteur, commande.reference)
++            livrer_avec_otp(self.vendeur, commande.reference, code)
++        total = self._nb_notifications(self.acheteur, "maj_commande")
++        self.assertEqual(
++            total, 3
++        )  # paiement + expédition + livraison (remise OTP)
++
++    def test_litige_ouvert_notifie_le_vendeur(self):
++        from apps.disputes.services import ouvrir_litige
++        from apps.shipments.services import (
++            expedier,
++            livrer_avec_otp,
++            regenerer_otp_acheteur,
++        )
++
++        with override_settings(WHATSAPP=CONF_OFF):
++            commande = creer_commande_payee(self.acheteur, self.produit, quantite=1)
++            expedier(self.vendeur, commande.reference)
++            code = regenerer_otp_acheteur(self.acheteur, commande.reference)
++            livrer_avec_otp(self.vendeur, commande.reference, code)
++            ouvrir_litige(
++                self.acheteur,
++                commande.reference,
++                "defaut_non_annonce",
++                "Le produit reçu présente un défaut qui n'était pas annoncé "
++                "sur la fiche de la boutique.",
++            )
++        self.assertEqual(
++            self._nb_notifications(self.vendeur, "nouveau_litige"), 1
++        )
++
++
++class WebhookTests(APITestCase):
++    """Poignée de main Meta + réception d'événements."""
++
++    def test_poignee_de_main_refusee_sans_token(self):
++        client = APIClient()
++        reponse = client.get(
++            "/api/v1/whatsapp/webhook/",
++            {"hub.mode": "subscribe", "hub.verify_token": "mauvais", "hub.challenge": "42"},
++        )
++        self.assertEqual(reponse.status_code, 403)
++
++    def test_poignee_de_main_acceptee(self):
++        with override_settings(WHATSAPP=CONF_ON):
++            client = APIClient()
++            reponse = client.get(
++                "/api/v1/whatsapp/webhook/",
++                {
++                    "hub.mode": "subscribe",
++                    "hub.verify_token": "verif-secret",
++                    "hub.challenge": "1234567890",
++                },
++            )
++            self.assertEqual(reponse.status_code, 200)
++            self.assertEqual(
++                reponse.content.decode(), "1234567890"  # le challenge TEL QUEL
++            )
++
++    def test_evenement_recu_accuse(self):
++        client = APIClient()
++        reponse = client.post(
++            "/api/v1/whatsapp/webhook/",
++            {
++                "entry": [
++                    {
++                        "changes": [
++                            {
++                                "value": {
++                                    "statuses": [{"id": "wamid.1", "status": "delivered"}],
++                                    "messages": [],
++                                }
++                            }
++                        ]
++                    }
++                ]
++            },
++            format="json",
++        )
++        self.assertEqual(reponse.status_code, 200)
+diff --git a/backend/config/settings/base.py b/backend/config/settings/base.py
+index 6b65b9d..7634ffa 100644
+--- a/backend/config/settings/base.py
++++ b/backend/config/settings/base.py
+@@ -56,6 +56,7 @@ INSTALLED_APPS = [
+     "apps.shipments",
+     "apps.disputes",
+     "apps.notifications",
++    "apps.whatsapp",
+     "apps.chat",
+     "apps.adminconsole",
+    
+@@ -225,6 +226,24 @@ SITE_URL = os.environ.get("SITE_URL", "http://localhost:3000")
+ # prestataire. En développement, un tunnel (ngrok…) peut la remplacer.
+ API_PUBLIQUE = os.environ.get("API_PUBLIQUE", "http://localhost:8000/api/v1")
+ 
++# --- WhatsApp Business Cloud API (feuille de route 3.2) --------------------
++# Canal de notification du cycle de vie des commandes (3.2). Tant que
++# WHATSAPP_ACTIF n'est pas vrai, RIEN n'est envoyé : la mise en service
++# se fait par variables d'environnement, sans déploiement (W-1).
++#   TOKEN           : token permanent de l'application Meta (système
++#                    utilisateur du compte Business) ;
++#   PHONE_NUMBER_ID : l'ID du numéro enregistré (PAS le numéro lui-même) ;
++#   VERIFY_TOKEN    : le token choisi pour la poignée de main du webhook.
++WHATSAPP = {
++    "ACTIF": os.environ.get("WHATSAPP_ACTIF", "").lower()
++    in ("1", "true", "vrai", "oui"),
++    "TOKEN": os.environ.get("WHATSAPP_TOKEN", ""),
++    "PHONE_NUMBER_ID": os.environ.get("WHATSAPP_PHONE_NUMBER_ID", ""),
++    "VERIFY_TOKEN": os.environ.get("WHATSAPP_VERIFY_TOKEN", ""),
++    "API_BASE": "https://graph.facebook.com",
++    "VERSION": os.environ.get("WHATSAPP_API_VERSION", "v21.0"),
++}
++
+ # --- Livraison (lot 9) — OTP de remise, fenêtre d'inspection, CDC §8 ------
+ # Réglages de sécurité surchargeables par variables d'environnement.
+ # OTP_TENTATIVES_MAX + OTP_VERROU_MINUTES : anti brute force — au-delà
+diff --git a/backend/config/urls.py b/backend/config/urls.py
+index 1d89ed8..f5ac882 100644
+--- a/backend/config/urls.py
++++ b/backend/config/urls.py
+@@ -28,6 +28,7 @@ urlpatterns = [
+     path("api/v1/barga/", include("apps.barga.api.urls")),
+     path("api/v1/guest/", include("apps.guest.api.urls")),
+     path("api/v1/gamification/", include("apps.gamification.api.urls")),
++    path("api/v1/whatsapp/", include("apps.whatsapp.api.urls")),
+ ]
+ 
+ 
+diff --git a/frontend/src/app/produit/[id]/page.tsx b/frontend/src/app/produit/[id]/page.tsx
+index e48c6e8..0381617 100644
+--- a/frontend/src/app/produit/[id]/page.tsx
++++ b/frontend/src/app/produit/[id]/page.tsx
+@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
+ import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
+ import ChatWidget from "@/components/chat/ChatWidget";
+ import BoutonFavori from "@/components/produits/BoutonFavori";
++import BoutonWhatsApp from "@/components/produits/BoutonWhatsApp";
+ import BoutonCoeur from "@/components/produits/BoutonCoeur";
+ import ProduitsSimilaires from "@/components/produits/ProduitsSimilaires";
+ import ModaleOffre from "@/components/barga/ModaleOffre";
+@@ -699,6 +700,18 @@ function ContenuFiche() {
+                   <div className="sm:col-span-2">
+                     <BoutonFavori produitId={produit.id} variante="fiche" />
+                   </div>
++                  {/* WhatsApp (Niveau 3.2) : commander comme on discute —
++                      invisible tant que le numéro business n'est pas
++                      configuré (NEXT_PUBLIC_WHATSAPP_NUMERO). */}
++                  <div className="sm:col-span-2">
++                    <BoutonWhatsApp
++                      produitTitre={produit.title}
++                      prix={
++                        promo?.prix ??
++                        (varianteActive?.prix || produit.price)
++                      }
++                    />
++                  </div>
+                   {/* Barga (Niveau 3.1) : négocier comme au marché. */}
+                   <div className="sm:col-span-2">
+                     <button
+diff --git a/frontend/src/components/produits/BoutonWhatsApp.tsx b/frontend/src/components/produits/BoutonWhatsApp.tsx
+new file mode 100644
+index 0000000..48b7a7c
+--- /dev/null
++++ b/frontend/src/components/produits/BoutonWhatsApp.tsx
+@@ -0,0 +1,52 @@
++"use client";
++
++// WhatsApp (feuille de route 3.2) — « Commander via WhatsApp ».
++// WhatsApp est LE canal de conversation au Sénégal : l'acheteur peut
++// joindre la boutique depuis la fiche produit, message pré-rempli.
++// Le bouton n'apparaît que si le numéro business est configuré
++// (NEXT_PUBLIC_WHATSAPP_NUMERO) — sinon la fiche reste inchangée.
++
++import { NUMERO_WHATSAPP } from "@/config";
++import { formatFCFA } from "@/lib/format";
++
++export default function BoutonWhatsApp({
++  produitTitre,
++  prix,
++}: {
++  produitTitre: string;
++  prix: string;
++}) {
++  if (!NUMERO_WHATSAPP) return null;
++
++  const message =
++    "Bonjour Hoolaare Shop ! Je veux commander « " +
++    produitTitre +
++    " » à " +
++    formatFCFA(prix) +
++    ". Je viens de la fiche produit, pouvons-nous discuter ?";
++
++  return (
++    <a
++      href={
++        "https://wa.me/" +
++        NUMERO_WHATSAPP +
++        "?text=" +
++        encodeURIComponent(message)
++      }
++      target="_blank"
++      rel="noopener noreferrer"
++      className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-5 py-2.5 text-sm font-extrabold text-emerald-800 transition hover:bg-emerald-100"
++      aria-label="Commander via WhatsApp (ouvre WhatsApp dans un nouvel onglet)"
++    >
++      <svg
++        viewBox="0 0 24 24"
++        fill="currentColor"
++        className="h-5 w-5"
++        aria-hidden="true"
++      >
++        <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38c1.45.79 3.08 1.21 4.79 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2m0 18.15c-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.26 8.26 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24 4.54 0 8.24 3.7 8.24 8.24s-3.7 8.24-8.24 8.24m4.52-6.16c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.13-.17.25-.64.81-.78.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-1.99-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.02-.38.11-.51.11-.11.25-.29.37-.43.12-.14.17-.25.25-.41.08-.17.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.22.25-.86.85-.86 2.07 0 1.22.89 2.4 1.01 2.56.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.14-1.18s-.22-.16-.47-.28z" />
++      </svg>
++      Commander via WhatsApp
++    </a>
++  );
++}
+diff --git a/frontend/src/config/index.ts b/frontend/src/config/index.ts
+index 16b37db..2932a44 100644
+--- a/frontend/src/config/index.ts
++++ b/frontend/src/config/index.ts
+@@ -16,6 +16,14 @@ export const API_BASE = ORIGINE + "/api/v1";
+ export const URL_SITE =
+   process.env.NEXT_PUBLIC_URL_SITE ?? "https://hoolaare-shop.vercel.app";
+ 
++// WhatsApp (feuille de route 3.2) : le NUMÉRO BUSINESS de la boutique
++// (format international, chiffres uniquement : 221771234567). Bouton
++// « Commander via WhatsApp » sur les fiches produit — vide = masqué.
++//   NEXT_PUBLIC_WHATSAPP_NUMERO=221771234567 npm run build
++export const NUMERO_WHATSAPP = (
++  process.env.NEXT_PUBLIC_WHATSAPP_NUMERO ?? ""
++).replace(/\D/g, "");
++
+ // Clés localStorage des tokens JWT (partagées avec le lot 3).
+ export const CLE_ACCESS = "hoolaare_access";
+ export const CLE_REFRESH = "hoolaare_refresh";

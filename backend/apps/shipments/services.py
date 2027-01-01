@@ -372,6 +372,18 @@ def expedier(utilisateur, reference):
     if commande.statut != Order.Statut.EXPEDIEE:
         commande.statut = Order.Statut.EXPEDIEE
         commande.save(update_fields=["statut", "updated_at"])
+        # Feuille de route 2.3/3.2 : colis en route — cloche + WhatsApp.
+        from apps.notifications.services import notifier  # noqa: PLC0415
+
+        notifier(
+            commande.buyer,
+            "maj_commande",
+            "Colis expédié 📦",
+            f"Commande {commande.reference} en route. Ton code de remise "
+            "t'attend sur la page de suivi — communique-le au livreur à "
+            "la remise.",
+            f"/commandes/{commande.reference}",
+        )
     return livraison
 
 
@@ -488,6 +500,18 @@ def livrer_avec_otp(utilisateur, reference, code):
             )
         commande.statut = Order.Statut.LIVREE
         commande.save(update_fields=["statut", "updated_at"])
+    # Feuille de route 2.3/3.2 : colis remis contre code — l'acheteur
+    # confirme la conformité pour libérer les fonds (RG-04).
+    from apps.notifications.services import notifier  # noqa: PLC0415
+
+    notifier(
+        commande.buyer,
+        "maj_commande",
+        "Colis livré 🎉",
+        f"Commande {commande.reference} remise. Vérifie ton colis puis "
+        "confirme la conformité pour libérer le paiement au vendeur.",
+        f"/commandes/{commande.reference}",
+    )
     return livraison
 
 

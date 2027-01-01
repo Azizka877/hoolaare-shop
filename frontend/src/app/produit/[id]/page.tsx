@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
 import ChatWidget from "@/components/chat/ChatWidget";
 import BoutonFavori from "@/components/produits/BoutonFavori";
+import BoutonWhatsApp from "@/components/produits/BoutonWhatsApp";
 import BoutonCoeur from "@/components/produits/BoutonCoeur";
 import ProduitsSimilaires from "@/components/produits/ProduitsSimilaires";
 import ModaleOffre from "@/components/barga/ModaleOffre";
@@ -698,6 +699,18 @@ function ContenuFiche() {
                   </button>
                   <div className="sm:col-span-2">
                     <BoutonFavori produitId={produit.id} variante="fiche" />
+                  </div>
+                  {/* WhatsApp (Niveau 3.2) : commander comme on discute —
+                      invisible tant que le numéro business n'est pas
+                      configuré (NEXT_PUBLIC_WHATSAPP_NUMERO). */}
+                  <div className="sm:col-span-2">
+                    <BoutonWhatsApp
+                      produitTitre={produit.title}
+                      prix={
+                        promo?.prix ??
+                        (varianteActive?.prix || produit.price)
+                      }
+                    />
                   </div>
                   {/* Barga (Niveau 3.1) : négocier comme au marché. */}
                   <div className="sm:col-span-2">

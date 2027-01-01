@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "apps.shipments",
     "apps.disputes",
     "apps.notifications",
+    "apps.whatsapp",
     "apps.chat",
     "apps.adminconsole",
    
@@ -224,6 +225,24 @@ SITE_URL = os.environ.get("SITE_URL", "http://localhost:3000")
 # URL publique du backend : utilisée pour l'endpoint IPN transmis au
 # prestataire. En développement, un tunnel (ngrok…) peut la remplacer.
 API_PUBLIQUE = os.environ.get("API_PUBLIQUE", "http://localhost:8000/api/v1")
+
+# --- WhatsApp Business Cloud API (feuille de route 3.2) --------------------
+# Canal de notification du cycle de vie des commandes (3.2). Tant que
+# WHATSAPP_ACTIF n'est pas vrai, RIEN n'est envoyé : la mise en service
+# se fait par variables d'environnement, sans déploiement (W-1).
+#   TOKEN           : token permanent de l'application Meta (système
+#                    utilisateur du compte Business) ;
+#   PHONE_NUMBER_ID : l'ID du numéro enregistré (PAS le numéro lui-même) ;
+#   VERIFY_TOKEN    : le token choisi pour la poignée de main du webhook.
+WHATSAPP = {
+    "ACTIF": os.environ.get("WHATSAPP_ACTIF", "").lower()
+    in ("1", "true", "vrai", "oui"),
+    "TOKEN": os.environ.get("WHATSAPP_TOKEN", ""),
+    "PHONE_NUMBER_ID": os.environ.get("WHATSAPP_PHONE_NUMBER_ID", ""),
+    "VERIFY_TOKEN": os.environ.get("WHATSAPP_VERIFY_TOKEN", ""),
+    "API_BASE": "https://graph.facebook.com",
+    "VERSION": os.environ.get("WHATSAPP_API_VERSION", "v21.0"),
+}
 
 # --- Livraison (lot 9) — OTP de remise, fenêtre d'inspection, CDC §8 ------
 # Réglages de sécurité surchargeables par variables d'environnement.

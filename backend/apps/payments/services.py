@@ -86,6 +86,18 @@ def _marquer_payee(paiement, commande, *, statut_prestataire, recu_url=""):
     if commande.statut == Order.Statut.EN_ATTENTE_PAIEMENT:
         commande.statut = Order.Statut.PAYEE  # « Payée — fonds protégés »
         commande.save(update_fields=["statut", "updated_at"])
+        # Feuille de route 2.3/3.2 : l'acheteur apprend que ses fonds
+        # sont protégés — cloche in-app + relais WhatsApp éventuel.
+        from apps.notifications.services import notifier  # noqa: PLC0415
+
+        notifier(
+            commande.buyer,
+            "maj_commande",
+            "Paiement confirmé ✅",
+            f"Commande {commande.reference} payée — fonds protégés. "
+            "Le vendeur prépare ton colis.",
+            f"/commandes/{commande.reference}",
+        )
     _journaliser(
         paiement,
         EvenementPaiement.Type.CONFIRMATION,

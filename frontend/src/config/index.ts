@@ -16,6 +16,14 @@ export const API_BASE = ORIGINE + "/api/v1";
 export const URL_SITE =
   process.env.NEXT_PUBLIC_URL_SITE ?? "https://hoolaare-shop.vercel.app";
 
+// WhatsApp (feuille de route 3.2) : le NUMÉRO BUSINESS de la boutique
+// (format international, chiffres uniquement : 221771234567). Bouton
+// « Commander via WhatsApp » sur les fiches produit — vide = masqué.
+//   NEXT_PUBLIC_WHATSAPP_NUMERO=221771234567 npm run build
+export const NUMERO_WHATSAPP = (
+  process.env.NEXT_PUBLIC_WHATSAPP_NUMERO ?? ""
+).replace(/\D/g, "");
+
 // Clés localStorage des tokens JWT (partagées avec le lot 3).
 export const CLE_ACCESS = "hoolaare_access";
 export const CLE_REFRESH = "hoolaare_refresh";

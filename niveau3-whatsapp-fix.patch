@@ -1,0 +1,236 @@
+diff --git a/backend/apps/whatsapp/services.py b/backend/apps/whatsapp/services.py
+index a290f5b..b159e25 100644
+--- a/backend/apps/whatsapp/services.py
++++ b/backend/apps/whatsapp/services.py
+@@ -28,10 +28,12 @@ W-5  un SEUL point de sortie HTTP (envoyer_message_template) : le jour
+      où Meta change de version d'API, c'est ici et seulement ici.
+ """
+ 
++import json
+ import logging
+ import re
++import urllib.error
++import urllib.request
+ 
+-import requests
+ from django.conf import settings
+ 
+ LOGGER = logging.getLogger("hoolaare.whatsapp")
+@@ -70,11 +72,12 @@ def envoyer_message_template(numero, slug, parametres):
+     destinataire = _numero_whatsapp(numero)
+     if not destinataire:
+         return False
+-    try:
+-        reponse = requests.post(
+-            f"{conf['API_BASE']}/{conf['VERSION']}/{conf['PHONE_NUMBER_ID']}/messages",
+-            headers={"Authorization": "Bearer " + conf["TOKEN"]},
+-            json={
++    # urllib (stdlib), même discipline que apps.payments.paydunya :
++    # le projet n'ajoute AUCUNE dépendance pour ce canal.
++    requete = urllib.request.Request(
++        f"{conf['API_BASE']}/{conf['VERSION']}/{conf['PHONE_NUMBER_ID']}/messages",
++        data=json.dumps(
++            {
+                 "messaging_product": "whatsapp",
+                 "to": destinataire,
+                 "type": "template",
+@@ -90,17 +93,28 @@ def envoyer_message_template(numero, slug, parametres):
+                         }
+                     ],
+                 },
+-            },
+-            timeout=15,
+-        )
+-        if reponse.status_code >= 400:
+-            LOGGER.warning(
+-                "WhatsApp : échec d'envoi (%s) — %s",
+-                reponse.status_code,
+-                reponse.text[:200],
+-            )
+-            return False
++            }
++        ).encode("utf-8"),
++        headers={
++            "Authorization": "Bearer " + conf["TOKEN"],
++            "Content-Type": "application/json",
++        },
++        method="POST",
++    )
++    try:
++        with urllib.request.urlopen(requete, timeout=15) as reponse:
++            reponse.read()
+         return True
++    except urllib.error.HTTPError as erreur:
++        detail = ""
++        try:
++            detail = erreur.read().decode("utf-8", "replace")[:200]
++        except Exception:  # noqa: BLE001
++            pass
++        LOGGER.warning(
++            "WhatsApp : échec d'envoi (HTTP %s) — %s", erreur.code, detail
++        )
++        return False
+     except Exception:  # noqa: BLE001 — W-2 : best effort
+         LOGGER.exception("WhatsApp : envoi impossible (réseau ?).")
+         return False
+diff --git a/backend/apps/whatsapp/tests.py b/backend/apps/whatsapp/tests.py
+index ef66f3c..c39900d 100644
+--- a/backend/apps/whatsapp/tests.py
++++ b/backend/apps/whatsapp/tests.py
+@@ -21,6 +21,9 @@ Lancement :
+     python manage.py test apps.whatsapp --settings=config.settings.test
+ """
+ 
++import io
++import json
++import urllib.error
+ from unittest import mock
+ 
+ from django.test import TestCase, override_settings
+@@ -36,12 +39,6 @@ from apps.notifications.models import Notification
+ from apps.notifications.services import notifier
+ 
+ 
+-class ReponseFausse:
+-    """Réponse HTTP factice pour mocker requests.post."""
+-
+-    def __init__(self, statut=200, texte=""):
+-        self.status_code = statut
+-        self.text = texte
+ 
+ 
+ CONF_OFF = {"ACTIF": False}
+@@ -63,7 +60,9 @@ class EnvoiTemplateTests(TestCase):
+ 
+     def test_inactif_aucun_envoi(self):
+         with override_settings(WHATSAPP=CONF_OFF):
+-            with mock.patch("apps.whatsapp.services.requests.post") as poste:
++            with mock.patch(
++                "apps.whatsapp.services.urllib.request.urlopen"
++            ) as urlopen:
+                 from apps.whatsapp.services import envoyer_message_template
+ 
+                 self.assertFalse(
+@@ -71,12 +70,16 @@ class EnvoiTemplateTests(TestCase):
+                         "+221 77 111 22 33", "maj_commande", ["a", "b"]
+                     )
+                 )
+-                poste.assert_not_called()
++                urlopen.assert_not_called()
+ 
+     def test_actif_numero_normalise_et_template(self):
+         with override_settings(WHATSAPP=CONF_ON):
+-            with mock.patch("apps.whatsapp.services.requests.post") as poste:
+-                poste.return_value = ReponseFausse(200)
++            with mock.patch(
++                "apps.whatsapp.services.urllib.request.urlopen"
++            ) as urlopen:
++                urlopen.return_value.__enter__.return_value.read.return_value = (
++                    b'{"ids": []}'
++                )
+                 from apps.whatsapp.services import envoyer_message_template
+ 
+                 self.assertTrue(
+@@ -84,9 +87,10 @@ class EnvoiTemplateTests(TestCase):
+                         "+221 77 111 22 33", "maj_commande", ["Paiement", "ok"]
+                     )
+                 )
+-                arguments = poste.call_args
+-                self.assertIn("/123456/messages", arguments.args[0])
+-                corps = arguments.kwargs["json"]
++                requete = urlopen.call_args.args[0]
++                self.assertIn("/123456/messages", requete.full_url)
++                self.assertIn("graph.facebook.com", requete.full_url)
++                corps = json.loads(requete.data.decode("utf-8"))
+                 self.assertEqual(corps["to"], "221771112233")
+                 self.assertEqual(corps["type"], "template")
+                 self.assertEqual(
+@@ -94,15 +98,15 @@ class EnvoiTemplateTests(TestCase):
+                     [{"type": "text", "text": "Paiement"}, {"type": "text", "text": "ok"}],
+                 )
+                 self.assertEqual(
+-                    arguments.kwargs["headers"]["Authorization"],
++                    requete.headers["Authorization"],
+                     "Bearer token-test",
+                 )
+ 
+     def test_echec_graph_pas_dexception(self):
+         with override_settings(WHATSAPP=CONF_ON):
+             with mock.patch(
+-                "apps.whatsapp.services.requests.post",
+-                side_effect=ConnectionError("réseau coupé"),
++                "apps.whatsapp.services.urllib.request.urlopen",
++                side_effect=urllib.error.URLError("réseau coupé"),
+             ):
+                 from apps.whatsapp.services import envoyer_message_template
+ 
+@@ -112,8 +116,12 @@ class EnvoiTemplateTests(TestCase):
+ 
+     def test_statut_http_erreur_renvoie_faux(self):
+         with override_settings(WHATSAPP=CONF_ON):
+-            with mock.patch("apps.whatsapp.services.requests.post") as poste:
+-                poste.return_value = ReponseFausse(500, "boom Meta")
++            with mock.patch(
++                "apps.whatsapp.services.urllib.request.urlopen",
++                side_effect=urllib.error.HTTPError(
++                    "https://graph", 500, "Internal", None, io.BytesIO(b"boom Meta")
++                ),
++            ):
+                 from apps.whatsapp.services import envoyer_message_template
+ 
+                 self.assertFalse(
+@@ -131,30 +139,36 @@ class RelaisNotifierTests(TestCase):
+         self.acheteur.is_phone_verified = False
+         self.acheteur.save(update_fields=["is_phone_verified"])
+         with override_settings(WHATSAPP=CONF_ON):
+-            with mock.patch("apps.whatsapp.services.requests.post") as poste:
++            with mock.patch(
++                "apps.whatsapp.services.urllib.request.urlopen"
++            ) as urlopen:
+                 notifier(self.acheteur, "maj_commande", "Paiement", "ok")
+-                poste.assert_not_called()  # W-4
++                urlopen.assert_not_called()  # W-4
+ 
+     def test_type_non_whatsapp_aucun_envoi(self):
+         self.acheteur.is_phone_verified = True
+         self.acheteur.save(update_fields=["is_phone_verified"])
+         with override_settings(WHATSAPP=CONF_ON):
+-            with mock.patch("apps.whatsapp.services.requests.post") as poste:
++            with mock.patch(
++                "apps.whatsapp.services.urllib.request.urlopen"
++            ) as urlopen:
+                 notifier(self.acheteur, "points", "Points", "gagnés")
+                 notifier(self.acheteur, "badge", "Badge", "gagné")
+                 notifier(self.acheteur, "nouveau_message", "Message", "recu")
+-                poste.assert_not_called()  # W-3
++                urlopen.assert_not_called()  # W-3
+ 
+     def test_telephone_verifie_envoi_effectif(self):
+         self.acheteur.is_phone_verified = True
+         self.acheteur.save(update_fields=["is_phone_verified"])
+         with override_settings(WHATSAPP=CONF_ON):
+-            with mock.patch("apps.whatsapp.services.requests.post") as poste:
+-                poste.return_value = ReponseFausse(200)
++            with mock.patch(
++                "apps.whatsapp.services.urllib.request.urlopen"
++            ) as urlopen:
++                urlopen.return_value.__enter__.return_value.read.return_value = b"{}"
+                 notification = notifier(
+                     self.acheteur, "maj_commande", "Colis expédié", "HOL en route"
+                 )
+-                poste.assert_called_once()
++                urlopen.assert_called_once()
+                 self.assertIsNotNone(notification)  # l'in-app est créée aussi
+ 
+     def test_echec_whatsapp_ne_casse_pas_la_notification(self):
+@@ -162,8 +176,8 @@ class RelaisNotifierTests(TestCase):
+         self.acheteur.save(update_fields=["is_phone_verified"])
+         with override_settings(WHATSAPP=CONF_ON):
+             with mock.patch(
+-                "apps.whatsapp.services.requests.post",
+-                side_effect=ConnectionError("coupé"),
++                "apps.whatsapp.services.urllib.request.urlopen",
++                side_effect=urllib.error.URLError("coupé"),
+             ):
+                 notification = notifier(
+                     self.acheteur, "maj_commande", "Colis livré", "HOL remis"

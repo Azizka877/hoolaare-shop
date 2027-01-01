@@ -24,9 +24,14 @@ def _erreur(message, statut=400):
 
 
 def notifier(user, type_notification, titre, corps="", url=""):
-    """N-2 : crée la notification sans jamais remonter l'erreur."""
+    """N-2 : crée la notification sans jamais remonter l'erreur.
+
+    Feuille de route 3.2 : les types du cycle de vie d'une commande
+    partent AUSSI sur WhatsApp (si l'utilisateur a un téléphone vérifié
+    et que le canal est activé) — même discipline best effort.
+    """
     try:
-        return Notification.objects.create(
+        notification = Notification.objects.create(
             user=user,
             type_notification=type_notification,
             titre=titre[:200],
@@ -35,6 +40,16 @@ def notifier(user, type_notification, titre, corps="", url=""):
         )
     except Exception:  # noqa: BLE001 — volontairement large (N-2)
         return None
+    if type_notification in ("maj_commande", "nouveau_litige"):
+        try:
+            from apps.whatsapp.services import notifier_whatsapp_si_pertinent
+
+            notifier_whatsapp_si_pertinent(
+                user, type_notification, titre, corps
+            )
+        except Exception:  # noqa: BLE001 — le relais n'est jamais fatal
+            pass
+    return notification
 
 
 def liste_de(user):

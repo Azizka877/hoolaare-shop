@@ -268,6 +268,23 @@ def ouvrir_litige(acheteur, reference, motif, description):
     commande.statut = Order.Statut.EN_LITIGE
     commande.save(update_fields=["statut", "updated_at"])
 
+    # Feuille de route 2.3/3.2 : le VENDEUR apprend le litige (l'acheteur,
+    # lui, vient de l'ouvrir) — cloche + relais WhatsApp éventuel.
+    from apps.accounts.models import User  # noqa: PLC0415
+    from apps.notifications.services import notifier  # noqa: PLC0415
+
+    vendeur_litige = User.objects.filter(pk=vendeur_pk).first()
+    if vendeur_litige is not None:
+        notifier(
+            vendeur_litige,
+            "nouveau_litige",
+            "Litige ouvert ⚠️",
+            f"{acheteur.username} conteste la commande {commande.reference} "
+            f"({litige.get_motif_display()}). Dépose ta réponse et tes "
+            "preuves — un arbitre tranche.",
+            f"/commandes/{commande.reference}",
+        )
+
     # RG-05 : le reversement (déjà demandé ou à venir) ne partira pas.
     livraison = Livraison.objects.select_for_update().filter(commande=commande).first()
     if livraison is not None and livraison.statut_reversement in (
@@ -526,6 +543,22 @@ def trancher(admin, reference, issue, decision):
         empreinte=f"decision:{issue}",
         issue=issue,
     )
+
+    # Feuille de route 2.3/3.2 : la décision est OPPOSABLE — les deux
+    # parties en sont informées (cloche + relais WhatsApp éventuel).
+    from apps.notifications.services import notifier  # noqa: PLC0415
+
+    issue_affichee = litige.get_issue_display()
+    for partie in (litige.ouvert_par, litige.vendeur):
+        notifier(
+            partie,
+            "maj_commande",
+            "Décision rendue sur ton litige ⚖️",
+            f"Litige {litige.reference} ({commande.reference}) : "
+            f"{issue_affichee}. La décision motivée t'attend sur la page "
+            "de la commande.",
+            f"/commandes/{commande.reference}",
+        )
 
     if issue == Litige.Issue.REVERSEMENT_VENDEUR:
         # RG-04 : décision admin = événement admissible → libération.

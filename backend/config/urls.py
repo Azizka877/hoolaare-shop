@@ -28,6 +28,7 @@ urlpatterns = [
     path("api/v1/barga/", include("apps.barga.api.urls")),
     path("api/v1/guest/", include("apps.guest.api.urls")),
     path("api/v1/gamification/", include("apps.gamification.api.urls")),
+    path("api/v1/whatsapp/", include("apps.whatsapp.api.urls")),
 ]
 
 
