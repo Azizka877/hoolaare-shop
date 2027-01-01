@@ -28,6 +28,8 @@ class Notification(models.Model):
         # Niveau 3.7 : gamification (points de fidélité, badges vendeur).
         POINTS = "points", "Points de fidélité"
         BADGE = "badge", "Badge vendeur"
+        # Niveau 4.2 : console admin — suivi des boutiques (suspension…).
+        MAJ_BOUTIQUE = "maj_boutique", "Suivi de boutique"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

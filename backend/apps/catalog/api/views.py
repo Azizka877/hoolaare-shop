@@ -73,9 +73,13 @@ class LocalisationsView(APIView):
 class ProduitListCreateView(generics.ListCreateAPIView):
     """GET public : catalogue publié et filtrable · POST : création (vendeur)."""
 
-    # Lot 19 — agrégats avis (RG-01 : les compteurs viennent du backend)
+    # Lot 19 — agrégats avis (RG-01 : les compteurs viennent du backend).
+    # Console admin (4.2) : les produits d'une boutique SUSPENDUE quittent
+    # le catalogue public — la suspension a un effet réel, les commandes
+    # déjà passées restent intactes (RG-03).
     queryset = (
         Product.objects.filter(statut="publie", is_available=True)
+        .exclude(store__statut=Store.Statut.SUSPENDUE)
         .select_related("store", "category")
         .prefetch_related(_PREFETCH_VARIANTES)
         .annotate(note_moyenne=Avg("avis__note"), nb_avis=Count("avis"))

@@ -851,3 +851,53 @@ export interface TopVendeursMois {
   gagnant_id: number | null;
   classement: { vendeur_id: number; vendeur: string; ventes: number }[];
 }
+
+
+// --- Console admin enrichie (feuille de route 4.2) ---------------------------
+
+/** Un jour de la série : commandes créées vs payées (ventes réelles). */
+export interface JourStatistiques {
+  date: string;
+  commandes: number;
+  commandes_payees: number;
+  ventes_fcfa: number;
+}
+
+/** GET /admin/statistiques/ — GMV, actifs 30 j, taux de litiges, séries. */
+export interface StatistiquesAdmin {
+  generes_le: string;
+  periode: { jours: number; depuis: string };
+  series: JourStatistiques[];
+  gmv: { total: number; trente_jours: number };
+  panier_moyen_30j: number;
+  commandes_payees_30j: number;
+  actifs: { vendeurs_30j: number; acheteurs_30j: number };
+  litiges: {
+    taux_30j: number;
+    taux_global: number;
+    ouverts_30j: number;
+    total: number;
+  };
+}
+
+/** Une boutique dans le suivi admin (4.2). */
+export interface BoutiqueAdmin {
+  id: number;
+  slug: string;
+  nom: string;
+  statut: "en_attente" | "verifiee" | "rejetee" | "suspendue";
+  vendeur: string;
+  telephone_verifie: boolean;
+  produits_publies: number;
+  cree_le: string;
+}
+
+/** Une demande de vérification vendeur en attente (apps.accounts). */
+export interface DemandeVerificationAdmin {
+  vendeur_id: number;
+  username: string;
+  id_type: string | null;
+  a_document: boolean;
+  telephone_verifie: boolean;
+  boutique: string;
+}

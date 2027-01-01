@@ -15,14 +15,19 @@ import { BanniereErreur } from "@/components/auth/Champ";
 import {
   useBasculerPalierFidelite,
   useBasculerRegleCommission,
+  useBoutiquesAdmin,
   useCreerPalierFidelite,
   useCreerRegleCommission,
+  useDeciderVerification,
+  useDemandesVerification,
   useLitigesAdmin,
   useMajRegleGamification,
   usePaliersFidelite,
   useReglesCommission,
   useRegleGamification,
   useRevenusPlateforme,
+  useStatistiquesAdmin,
+  useStatutBoutique,
   useTopVendeursMois,
   useVueEnsemble,
 } from "@/hooks/useAdmin";
@@ -224,8 +229,17 @@ export default function PageAdmin() {
               {/* Commissions — feuille de route 4.1 : séparation des revenus */}
               <SectionCommissions />
 
+              {/* Statistiques globales — feuille de route 4.2 */}
+              <SectionStatistiques />
+
               {/* Gamification — feuille de route 3.7 : fidélité + badges */}
               <SectionGamification />
+
+              {/* Vérification des vendeurs — feuille de route 4.2 */}
+              <SectionVerification />
+
+              {/* Suivi des boutiques — feuille de route 4.2 */}
+              <SectionBoutiques />
 
               {/* Fonds — RG-08 : chaque montant vient d'UN statut distinct */}
               <div className="mt-4 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
@@ -984,5 +998,396 @@ function CarteLitigeAdmin({ litige }: { litige: LitigeListe }) {
         </Link>
       </div>
     </article>
+  );
+}
+
+// --- Console enrichie (feuille de route 4.2) ---------------------------------
+
+/** Statuts d'une boutique — la couleur porte le sens. */
+const CLASSES_STATUT_BOUTIQUE: Record<string, string> = {
+  en_attente: "bg-amber-50 text-amber-700 border-amber-200",
+  verifiee: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  rejetee: "bg-red-50 text-red-700 border-red-100",
+  suspendue: "bg-marine-900 text-white border-marine-900",
+};
+
+const LIBELLE_STATUT_BOUTIQUE: Record<string, string> = {
+  en_attente: "En attente",
+  verifiee: "Vérifiée",
+  rejetee: "Rejetée",
+  suspendue: "Suspendue",
+};
+
+/** Statistiques globales : GMV, séries 30 jours, actifs, litiges —
+ * tout est calculé côté backend, le front n'applique aucune règle. */
+function SectionStatistiques() {
+  const statsQ = useStatistiquesAdmin();
+  const stats = statsQ.data ?? null;
+
+  if (statsQ.isError) {
+    return (
+      <section className="mt-4 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
+        <h2 className="text-base font-extrabold text-marine-900">
+          Statistiques globales
+        </h2>
+        <div className="mt-4">
+          <BanniereErreur message="Impossible de charger les statistiques (backend allumé ?)." />
+        </div>
+      </section>
+    );
+  }
+
+  if (statsQ.isPending || !stats) {
+    return (
+      <section
+        className="mt-4 h-40 animate-pulse rounded-3xl bg-marine-50"
+        aria-hidden="true"
+      />
+    );
+  }
+
+  const maximum = Math.max(...stats.series.map((j) => j.ventes_fcfa), 1);
+
+  return (
+    <section className="mt-4 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-base font-extrabold text-marine-900">
+            Statistiques globales (30 jours)
+          </h2>
+          <p className="mt-1 text-xs leading-relaxed text-texte-doux">
+            GMV des commandes PAYÉES uniquement (fonds protégés), actifs sur
+            la fenêtre glissante et taux de litiges — calculés en base, une
+            seule source de vérité.
+          </p>
+        </div>
+        <span className="rounded-full bg-marine-50 px-3 py-1 text-xs font-bold text-marine-700">
+          depuis le {formatDateFR(stats.periode.depuis)}
+        </span>
+      </div>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <CarteMontant
+          libelle="GMV 30 jours (payées)"
+          montant={stats.gmv.trente_jours}
+        />
+        <CarteMontant
+          libelle="Panier moyen 30 jours"
+          montant={stats.panier_moyen_30j}
+        />
+        <CarteCompteur
+          titre="Commandes payées (30 j)"
+          valeur={stats.commandes_payees_30j}
+          detail={stats.litiges.total + " litige(s) au total"}
+        />
+        <CarteCompteur
+          titre="Vendeurs actifs (30 j)"
+          valeur={stats.actifs.vendeurs_30j}
+          detail="au moins une ligne vendue"
+        />
+        <CarteCompteur
+          titre="Acheteurs actifs (30 j)"
+          valeur={stats.actifs.acheteurs_30j}
+          detail="au moins une commande passée"
+        />
+        <CarteCompteur
+          titre="Taux de litiges (30 j)"
+          valeur={stats.litiges.taux_30j}
+          detail={"global : " + stats.litiges.taux_global + " %"}
+          accent={stats.litiges.taux_30j > 5}
+        />
+      </div>
+
+      {/* Évolution des ventes — une barre par jour, commandes PAYÉES */}
+      <div className="mt-6">
+        <p className="text-xs font-extrabold uppercase tracking-widest text-texte-doux">
+          Évolution des ventes
+        </p>
+        <div
+          className="mt-3 flex h-28 items-end gap-1"
+          role="img"
+          aria-label="Ventes des 30 derniers jours, une barre par jour (commandes payées)"
+        >
+          {stats.series.map((jour) => {
+            const hauteur = Math.max((jour.ventes_fcfa / maximum) * 100, 2);
+            const libelle = new Date(
+              jour.date + "T12:00:00",
+            ).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+            return (
+              <div
+                key={jour.date}
+                className="group relative flex h-full flex-1 items-end"
+                title={
+                  libelle +
+                  " — " +
+                  formatFCFA(jour.ventes_fcfa) +
+                  " (" +
+                  jour.commandes_payees +
+                  " payée(s) / " +
+                  jour.commandes +
+                  " commande(s))"
+                }
+              >
+                <div
+                  className={
+                    "w-full rounded-t-md transition-all " +
+                    (jour.ventes_fcfa > 0
+                      ? "bg-sarcelle-500/80 group-hover:bg-sarcelle-600"
+                      : "bg-marine-100")
+                  }
+                  style={{ height: hauteur + "%" }}
+                />
+              </div>
+            );
+          })}
+        </div>
+        <p className="mt-2 text-[11px] leading-relaxed text-texte-doux">
+          Une barre par jour : montant des commandes PAYÉES créées ce jour —
+          les commandes impayées ne gonflent jamais le volume.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/** File de vérification des vendeurs (apps.accounts, RG-10) : valider
+ * l'identité (niveau 2), la boutique (niveau 3) ou rejeter avec motif. */
+function SectionVerification() {
+  const demandesQ = useDemandesVerification();
+  const decisionQ = useDeciderVerification();
+  const [rejetId, setRejetId] = useState<number | null>(null);
+  const [motif, setMotif] = useState("");
+
+  const decider = (
+    vendeurId: number,
+    action: "valider_identite" | "valider_boutique" | "rejeter",
+  ) => {
+    decisionQ.mutate(
+      { vendeurId, action, motif: action === "rejeter" ? motif : undefined },
+      {
+        onSuccess: () => {
+          setRejetId(null);
+          setMotif("");
+        },
+      },
+    );
+  };
+
+  return (
+    <section className="mt-4 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-base font-extrabold text-marine-900">
+            Vérification des vendeurs
+          </h2>
+          <p className="mt-1 text-xs leading-relaxed text-texte-doux">
+            La file des demandes en attente : identifier le vendeur (badge
+            niveau 2), contrôler sa boutique (niveau 3 + statut public
+            « vérifiée ») ou rejeter avec un motif visible.
+          </p>
+        </div>
+        <span className="rounded-full bg-marine-50 px-3 py-1 text-xs font-bold text-marine-700">
+          {(demandesQ.data ?? []).length} demande(s) en attente
+        </span>
+      </div>
+
+      {demandesQ.isError ? (
+        <div className="mt-4">
+          <BanniereErreur message="Impossible de charger la file de vérification (backend allumé ?)." />
+        </div>
+      ) : null}
+
+      <div className="mt-4 space-y-3">
+        {demandesQ.isPending ? (
+          <div className="h-16 animate-pulse rounded-2xl bg-marine-50" aria-hidden="true" />
+        ) : (demandesQ.data ?? []).length === 0 ? (
+          <p className="rounded-2xl bg-marine-50/60 px-4 py-5 text-center text-xs leading-relaxed text-texte-doux">
+            Aucune demande en attente — la file est à jour.
+          </p>
+        ) : (
+          (demandesQ.data ?? []).map((demande) => (
+            <article
+              key={demande.vendeur_id}
+              className="rounded-2xl border border-bordure bg-marine-50/40 p-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-extrabold text-marine-900">
+                    {demande.username}
+                    {demande.boutique ? " — " + demande.boutique : ""}
+                  </p>
+                  <p className="mt-0.5 text-xs text-texte-doux">
+                    Pièce : {demande.id_type ?? "non renseignée"} ·{" "}
+                    {demande.a_document ? "document fourni" : "sans document"}{" "}
+                    ·{" "}
+                    {demande.telephone_verifie
+                      ? "téléphone vérifié"
+                      : "téléphone non vérifié"}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={decisionQ.isPending}
+                    onClick={() => decider(demande.vendeur_id, "valider_identite")}
+                    className="rounded-lg bg-marine-700 px-3 py-2 text-xs font-extrabold text-white transition hover:bg-marine-800 disabled:opacity-60"
+                  >
+                    Valider l&apos;identité
+                  </button>
+                  <button
+                    type="button"
+                    disabled={decisionQ.isPending}
+                    onClick={() => decider(demande.vendeur_id, "valider_boutique")}
+                    className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-extrabold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                  >
+                    Valider la boutique
+                  </button>
+                  <button
+                    type="button"
+                    disabled={decisionQ.isPending}
+                    onClick={() =>
+                      setRejetId(
+                        rejetId === demande.vendeur_id ? null : demande.vendeur_id,
+                      )
+                    }
+                    className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-extrabold text-red-700 transition hover:bg-red-50 disabled:opacity-60"
+                  >
+                    {rejetId === demande.vendeur_id ? "Annuler" : "Rejeter…"}
+                  </button>
+                </div>
+              </div>
+
+              {rejetId === demande.vendeur_id ? (
+                <div className="mt-3">
+                  <label
+                    htmlFor={"motif-" + demande.vendeur_id}
+                    className="text-xs font-extrabold uppercase tracking-wide text-marine-900"
+                  >
+                    Motif du rejet (visible par le vendeur)
+                  </label>
+                  <textarea
+                    id={"motif-" + demande.vendeur_id}
+                    value={motif}
+                    onChange={(e) => setMotif(e.target.value)}
+                    rows={2}
+                    className="mt-1.5 w-full rounded-xl border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-red-300"
+                    placeholder="Ex. : photo de pièce illisible…"
+                  />
+                  <button
+                    type="button"
+                    disabled={decisionQ.isPending || !motif.trim()}
+                    onClick={() => decider(demande.vendeur_id, "rejeter")}
+                    className="mt-2 rounded-lg bg-red-600 px-3 py-2 text-xs font-extrabold text-white transition hover:bg-red-700 disabled:opacity-60"
+                  >
+                    Confirmer le rejet
+                  </button>
+                </div>
+              ) : null}
+            </article>
+          ))
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Suivi des boutiques : suspension (masque du catalogue public,
+ * idempotent) et réactivation — le vendeur est notifié dans tous les cas. */
+function SectionBoutiques() {
+  const boutiquesQ = useBoutiquesAdmin();
+  const statutQ = useStatutBoutique();
+  const boutiques = boutiquesQ.data ?? [];
+
+  return (
+    <section className="mt-4 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-base font-extrabold text-marine-900">
+            Suivi des boutiques
+          </h2>
+          <p className="mt-1 text-xs leading-relaxed text-texte-doux">
+            Suspendre masque la boutique et ses produits du catalogue public
+            (les commandes passées restent intactes). Réactiver remet la
+            boutique « vérifiée ». Le vendeur est notifié dans les deux sens.
+          </p>
+        </div>
+        <span className="rounded-full bg-marine-50 px-3 py-1 text-xs font-bold text-marine-700">
+          {boutiques.filter((b) => b.statut === "suspendue").length} suspendue(s)
+          sur {boutiques.length}
+        </span>
+      </div>
+
+      {boutiquesQ.isError ? (
+        <div className="mt-4">
+          <BanniereErreur message="Impossible de charger les boutiques (backend allumé ?)." />
+        </div>
+      ) : null}
+
+      <div className="mt-4 space-y-3">
+        {boutiquesQ.isPending ? (
+          <div className="h-16 animate-pulse rounded-2xl bg-marine-50" aria-hidden="true" />
+        ) : boutiques.length === 0 ? (
+          <p className="rounded-2xl bg-marine-50/60 px-4 py-5 text-center text-xs leading-relaxed text-texte-doux">
+            Aucune boutique pour l&apos;instant.
+          </p>
+        ) : (
+          boutiques.map((boutique) => (
+            <article
+              key={boutique.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-bordure bg-marine-50/40 p-4"
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={"/boutiques/" + boutique.slug}
+                    className="text-sm font-extrabold text-marine-900 underline-offset-2 hover:underline"
+                  >
+                    {boutique.nom}
+                  </Link>
+                  <span
+                    className={
+                      "rounded-full border px-2 py-0.5 text-[11px] font-bold " +
+                      (CLASSES_STATUT_BOUTIQUE[boutique.statut] ??
+                        "bg-marine-100 text-marine-700 border-marine-200")
+                    }
+                  >
+                    {LIBELLE_STATUT_BOUTIQUE[boutique.statut] ?? boutique.statut}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-texte-doux">
+                  {boutique.vendeur}
+                  {boutique.telephone_verifie ? " · 📞 vérifié" : ""} ·{" "}
+                  {boutique.produits_publies} produit(s) publié(s) · depuis{" "}
+                  {formatDateFR(boutique.cree_le)}
+                </p>
+              </div>
+              {boutique.statut === "suspendue" ? (
+                <button
+                  type="button"
+                  disabled={statutQ.isPending}
+                  onClick={() =>
+                    statutQ.mutate({ id: boutique.id, action: "reactiver" })
+                  }
+                  className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-extrabold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  Réactiver
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={statutQ.isPending}
+                  onClick={() =>
+                    statutQ.mutate({ id: boutique.id, action: "suspendre" })
+                  }
+                  className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-extrabold text-red-700 transition hover:bg-red-50 disabled:opacity-60"
+                >
+                  Suspendre
+                </button>
+              )}
+            </article>
+          ))
+        )}
+      </div>
+    </section>
   );
 }

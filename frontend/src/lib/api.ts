@@ -17,6 +17,9 @@ import type {
   EligibiliteAvis,
   FavoriItem,
   PalierFidelite,
+  BoutiqueAdmin,
+  DemandeVerificationAdmin,
+  StatistiquesAdmin,
   RegleGamification,
   TopVendeursMois,
   VueBadgesBoutique,
@@ -73,8 +76,11 @@ export type {
   EligibiliteAvis,
   FavoriItem,
   BadgeVendeur,
+  BoutiqueAdmin,
+  DemandeVerificationAdmin,
   MouvementPoints,
   PalierFidelite,
+  StatistiquesAdmin,
   RegleGamification,
   TopVendeursMois,
   VueBadgesBoutique,
@@ -974,6 +980,65 @@ export async function basculerPalierFidelite(
 /** ADMIN : classement « Top vendeur du mois » (mois civil précédent). */
 export async function topVendeursMois(): Promise<TopVendeursMois> {
   return apiJson<TopVendeursMois>("/admin/gamification/top-vendeurs/");
+}
+
+// --- Console enrichie (feuille de route 4.2, RG-10) --------------------------
+
+/** ADMIN : statistiques globales — GMV, séries 30 jours, actifs,
+ * panier moyen, taux de litiges. Tout est calculé côté backend. */
+export async function statistiquesAdmin(): Promise<StatistiquesAdmin> {
+  return apiJson<StatistiquesAdmin>("/admin/statistiques/");
+}
+
+/** ADMIN : suivi des boutiques (vendeur, statut, produits publiés). */
+export async function boutiquesAdmin(
+  statut?: string,
+): Promise<BoutiqueAdmin[]> {
+  const suffixe = statut ? "?statut=" + encodeURIComponent(statut) : "";
+  return apiJson<BoutiqueAdmin[]>("/admin/boutiques/" + suffixe);
+}
+
+/** ADMIN : suspend (masque du catalogue) ou réactive une boutique —
+ * idempotent côté backend (RG-06), le vendeur est notifié. */
+export async function statutBoutiqueAdmin(
+  id: number,
+  action: "suspendre" | "reactiver",
+): Promise<{ detail: string; id: number; statut: string }> {
+  return apiJson<{ detail: string; id: number; statut: string }>(
+    "/admin/boutiques/" + id + "/statut/",
+    { method: "POST", body: JSON.stringify({ action }) },
+  );
+}
+
+/** ADMIN : file de vérification vendeurs (apps.accounts — point
+ * d'entrée existant, branché ici sans duplication). */
+export async function demandesVerificationAdmin(): Promise<
+  DemandeVerificationAdmin[]
+> {
+  const reponse = await apiJson<{ demandes: DemandeVerificationAdmin[] }>(
+    "/auth/admin/demandes-verification/",
+  );
+  return reponse.demandes;
+}
+
+/** ADMIN : décision sur une demande — valider_identite (niveau 2),
+ * valider_boutique (niveau 3 + boutique vérifiée) ou rejeter (motif). */
+export async function deciderVerificationAdmin(donnees: {
+  vendeurId: number;
+  action: "valider_identite" | "valider_boutique" | "rejeter";
+  motif?: string;
+}): Promise<{ detail: string }> {
+  return apiJson<{ detail: string }>(
+    "/auth/admin/demandes-verification/",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        vendeur_id: donnees.vendeurId,
+        action: donnees.action,
+        motif: donnees.motif ?? "",
+      }),
+    },
+  );
 }
 
 /** ACHETEUR : solde, valeur et historique des points de fidélité. */

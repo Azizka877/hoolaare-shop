@@ -711,3 +711,268 @@ class TopVendeursAdminView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
         return Response(top_vendeurs_mois())
+
+
+# --- Console enrichie (feuille de route 4.2) --------------------------------
+#
+# Statistiques globales (GMV, séries quotidiennes, actifs, taux de
+# litiges) + suivi des boutiques (suspension / réactivation). La file
+# de vérification des vendeurs vit déjà dans apps.accounts
+# (AdminDemandesVerificationView) : le front y branche directement,
+# aucun point d'entrée dupliqué ici.
+
+
+class StatistiquesAdminView(APIView):
+    """GET /api/v1/admin/statistiques/ — indicateurs globaux (4.2).
+
+    Séries quotidiennes (30 jours), GMV, panier moyen, vendeurs /
+    acheteurs ACTIFS (fenêtre glissante 30 jours) et taux de litiges.
+    Tout est calculé en base (RG-10) : le front n'applique aucune
+    règle métier. Une commande « payée » = un paiement confirmé
+    (fonds protégés, RG-02) ; une vente du jour J est comptée à la
+    CRÉATION de sa commande — en simulation, paiement et commande
+    sont quasi simultanés.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from datetime import timedelta
+
+        from django.db.models import Exists, OuterRef
+        from django.db.models.functions import TruncDate
+
+        if not _est_admin(request.user):
+            return Response(
+                {"detail": "Réservé aux administrateurs (RG-10)."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        jours = 30
+        debut_fenetre = (
+            (timezone.now() - timedelta(days=jours - 1))
+            .replace(hour=0, minute=0, second=0, microsecond=0)
+        )
+        # « Payée » = un paiement confirmé existe (RG-02), sans jointure
+        # dupliquée : Exists, pas de filter(paiements__statut=…).
+        paiement_confirme = Paiement.objects.filter(
+            commande=OuterRef("pk"), statut=Paiement.Statut.CONFIRMEE
+        )
+        payees = Order.objects.annotate(
+            paye=Exists(paiement_confirme)
+        ).filter(paye=True)
+
+        # --- Séries quotidiennes : commandes (toutes) + ventes (payées) ---
+        def _par_jour(queryset):
+            return {
+                str(ligne["jour"]): ligne
+                for ligne in queryset.filter(created_at__gte=debut_fenetre)
+                .values(jour=TruncDate("created_at"))
+                .annotate(nb=Count("id"), montant=Sum("total"))
+            }
+
+        commandes_par_jour = _par_jour(Order.objects.all())
+        ventes_par_jour = _par_jour(payees)
+
+        series = []
+        curseur = debut_fenetre.date()
+        aujourdhui = timezone.localdate()
+        while curseur <= aujourdhui:
+            cle = curseur.isoformat()
+            journee = commandes_par_jour.get(cle, {"nb": 0, "montant": 0})
+            vendue = ventes_par_jour.get(cle, {"nb": 0, "montant": 0})
+            series.append(
+                {
+                    "date": cle,
+                    "commandes": journee["nb"],
+                    "commandes_payees": vendue["nb"],
+                    "ventes_fcfa": float(vendue["montant"] or 0),
+                }
+            )
+            curseur += timedelta(days=1)
+
+        # --- GMV + panier moyen (payées uniquement : argent réellement
+        #     encaissé — même source que « total_encaisse » du tableau). ---
+        gmv_total = payees.aggregate(montant=Sum("total"))["montant"] or Decimal("0")
+        payees_30j = payees.filter(created_at__gte=debut_fenetre)
+        gmv_30j = payees_30j.aggregate(montant=Sum("total"))["montant"] or Decimal("0")
+        nb_payees_30j = payees_30j.count()
+        panier_moyen_30j = (
+            (gmv_30j / nb_payees_30j).quantize(Decimal("0.01"))
+            if nb_payees_30j
+            else Decimal("0")
+        )
+
+        # --- Actifs : au moins une commande (reçue ou passée) sur 30 j ---
+        commandes_30j = Order.objects.filter(created_at__gte=debut_fenetre)
+        acheteurs_actifs = (
+            commandes_30j.values("buyer_id").distinct().count()
+        )
+        vendeurs_actifs = (
+            commandes_30j.filter(
+                lignes__product__store__seller_id__isnull=False
+            )
+            .values_list("lignes__product__store__seller_id", flat=True)
+            .distinct()
+            .count()
+        )
+
+        # --- Taux de litiges (deux fenêtres : 30 j et historique) ------
+        litiges_30j = Litige.objects.filter(created_at__gte=debut_fenetre).count()
+        nb_commandes_30j = commandes_30j.count()
+        total_litiges = Litige.objects.count()
+        total_commandes = Order.objects.count()
+
+        def _taux(numerateur, denominateur):
+            if not denominateur:
+                return 0.0
+            return round(float(numerateur) / float(denominateur) * 100, 2)
+
+        return Response(
+            {
+                "generes_le": timezone.now().isoformat(),
+                "periode": {"jours": jours, "depuis": debut_fenetre.date().isoformat()},
+                "series": series,
+                "gmv": {
+                    "total": float(gmv_total),
+                    "trente_jours": float(gmv_30j),
+                },
+                "panier_moyen_30j": float(panier_moyen_30j),
+                "commandes_payees_30j": nb_payees_30j,
+                "actifs": {
+                    "vendeurs_30j": vendeurs_actifs,
+                    "acheteurs_30j": acheteurs_actifs,
+                },
+                "litiges": {
+                    "taux_30j": _taux(litiges_30j, nb_commandes_30j),
+                    "taux_global": _taux(total_litiges, total_commandes),
+                    "ouverts_30j": litiges_30j,
+                    "total": total_litiges,
+                },
+            }
+        )
+
+
+class BoutiquesAdminView(APIView):
+    """GET /api/v1/admin/boutiques/ — suivi des boutiques (4.2).
+
+    Liste complète avec vendeur, statut public et nombre de produits
+    publiés. Le filtre ?statut= (en_attente / verifiee / rejetee /
+    suspendue) restreint la liste.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from django.db.models import Q
+
+        if not _est_admin(request.user):
+            return Response(
+                {"detail": "Réservé aux administrateurs (RG-10)."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        boutiques = Store.objects.select_related("seller").annotate(
+            produits_publies=Count(
+                "products",
+                filter=Q(
+                    products__statut="publie", products__is_available=True
+                ),
+            )
+        ).order_by("-created_at")
+        statut_demande = (request.query_params.get("statut") or "").strip()
+        if statut_demande:
+            boutiques = boutiques.filter(statut=statut_demande)
+        return Response(
+            [
+                {
+                    "id": boutique.pk,
+                    "slug": boutique.slug,
+                    "nom": boutique.name,
+                    "statut": boutique.statut,
+                    "vendeur": boutique.seller.username,
+                    "telephone_verifie": boutique.seller.is_phone_verified,
+                    "produits_publies": boutique.produits_publies,
+                    "cree_le": boutique.created_at.date().isoformat(),
+                }
+                for boutique in boutiques
+            ]
+        )
+
+
+class StatutBoutiqueAdminView(APIView):
+    """POST /api/v1/admin/boutiques/<id>/statut/ — suspendre / réactiver.
+
+    Suspendre masque la boutique et ses produits des LISTINGS publics
+    (le catalogue n'expose que les produits des boutiques vérifiées) ;
+    les commandes passées restent intactes (RG-03). Réactiver remet la
+    boutique « vérifiée » (elle l'était pour vendre). Idempotent :
+    suspendre une boutique déjà suspendue (ou réactiver une boutique
+    non suspendue) est un no-op propre (RG-06).
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, boutique_id):
+        from django.shortcuts import get_object_or_404
+
+        from apps.notifications.services import notifier
+
+        if not _est_admin(request.user):
+            return Response(
+                {"detail": "Réservé aux administrateurs (RG-10)."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        action = (request.data.get("action") or "").strip()
+        if action not in ("suspendre", "reactiver"):
+            return Response(
+                {"detail": "Action inconnue : suspendre ou reactiver."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        boutique = get_object_or_404(Store, pk=boutique_id)
+        if action == "suspendre":
+            if boutique.statut != Store.Statut.SUSPENDUE:
+                boutique.statut = Store.Statut.SUSPENDUE
+                boutique.save(update_fields=["statut", "updated_at"])
+                notifier(
+                    boutique.seller,
+                    "maj_boutique",
+                    "Boutique suspendue",
+                    "Ta boutique est suspendue par l'administration : elle "
+                    "n'apparaît plus dans le catalogue. Tes commandes en "
+                    "cours ne sont pas affectées. Contacte le support.",
+                    "/vendeur",
+                )
+            return Response(
+                {
+                    "detail": "Boutique suspendue.",
+                    "id": boutique.pk,
+                    "statut": boutique.statut,
+                }
+            )
+        # réactiver : seul retour possible — elle devait être vérifiée
+        # pour vendre, on la retrouve au même niveau.
+        if boutique.statut != Store.Statut.SUSPENDUE:
+            return Response(
+                {
+                    "detail": "Cette boutique n'est pas suspendue.",
+                    "id": boutique.pk,
+                    "statut": boutique.statut,
+                }
+            )
+        boutique.statut = Store.Statut.VERIFIEE
+        boutique.save(update_fields=["statut", "updated_at"])
+        notifier(
+            boutique.seller,
+            "maj_boutique",
+            "Boutique réactivée",
+            "Ta boutique est de nouveau visible dans le catalogue — "
+            "bonne vente !",
+            "/vendeur",
+        )
+        return Response(
+            {
+                "detail": "Boutique réactivée.",
+                "id": boutique.pk,
+                "statut": boutique.statut,
+            }
+        )

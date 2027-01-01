@@ -59,4 +59,20 @@ urlpatterns = [
         views.TopVendeursAdminView.as_view(),
         name="admin-gamification-top-vendeurs",
     ),
+    # Console enrichie (4.2) : statistiques globales + suivi des boutiques.
+    path(
+        "statistiques/",
+        views.StatistiquesAdminView.as_view(),
+        name="admin-statistiques",
+    ),
+    path(
+        "boutiques/",
+        views.BoutiquesAdminView.as_view(),
+        name="admin-boutiques",
+    ),
+    path(
+        "boutiques/<int:boutique_id>/statut/",
+        views.StatutBoutiqueAdminView.as_view(),
+        name="admin-boutique-statut",
+    ),
 ]

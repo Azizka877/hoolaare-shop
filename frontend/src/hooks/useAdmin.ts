@@ -14,8 +14,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   basculerPalierFidelite,
   basculerRegleCommission,
+  boutiquesAdmin,
   creerPalierFidelite,
   creerRegleCommission,
+  deciderVerificationAdmin,
+  demandesVerificationAdmin,
   examenLitige,
   fileSignalements,
   litigesAdmin,
@@ -24,6 +27,8 @@ import {
   regleGamification,
   reglesCommission,
   revenusPlateforme,
+  statistiquesAdmin,
+  statutBoutiqueAdmin,
   topVendeursMois,
   trancherLitige,
   trancherSignalement,
@@ -270,6 +275,82 @@ export function useBasculerPalierFidelite() {
       basculerPalierFidelite(id, is_active),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: CLE_PALIERS_FIDELITE });
+    },
+  });
+}
+
+// --- Console enrichie (feuille de route 4.2) --------------------------------
+
+export const CLE_STATISTIQUES = ["admin", "statistiques"] as const;
+export const CLE_BOUTIQUES_ADMIN = ["admin", "boutiques"] as const;
+export const CLE_DEMANDES_VERIFICATION = [
+  "admin",
+  "verification",
+] as const;
+
+/** ADMIN : statistiques globales (séries 30 j, GMV, actifs, litiges)
+ * — refetch 60 s : de la tendances, pas une file de travail vivante. */
+export function useStatistiquesAdmin(active = true) {
+  return useQuery({
+    queryKey: CLE_STATISTIQUES,
+    queryFn: statistiquesAdmin,
+    enabled: active,
+    refetchInterval: 60_000,
+    retry: false,
+  });
+}
+
+/** ADMIN : suivi des boutiques — refetch 60 s. */
+export function useBoutiquesAdmin(active = true) {
+  return useQuery({
+    queryKey: CLE_BOUTIQUES_ADMIN,
+    queryFn: () => boutiquesAdmin(),
+    enabled: active,
+    refetchInterval: 60_000,
+    retry: false,
+  });
+}
+
+/** ADMIN : file de vérification vendeurs (RG-10) — refetch 30 s :
+ * c'est une file de travail, l'admin attend des décisions à traiter. */
+export function useDemandesVerification(active = true) {
+  return useQuery({
+    queryKey: CLE_DEMANDES_VERIFICATION,
+    queryFn: demandesVerificationAdmin,
+    enabled: active,
+    refetchInterval: 30_000,
+    retry: false,
+  });
+}
+
+/** ADMIN : décision sur une demande de vérification. Invalide la file
+ * ET les compteurs du tableau de bord (la boutique change de statut). */
+export function useDeciderVerification() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (donnees: {
+      vendeurId: number;
+      action: "valider_identite" | "valider_boutique" | "rejeter";
+      motif?: string;
+    }) => deciderVerificationAdmin(donnees),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: CLE_DEMANDES_VERIFICATION });
+      void client.invalidateQueries({ queryKey: CLE_VUE_ENSEMBLE });
+      void client.invalidateQueries({ queryKey: CLE_BOUTIQUES_ADMIN });
+    },
+  });
+}
+
+/** ADMIN : suspendre / réactiver une boutique (idempotent RG-06).
+ * La liste des boutiques et le tableau de bord se rafraîchissent. */
+export function useStatutBoutique() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, action }: { id: number; action: "suspendre" | "reactiver" }) =>
+      statutBoutiqueAdmin(id, action),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: CLE_BOUTIQUES_ADMIN });
+      void client.invalidateQueries({ queryKey: CLE_VUE_ENSEMBLE });
     },
   });
 }
