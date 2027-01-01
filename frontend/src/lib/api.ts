@@ -16,6 +16,13 @@ import type {
   Conversation,
   EligibiliteAvis,
   FavoriItem,
+  PalierFidelite,
+  RegleGamification,
+  TopVendeursMois,
+  VueBadgesBoutique,
+  VueBadgesVendeur,
+  VueParrainage,
+  VuePoints,
   Litige,
   LitigeListe,
   Livraison,
@@ -61,6 +68,15 @@ export type {
   Conversation,
   EligibiliteAvis,
   FavoriItem,
+  BadgeVendeur,
+  MouvementPoints,
+  PalierFidelite,
+  RegleGamification,
+  TopVendeursMois,
+  VueBadgesBoutique,
+  VueBadgesVendeur,
+  VueParrainage,
+  VuePoints,
   Litige,
   LitigeListe,
   Livraison,
@@ -863,6 +879,100 @@ export async function basculerRegleCommission(
  * brut produits, commissions plateforme et net vendeurs, en FCFA. */
 export async function revenusPlateforme(): Promise<RevenusPlateforme> {
   return apiJson<RevenusPlateforme>("/admin/commissions/revenus/");
+}
+
+// --- Gamification (feuille de route 3.7) -------------------------------------
+
+/** ADMIN : le réglage global du programme de fidélité (défauts auto). */
+export async function regleGamification(): Promise<RegleGamification> {
+  return apiJson<RegleGamification>("/admin/gamification/regle/");
+}
+
+/** ADMIN : met à jour le réglage global (champs fournis seulement). */
+export async function majRegleGamification(
+  donnees: Partial<RegleGamification>,
+): Promise<RegleGamification> {
+  return apiJson<RegleGamification>("/admin/gamification/regle/", {
+    method: "POST",
+    body: JSON.stringify(donnees),
+  });
+}
+
+/** ADMIN : tous les paliers de fidélité (dont désactivés). */
+export async function paliersFidelite(): Promise<PalierFidelite[]> {
+  return apiJson<PalierFidelite[]>("/admin/gamification/paliers/");
+}
+
+/** ADMIN : crée un palier — le N-ième achat terminé débloque un bonus. */
+export async function creerPalierFidelite(donnees: {
+  nb_achats: number;
+  points_bonus: number;
+}): Promise<PalierFidelite> {
+  return apiJson<PalierFidelite>("/admin/gamification/paliers/", {
+    method: "POST",
+    body: JSON.stringify(donnees),
+  });
+}
+
+/** ADMIN : active ou désactive un palier (idempotent) — les bonus déjà
+ * gagnés restent dans le ledger (RG-03). */
+export async function basculerPalierFidelite(
+  id: number,
+  is_active: boolean,
+): Promise<{ id: number; is_active: boolean }> {
+  return apiJson<{ id: number; is_active: boolean }>(
+    "/admin/gamification/paliers/" + id + "/etat/",
+    { method: "POST", body: JSON.stringify({ is_active }) },
+  );
+}
+
+/** ADMIN : classement « Top vendeur du mois » (mois civil précédent). */
+export async function topVendeursMois(): Promise<TopVendeursMois> {
+  return apiJson<TopVendeursMois>("/admin/gamification/top-vendeurs/");
+}
+
+/** ACHETEUR : solde, valeur et historique des points de fidélité. */
+export async function mesPoints(): Promise<VuePoints> {
+  return apiJson<VuePoints>("/gamification/points/");
+}
+
+/** ACHETEUR : mon code ami, mon parrain et mes filleuls. */
+export async function monParrainage(): Promise<VueParrainage> {
+  return apiJson<VueParrainage>("/gamification/parrainage/");
+}
+
+/** ACHETEUR : lie son compte au code ami d'un ami (une seule fois). */
+export async function lierParrainage(
+  code_ami: string,
+): Promise<{ parrain: string; statut: string }> {
+  return apiJson<{ parrain: string; statut: string }>(
+    "/gamification/parrainage/lier/",
+    { method: "POST", body: JSON.stringify({ code_ami }) },
+  );
+}
+
+/** VENDEUR : badges du vendeur connecté (progression complète). */
+export async function mesBadgesVendeur(): Promise<VueBadgesVendeur> {
+  return apiJson<VueBadgesVendeur>("/gamification/badges/");
+}
+
+/** PUBLIC : badges mérités d'une boutique (vitrine, 404 → null). */
+export async function badgesBoutique(
+  slug: string,
+): Promise<VueBadgesBoutique | null> {
+  try {
+    return await apiJson<VueBadgesBoutique>(
+      "/gamification/boutiques/" + encodeURIComponent(slug) + "/badges/",
+    );
+  } catch (erreur) {
+    if (
+      erreur instanceof ErreurApi &&
+      (erreur.statut === 404 || erreur.statut === 401)
+    ) {
+      return null;
+    }
+    throw erreur;
+  }
 }
 
 /** ADMIN : passe le litige en examen (idempotent côté backend, RG-06). */

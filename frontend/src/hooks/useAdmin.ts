@@ -12,17 +12,24 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  basculerPalierFidelite,
   basculerRegleCommission,
+  creerPalierFidelite,
   creerRegleCommission,
   examenLitige,
   fileSignalements,
   litigesAdmin,
+  majRegleGamification,
+  paliersFidelite,
+  regleGamification,
   reglesCommission,
   revenusPlateforme,
+  topVendeursMois,
   trancherLitige,
   trancherSignalement,
   vueEnsembleAdmin,
   type Litige,
+  type RegleGamification,
   type NouvelleRegleCommission,
 } from "@/lib/api";
 import {
@@ -189,6 +196,80 @@ export function useBasculerRegleCommission() {
       basculerRegleCommission(id, is_active),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: CLE_REGLES_COMMISSION });
+    },
+  });
+}
+
+// --- Gamification (feuille de route 3.7, RG-10) ----------------------------
+
+export const CLE_REGLE_GAMIFICATION = ["admin", "gamification", "regle"] as const;
+export const CLE_PALIERS_FIDELITE = ["admin", "gamification", "paliers"] as const;
+export const CLE_TOP_VENDEURS = ["admin", "gamification", "top-vendeurs"] as const;
+
+/** ADMIN : le réglage global du programme de fidélité (créé avec ses
+ * défauts au premier accès — aucun seed requis). */
+export function useRegleGamification(active = true) {
+  return useQuery({
+    queryKey: CLE_REGLE_GAMIFICATION,
+    queryFn: regleGamification,
+    enabled: active,
+    retry: false,
+  });
+}
+
+/** ADMIN : tous les paliers de fidélité (dont désactivés). */
+export function usePaliersFidelite(active = true) {
+  return useQuery({
+    queryKey: CLE_PALIERS_FIDELITE,
+    queryFn: paliersFidelite,
+    enabled: active,
+    retry: false,
+  });
+}
+
+/** ADMIN : classement « Top vendeur du mois » (mois civil précédent). */
+export function useTopVendeursMois(active = true) {
+  return useQuery({
+    queryKey: CLE_TOP_VENDEURS,
+    queryFn: topVendeursMois,
+    enabled: active,
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+}
+
+/** ADMIN : met à jour le réglage global (taux, parrainage, badges). */
+export function useMajRegleGamification() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (donnees: Partial<RegleGamification>) =>
+      majRegleGamification(donnees),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: CLE_REGLE_GAMIFICATION });
+    },
+  });
+}
+
+/** ADMIN : crée un palier de fidélité (N-ième achat → bonus points). */
+export function useCreerPalierFidelite() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (donnees: { nb_achats: number; points_bonus: number }) =>
+      creerPalierFidelite(donnees),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: CLE_PALIERS_FIDELITE });
+    },
+  });
+}
+
+/** ADMIN : active / désactive un palier (les bonus gagnés restent, RG-03). */
+export function useBasculerPalierFidelite() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, is_active }: { id: number; is_active: boolean }) =>
+      basculerPalierFidelite(id, is_active),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: CLE_PALIERS_FIDELITE });
     },
   });
 }

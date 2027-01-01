@@ -11,6 +11,7 @@ import { LIBELLES_STATUT_BOUTIQUE } from "@/components/public/CarteBoutique";
 import { urlMedia } from "@/lib/api";
 import { formatDateFR } from "@/lib/format";
 import { useBoutiquePublique, useProduitsBoutique } from "@/hooks/useBoutiques";
+import { useBadgesBoutique } from "@/hooks/useGamification";
 import type { BoutiquePublique } from "@/types";
 import BoutonAbonnement from "@/components/produits/BoutonAbonnement";
 import BoutonSignaler from "@/components/signalements/BoutonSignaler";
@@ -264,6 +265,9 @@ function ContenuProfil() {
               />
             ))}
           </div>
+          {/* Gamification (3.7) — badges mérités du vendeur (calculés
+          côté backend, vitrine : seuls les gains sont exposés). */}
+          <RangreeBadges slug={boutique.slug} />
            {/*  suivre la boutique : alerte à chaque nouveauté publiée */}
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <BoutonAbonnement boutiqueId={boutique.id} />
@@ -316,5 +320,40 @@ function ContenuProfil() {
         )}
       </section>
     </main>
+  );
+}
+
+/** Gamification (3.7) : la rangée des badges mérités du vendeur —
+ * « ventes » (bronze/argent/or), « Réponse rapide », « Top vendeur du
+ * mois ». Rien n'est affiché tant que rien n'est mérité. */
+function RangreeBadges({ slug }: { slug: string }) {
+  const badgesQ = useBadgesBoutique(slug);
+  const donnees = badgesQ.data;
+  if (!donnees || donnees.badges.length === 0) return null;
+  return (
+    <div className="mt-3 flex flex-wrap gap-2">
+      {donnees.badges.map((badge) => (
+        <span
+          key={badge.code}
+          title={"Badge mérité : " + badge.nom}
+          className="flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-3.5 w-3.5"
+            aria-hidden="true"
+          >
+            <path d="M12 3l2.7 5.7 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3 1.2-6.2L3 9.5l6.3-.8L12 3z" />
+          </svg>
+          {badge.nom}
+          {badge.niveau ? " (" + badge.niveau + ")" : ""}
+        </span>
+      ))}
+    </div>
   );
 }

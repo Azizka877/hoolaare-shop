@@ -38,4 +38,25 @@ urlpatterns = [
         views.CommissionEtatAdminView.as_view(),
         name="admin-commission-etat",
     ),
+    # Gamification (3.7) : réglage fidélité + paliers + top vendeurs
+    path(
+        "gamification/regle/",
+        views.RegleGamificationAdminView.as_view(),
+        name="admin-gamification-regle",
+    ),
+    path(
+        "gamification/paliers/",
+        views.PaliersAdminView.as_view(),
+        name="admin-gamification-paliers",
+    ),
+    path(
+        "gamification/paliers/<int:palier_id>/etat/",
+        views.PalierEtatAdminView.as_view(),
+        name="admin-gamification-palier-etat",
+    ),
+    path(
+        "gamification/top-vendeurs/",
+        views.TopVendeursAdminView.as_view(),
+        name="admin-gamification-top-vendeurs",
+    ),
 ]

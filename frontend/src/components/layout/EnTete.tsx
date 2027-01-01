@@ -84,6 +84,8 @@ export default function EnTete() {
   ];
   if (estConnecte) {
     liens.push({ href: "/commandes", libelle: "Mes commandes" });
+    // Gamification (3.7) : points de fidélité + parrainage.
+    liens.push({ href: "/points", libelle: "Mes points" });
   }
   if (utilisateur?.role === "vendeur") {
     liens.push({ href: "/vendeur", libelle: "Espace vendeur" });
@@ -418,6 +420,15 @@ export default function EnTete() {
                   className={CLASSES_LIEN(chemin === "/favoris")}
                 >
                   Mes favoris
+                </Link>
+              ) : null}
+              {estConnecte ? (
+                <Link
+                  href="/points"
+                  onClick={() => setMenuOuvert(false)}
+                  className={CLASSES_LIEN(chemin === "/points")}
+                >
+                  Mes points
                 </Link>
               ) : null}
               {estConnecte ? (

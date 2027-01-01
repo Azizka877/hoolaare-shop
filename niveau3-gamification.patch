@@ -1,0 +1,3416 @@
+diff --git a/backend/apps/adminconsole/api/urls.py b/backend/apps/adminconsole/api/urls.py
+index de7ef05..12e0aac 100644
+--- a/backend/apps/adminconsole/api/urls.py
++++ b/backend/apps/adminconsole/api/urls.py
+@@ -38,4 +38,25 @@ urlpatterns = [
+         views.CommissionEtatAdminView.as_view(),
+         name="admin-commission-etat",
+     ),
++    # Gamification (3.7) : réglage fidélité + paliers + top vendeurs
++    path(
++        "gamification/regle/",
++        views.RegleGamificationAdminView.as_view(),
++        name="admin-gamification-regle",
++    ),
++    path(
++        "gamification/paliers/",
++        views.PaliersAdminView.as_view(),
++        name="admin-gamification-paliers",
++    ),
++    path(
++        "gamification/paliers/<int:palier_id>/etat/",
++        views.PalierEtatAdminView.as_view(),
++        name="admin-gamification-palier-etat",
++    ),
++    path(
++        "gamification/top-vendeurs/",
++        views.TopVendeursAdminView.as_view(),
++        name="admin-gamification-top-vendeurs",
++    ),
+ ]
+diff --git a/backend/apps/adminconsole/api/views.py b/backend/apps/adminconsole/api/views.py
+index 05f5844..2f7b070 100644
+--- a/backend/apps/adminconsole/api/views.py
++++ b/backend/apps/adminconsole/api/views.py
+@@ -508,3 +508,206 @@ class RevenusAdminView(APIView):
+                 ],
+             }
+         )
++
++
++# --- Gamification (feuille de route 3.7) : réglage + paliers + top mois ----
++
++
++def _entier_positif(valeur):
++    """Entier >= 0 depuis le JSON client, sinon None (invalide)."""
++    if valeur in (None, ""):
++        return None
++    try:
++        resultat = int(valeur)
++    except (TypeError, ValueError):
++        return None
++    return resultat if resultat >= 0 else None
++
++
++def _regle_gamification_json(regle):
++    return {
++        "id": regle.pk,
++        "is_active": regle.is_active,
++        "points_par_1000_fcfa": regle.points_par_1000_fcfa,
++        "valeur_point_fcfa": regle.valeur_point_fcfa,
++        "points_parrainage_parrain": regle.points_parrainage_parrain,
++        "points_parrainage_filleul": regle.points_parrainage_filleul,
++        "seuil_reponse_minutes": regle.seuil_reponse_minutes,
++        "nb_achats_mois_regulier": regle.nb_achats_mois_regulier,
++        "points_regulier_mois": regle.points_regulier_mois,
++        "updated_at": regle.updated_at.isoformat(),
++    }
++
++
++class RegleGamificationAdminView(APIView):
++    """GET /api/v1/admin/gamification/regle/ — le réglage global du
++    programme de fidélité (créé paresseusement avec ses défauts).
++    POST — met à jour les champs fournis (réguliers >= 0, validations
++    model.full_clean : cohérence seuil/bonus mensuel)."""
++
++    permission_classes = [IsAuthenticated]
++
++    def get(self, request):
++        from apps.gamification.services import regle_active
++
++        if not _est_admin(request.user):
++            return Response(
++                {"detail": "Réservé aux administrateurs (RG-10)."},
++                status=status.HTTP_403_FORBIDDEN,
++            )
++        return Response(_regle_gamification_json(regle_active()))
++
++    def post(self, request):
++        from django.core.exceptions import ValidationError
++
++        from apps.gamification.services import regle_active
++
++        if not _est_admin(request.user):
++            return Response(
++                {"detail": "Réservé aux administrateurs (RG-10)."},
++                status=status.HTTP_403_FORBIDDEN,
++            )
++        regle = regle_active()
++        champs = (
++            "is_active",
++            "points_par_1000_fcfa",
++            "valeur_point_fcfa",
++            "points_parrainage_parrain",
++            "points_parrainage_filleul",
++            "seuil_reponse_minutes",
++            "nb_achats_mois_regulier",
++            "points_regulier_mois",
++        )
++        for champ in champs:
++            if champ not in request.data:
++                continue
++            if champ == "is_active":
++                regle.is_active = bool(request.data.get(champ))
++                continue
++            valeur = _entier_positif(request.data.get(champ))
++            if valeur is None:
++                return Response(
++                    {"detail": f"{champ} : entier positif attendu."}, status=400
++                )
++            setattr(regle, champ, valeur)
++        try:
++            regle.full_clean()
++        except ValidationError as erreur:
++            detail = "; ".join(
++                f"{c} : {' '.join(m)}" for c, m in erreur.message_dict.items()
++            )
++            return Response({"detail": detail}, status=400)
++        regle.save()
++        return Response(_regle_gamification_json(regle))
++
++
++class PaliersAdminView(APIView):
++    """GET /api/v1/admin/gamification/paliers/ — tous les paliers de
++    fidélité (dont désactivés). POST — crée {nb_achats, points_bonus} :
++    le N-ième achat terminé débloque le bonus (unique : un seul palier
++    par rang)."""
++
++    permission_classes = [IsAuthenticated]
++
++    def get(self, request):
++        from apps.gamification.models import PalierFidelite
++
++        if not _est_admin(request.user):
++            return Response(
++                {"detail": "Réservé aux administrateurs (RG-10)."},
++                status=status.HTTP_403_FORBIDDEN,
++            )
++        paliers = PalierFidelite.objects.all().order_by("nb_achats")
++        return Response(
++            [
++                {
++                    "id": p.pk,
++                    "nb_achats": p.nb_achats,
++                    "points_bonus": p.points_bonus,
++                    "is_active": p.is_active,
++                }
++                for p in paliers
++            ]
++        )
++
++    def post(self, request):
++        from django.core.exceptions import ValidationError
++
++        from apps.gamification.models import PalierFidelite
++
++        if not _est_admin(request.user):
++            return Response(
++                {"detail": "Réservé aux administrateurs (RG-10)."},
++                status=status.HTTP_403_FORBIDDEN,
++            )
++        nb = _entier_positif(request.data.get("nb_achats"))
++        bonus = _entier_positif(request.data.get("points_bonus"))
++        if nb is None or nb == 0 or bonus is None or bonus == 0:
++            return Response(
++                {"detail": "nb_achats et points_bonus : entiers > 0 requis."},
++                status=400,
++            )
++        if PalierFidelite.objects.filter(nb_achats=nb).exists():
++            return Response(
++                {"detail": f"Un palier existe déjà pour le {nb}ᵉ achat."},
++                status=400,
++            )
++        palier = PalierFidelite(nb_achats=nb, points_bonus=bonus)
++        try:
++            palier.full_clean()
++        except ValidationError as erreur:
++            detail = "; ".join(
++                f"{c} : {' '.join(m)}" for c, m in erreur.message_dict.items()
++            )
++            return Response({"detail": detail}, status=400)
++        palier.save()
++        return Response(
++            {
++                "id": palier.pk,
++                "nb_achats": palier.nb_achats,
++                "points_bonus": palier.points_bonus,
++                "is_active": palier.is_active,
++            },
++            status=status.HTTP_201_CREATED,
++        )
++
++
++class PalierEtatAdminView(APIView):
++    """POST /api/v1/admin/gamification/paliers/<id>/etat/ — active ou
++    désactive un palier (body {is_active}, idempotent). Les bonus déjà
++    gagnés restent dans le ledger (RG-03)."""
++
++    permission_classes = [IsAuthenticated]
++
++    def post(self, request, palier_id):
++        from apps.gamification.models import PalierFidelite
++
++        if not _est_admin(request.user):
++            return Response(
++                {"detail": "Réservé aux administrateurs (RG-10)."},
++                status=status.HTTP_403_FORBIDDEN,
++            )
++        palier = PalierFidelite.objects.filter(pk=palier_id).first()
++        if palier is None:
++            return Response({"detail": "Palier inconnu."}, status=404)
++        palier.is_active = bool(request.data.get("is_active", not palier.is_active))
++        palier.save(update_fields=["is_active", "updated_at"])
++        return Response({"id": palier.pk, "is_active": palier.is_active})
++
++
++class TopVendeursAdminView(APIView):
++    """GET /api/v1/admin/gamification/top-vendeurs/ — classement du
++    MOIS CIVIL PRÉCÉDENT (livraisons confirmées OTP, journal RG-06) :
++    le détail qui porte le badge « Top vendeur du mois »."""
++
++    permission_classes = [IsAuthenticated]
++
++    def get(self, request):
++        from apps.gamification.services import top_vendeurs_mois
++
++        if not _est_admin(request.user):
++            return Response(
++                {"detail": "Réservé aux administrateurs (RG-10)."},
++                status=status.HTTP_403_FORBIDDEN,
++            )
++        return Response(top_vendeurs_mois())
+diff --git a/backend/apps/gamification/__init__.py b/backend/apps/gamification/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/apps/gamification/admin.py b/backend/apps/gamification/admin.py
+new file mode 100644
+index 0000000..473b463
+--- /dev/null
++++ b/backend/apps/gamification/admin.py
+@@ -0,0 +1,46 @@
++"""Admin Django de la gamification — consultation et réglage rapide.
++
++La console « vivante » reste l'API /admin/gamification/ (front) ;
++l'admin Django sert au diagnostic (ledger, parrainages, réglage).
++"""
++
++from django.contrib import admin
++
++from .models import MouvementPoints, PalierFidelite, Parrainage, RegleGamification
++
++
++@admin.register(RegleGamification)
++class RegleGamificationAdmin(admin.ModelAdmin):
++    list_display = ("is_active", "points_par_1000_fcfa", "valeur_point_fcfa", "updated_at")
++    fieldsets = (
++        (None, {"fields": ("is_active", "points_par_1000_fcfa", "valeur_point_fcfa")}),
++        ("Parrainage", {"fields": ("points_parrainage_parrain", "points_parrainage_filleul")}),
++        ("Badges & régularité", {"fields": ("seuil_reponse_minutes", "nb_achats_mois_regulier", "points_regulier_mois")}),
++    )
++
++
++@admin.register(PalierFidelite)
++class PalierFideliteAdmin(admin.ModelAdmin):
++    list_display = ("nb_achats", "points_bonus", "is_active", "updated_at")
++    list_editable = ("points_bonus", "is_active")
++
++
++@admin.register(MouvementPoints)
++class MouvementPointsAdmin(admin.ModelAdmin):
++    list_display = ("user", "type", "points", "commande", "created_at")
++    list_filter = ("type",)
++    search_fields = ("user__username", "note")
++    readonly_fields = ("user", "type", "points", "commande", "note", "created_at")
++
++    def has_add_permission(self, request):
++        # Le ledger n'est écrit QUE par les services (RG-01/06) —
++        # aucune saisie manuelle depuis l'admin Django.
++        return False
++
++
++@admin.register(Parrainage)
++class ParrainageAdmin(admin.ModelAdmin):
++    list_display = ("parrain", "filleul", "statut", "points_filleul", "points_parrain", "recompense_le")
++    list_filter = ("statut",)
++    search_fields = ("parrain__username", "filleul__username")
++    readonly_fields = ("statut", "points_filleul", "points_parrain", "recompense_le")
+diff --git a/backend/apps/gamification/api/__init__.py b/backend/apps/gamification/api/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/apps/gamification/api/urls.py b/backend/apps/gamification/api/urls.py
+new file mode 100644
+index 0000000..5fc4ec0
+--- /dev/null
++++ b/backend/apps/gamification/api/urls.py
+@@ -0,0 +1,27 @@
++"""Routage API gamification (monté sous /api/v1/gamification/).
++
++P-1  /points/ et /parrainage/ — le compte CONNECTÉ seulement ;
++     aucun identifiant client accepté (N-1 : rien ne fuit) ;
++P-2  /badges/ — badges du vendeur connecté (progression complète) ;
++P-3  /boutiques/<slug>/badges/ — PUBLIC : badges mérités d'une
++     boutique (vitrine) — seuls les gains sont exposés, jamais les
++     délais / classements internes ;
++P-4  tout est READ-ONLY ici, sauf le lien de parrainage (saisie du
++     code ami), volontaire et une seule fois par compte.
++"""
++
++from django.urls import path
++
++from . import views
++
++urlpatterns = [
++    path("points/", views.MesPointsView.as_view(), name="mes-points"),
++    path("parrainage/", views.MonParrainageView.as_view(), name="mon-parrainage"),
++    path("parrainage/lier/", views.LierParrainageView.as_view(), name="lier-parrainage"),
++    path("badges/", views.MesBadgesView.as_view(), name="mes-badges"),
++    path(
++        "boutiques/<str:slug>/badges/",
++        views.BadgesBoutiqueView.as_view(),
++        name="badges-boutique",
++    ),
++]
+diff --git a/backend/apps/gamification/api/views.py b/backend/apps/gamification/api/views.py
+new file mode 100644
+index 0000000..26012ac
+--- /dev/null
++++ b/backend/apps/gamification/api/views.py
+@@ -0,0 +1,203 @@
++"""Vues API gamification — acheteur, vendeur et vitrine (feuille 3.7).
++
++Conventions reprises des lots précédents :
++  - « vues minces » : toute règle vit dans services.py ;
++  - les identifiants d'autrui reçoivent le 404 générique (CDC §14) ;
++  - les montants / soldes sont relus du ledger (RG-01 : jamais d'un
++    champ client) ;
++  - le lien de parrainage est une écriture VOLONTAIRE et unique : un
++    compte déjà lié refuse le changement (RG-03 : le premier lien
++    fait foi — aucune ré-affectation de parrain).
++"""
++
++from django.core.exceptions import ValidationError
++from django.db import transaction
++from rest_framework.permissions import IsAuthenticated
++from rest_framework.response import Response
++from rest_framework.views import APIView
++
++from apps.core.validation import nettoyer_texte
++from apps.stores.models import Store
++
++from ..models import MouvementPoints, Parrainage
++from ..services import (
++    badges_publics_boutique,
++    badges_vendeur,
++    code_ami,
++    regle_active,
++    solde_points,
++)
++
++PLAFOND_MOUVEMENTS = 30  # l'historique affiché reste borné (cloche = 50)
++
++
++def _erreur(message, statut=400):
++    erreur = ValidationError(message)
++    erreur.statut_http = statut
++    return erreur
++
++
++class MesPointsView(APIView):
++    """GET /api/v1/gamification/points/ — solde, valeur, historique et
++    progression vers le prochain palier de l'acheteur connecté."""
++
++    permission_classes = [IsAuthenticated]
++
++    def get(self, request):
++        regle = regle_active()
++        mouvements = MouvementPoints.objects.filter(user=request.user)[:PLAFOND_MOUVEMENTS]
++        return Response(
++            {
++                "programme_actif": regle.is_active,
++                "solde": solde_points(request.user),
++                "valeur_point_fcfa": regle.valeur_point_fcfa,
++                "points_par_1000_fcfa": regle.points_par_1000_fcfa,
++                "mouvements": [
++                    {
++                        "id": m.pk,
++                        "type": m.type,
++                        "type_affiche": m.get_type_display(),
++                        "points": m.points,
++                        "note": m.note,
++                        "commande_reference": m.commande.reference if m.commande_id else None,
++                        "created_at": m.created_at.isoformat(),
++                    }
++                    for m in mouvements
++                ],
++            }
++        )
++
++
++class MonParrainageView(APIView):
++    """GET /api/v1/gamification/parrainage/ — code ami, statut du lien
++    de parrainage et filleuls récompensés (masqués par prénom d'usage :
++    seul le username est déjà public)."""
++
++    permission_classes = [IsAuthenticated]
++
++    def get(self, request):
++        regle = regle_active()
++        mon_lien = Parrainage.objects.filter(filleul=request.user).first()
++        parrain = mon_lien.parrain.username if mon_lien else None
++        filleuls = Parrainage.objects.filter(parrain=request.user).select_related("filleul")
++        return Response(
++            {
++                "code_ami": code_ami(request.user).code,
++                "parrain": parrain,
++                "statut_parrainage": mon_lien.statut if mon_lien else None,
++                "points_parrainage_parrain": regle.points_parrainage_parrain,
++                "points_parrainage_filleul": regle.points_parrainage_filleul,
++                "filleuls": [
++                    {
++                        "filleul": p.filleul.username,
++                        "statut": p.statut,
++                        "points_parrain": p.points_parrain,
++                        "created_at": p.created_at.isoformat(),
++                    }
++                    for p in filleuls
++                ],
++            }
++        )
++
++
++class LierParrainageView(APIView):
++    """POST /api/v1/gamification/parrainage/lier/ — {code_ami} saisi par
++    l'utilisateur connecté. Une seule fois (RG-03) : un compte déjà
++    lié (parrain OU filleul) refuse ; le code ami est-nettoyé et
++    normalisé en MAJUSCULES."""
++
++    permission_classes = [IsAuthenticated]
++
++    def post(self, request):
++        brut = nettoyer_texte(request.data.get("code_ami", ""), longueur_max=20)
++        code = brut.strip().upper()
++        if not code:
++            return Response({"detail": "Le code ami est requis."}, status=400)
++
++        if (
++            Parrainage.objects.filter(filleul=request.user).exists()
++            or Parrainage.objects.filter(parrain=request.user).exists()
++        ):
++            return Response(
++                {"detail": "Ce compte est déjà lié à un parrainage."},
++                status=400,
++            )
++
++        from ..models import CodeParrainage
++
++        code_parrain = CodeParrainage.objects.filter(code=code).select_related("user").first()
++        if code_parrain is None:
++            return Response({"detail": "Code ami inconnu."}, status=404)
++        if code_parrain.user_id == request.user.pk:
++            return Response(
++                {"detail": "Vous ne pouvez pas utiliser votre propre code."},
++                status=400,
++            )
++
++        regle = regle_active()
++        with transaction.atomic():
++            parrainage = Parrainage(
++                parrain=code_parrain.user,
++                filleul=request.user,
++                points_filleul=regle.points_parrainage_filleul if regle.is_active else 0,
++                points_parrain=regle.points_parrainage_parrain if regle.is_active else 0,
++            )
++            parrainage.full_clean()
++            parrainage.save()
++        from apps.notifications.services import notifier
++
++        notifier(
++            request.user,
++            "points",
++            "Code ami activé",
++            "Votre première commande terminée débloquera vos points de "
++            "parrainage pour vous et votre ami.",
++            "/points",
++        )
++        notifier(
++            code_parrain.user,
++            "points",
++            "Nouveau filleul",
++            f"{request.user.username} a saisi votre code ami — sa première "
++            "commande terminée vous rapportera des points.",
++            "/points",
++        )
++        return Response(
++            {"parrain": code_parrain.user.username, "statut": parrainage.statut},
++            status=201,
++        )
++
++
++class MesBadgesView(APIView):
++    """GET /api/v1/gamification/badges/ — badges du VENDEUR connecté,
++    progression complète (ventes, réponse rapide, top du mois) + les
++    trois niveaux de vérification portés par commissions.services."""
++
++    permission_classes = [IsAuthenticated]
++
++    def get(self, request):
++        return Response(badges_vendeur(request.user))
++
++
++class BadgesBoutiqueView(APIView):
++    """GET /api/v1/gamification/boutiques/<slug>/badges/ — PUBLIC : les
++    badges mérités d'une boutique pour la vitrine (P-3)."""
++
++    permission_classes = []
++
++    def get(self, request, slug):
++        store = (
++            Store.objects.filter(slug=slug, is_active=True)
++            .select_related("seller")
++            .first()
++        )
++        if store is None:
++            return Response({"detail": "Boutique inconnue."}, status=404)
++        donnees = badges_publics_boutique(store)
++        return Response(
++            {
++                "boutique": store.name,
++                "niveau_verification": donnees["niveau_verification"],
++                "badges": donnees["badges"],
++            }
++        )
+diff --git a/backend/apps/gamification/apps.py b/backend/apps/gamification/apps.py
+new file mode 100644
+index 0000000..e354bc5
+--- /dev/null
++++ b/backend/apps/gamification/apps.py
+@@ -0,0 +1,7 @@
++from django.apps import AppConfig
++
++
++class GamificationConfig(AppConfig):
++    default_auto_field = "django.db.models.BigAutoField"
++    name = "apps.gamification"
++    verbose_name = "Gamification (points, paliers, parrainage, badges)"
+diff --git a/backend/apps/gamification/migrations/0001_initial.py b/backend/apps/gamification/migrations/0001_initial.py
+new file mode 100644
+index 0000000..648591b
+--- /dev/null
++++ b/backend/apps/gamification/migrations/0001_initial.py
+@@ -0,0 +1,107 @@
++# Generated by Django 5.1.15 on 2027-01-01 12:37
++
++import django.db.models.deletion
++from django.conf import settings
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    initial = True
++
++    dependencies = [
++        ('orders', '0005_pointretrait_order_frais_livraison_and_more'),
++        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
++    ]
++
++    operations = [
++        migrations.CreateModel(
++            name='PalierFidelite',
++            fields=[
++                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
++                ('created_at', models.DateTimeField(auto_now_add=True)),
++                ('updated_at', models.DateTimeField(auto_now=True)),
++                ('nb_achats', models.PositiveIntegerField(unique=True, verbose_name='N-ième achat déclencheur')),
++                ('points_bonus', models.PositiveIntegerField(verbose_name='Bonus (points)')),
++                ('is_active', models.BooleanField(default=True, verbose_name='Actif')),
++            ],
++            options={
++                'verbose_name': 'Palier de fidélité',
++                'verbose_name_plural': 'Paliers de fidélité',
++                'ordering': ['nb_achats'],
++            },
++        ),
++        migrations.CreateModel(
++            name='RegleGamification',
++            fields=[
++                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
++                ('created_at', models.DateTimeField(auto_now_add=True)),
++                ('updated_at', models.DateTimeField(auto_now=True)),
++                ('is_active', models.BooleanField(default=True, verbose_name='Programme actif')),
++                ('points_par_1000_fcfa', models.PositiveIntegerField(default=10, verbose_name='Points par 1 000 FCFA (lignes produits)')),
++                ('valeur_point_fcfa', models.PositiveIntegerField(default=10, help_text="Affichage front — prépare l'échange points → remise.", verbose_name="Valeur indicative d'un point (FCFA)")),
++                ('points_parrainage_parrain', models.PositiveIntegerField(default=200, verbose_name='Points du parrain (première commande du filleul)')),
++                ('points_parrainage_filleul', models.PositiveIntegerField(default=100, verbose_name='Points du filleul (première commande)')),
++                ('seuil_reponse_minutes', models.PositiveIntegerField(default=120, verbose_name='Badge « Réponse rapide » : délai max (minutes)')),
++                ('nb_achats_mois_regulier', models.PositiveIntegerField(default=3, verbose_name='Client régulier : achats terminés dans le mois (0 = désactivé)')),
++                ('points_regulier_mois', models.PositiveIntegerField(default=150, verbose_name='Bonus client régulier (points)')),
++            ],
++            options={
++                'verbose_name': 'Règle de gamification',
++                'verbose_name_plural': 'Règle de gamification (réglage global)',
++            },
++        ),
++        migrations.CreateModel(
++            name='CodeParrainage',
++            fields=[
++                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
++                ('created_at', models.DateTimeField(auto_now_add=True)),
++                ('updated_at', models.DateTimeField(auto_now=True)),
++                ('code', models.CharField(db_index=True, max_length=20, unique=True, verbose_name='Code ami')),
++                ('user', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name='code_parrainage', to=settings.AUTH_USER_MODEL, verbose_name='Utilisateur')),
++            ],
++            options={
++                'verbose_name': 'Code de parrainage',
++                'verbose_name_plural': 'Codes de parrainage',
++            },
++        ),
++        migrations.CreateModel(
++            name='Parrainage',
++            fields=[
++                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
++                ('created_at', models.DateTimeField(auto_now_add=True)),
++                ('updated_at', models.DateTimeField(auto_now=True)),
++                ('statut', models.CharField(choices=[('lie', 'Lié — en attente du premier achat'), ('recompense', 'Récompensé — première commande terminée')], default='lie', max_length=20, verbose_name='Statut')),
++                ('points_filleul', models.PositiveIntegerField(default=0, verbose_name='Points filleul')),
++                ('points_parrain', models.PositiveIntegerField(default=0, verbose_name='Points parrain')),
++                ('recompense_le', models.DateTimeField(blank=True, null=True, verbose_name='Récompensé le')),
++                ('filleul', models.OneToOneField(on_delete=django.db.models.deletion.PROTECT, related_name='parrainage_recu', to=settings.AUTH_USER_MODEL, verbose_name='Filleul')),
++                ('parrain', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='parrainages_offerts', to=settings.AUTH_USER_MODEL, verbose_name='Parrain')),
++            ],
++            options={
++                'verbose_name': 'Parrainage',
++                'verbose_name_plural': 'Parrainages',
++                'ordering': ['-created_at'],
++            },
++        ),
++        migrations.CreateModel(
++            name='MouvementPoints',
++            fields=[
++                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
++                ('created_at', models.DateTimeField(auto_now_add=True)),
++                ('updated_at', models.DateTimeField(auto_now=True)),
++                ('type', models.CharField(choices=[('achat', "Points d'achat (commande terminée)"), ('palier', 'Bonus de palier (fidélité)'), ('regulier_mois', 'Bonus client régulier du mois'), ('parrainage_filleul', 'Parrainage (filleul)'), ('parrainage_parrain', 'Parrainage (parrain)')], max_length=30, verbose_name='Type')),
++                ('points', models.PositiveIntegerField(verbose_name='Points')),
++                ('note', models.CharField(blank=True, default='', max_length=200, verbose_name='Note')),
++                ('commande', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='points_mouvements', to='orders.order', verbose_name="Commande à l'origine")),
++                ('user', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='points_mouvements', to=settings.AUTH_USER_MODEL, verbose_name='Utilisateur crédité')),
++            ],
++            options={
++                'verbose_name': 'Mouvement de points',
++                'verbose_name_plural': 'Mouvements de points',
++                'ordering': ['-created_at'],
++                'indexes': [models.Index(fields=['user', '-created_at'], name='gamificatio_user_id_b7be37_idx'), models.Index(fields=['user', 'type'], name='gamificatio_user_id_f7392e_idx')],
++                'constraints': [models.CheckConstraint(condition=models.Q(('points__gt', 0)), name='points_mouvement_positif'), models.UniqueConstraint(condition=models.Q(('commande__isnull', False)), fields=('user', 'type', 'commande'), name='mouvement_unique_par_commande')],
++            },
++        ),
++    ]
+diff --git a/backend/apps/gamification/migrations/__init__.py b/backend/apps/gamification/migrations/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/apps/gamification/models.py b/backend/apps/gamification/models.py
+new file mode 100644
+index 0000000..b1c10a4
+--- /dev/null
++++ b/backend/apps/gamification/models.py
+@@ -0,0 +1,266 @@
++"""Modèles de la gamification — feuille de route 3.7.
++
++« Gamification des vendeurs et acheteurs » : encourager l'activité.
++
++Côté ACHETEURS :
++  - points de fidélité / cashback en points : chaque commande TERMINÉE
++    (reversement confirmé — cf. apps.shipments) rapporte des points sur
++    les LIGNES produits remisées, jamais sur les frais de livraison
++    (cohérence avec la commission 4.1 : la livraison n'est pas du CA) ;
++  - récompenses après plusieurs achats : PalierFidelite (bonus au
++    N-ième achat terminé) ;
++  - récompenses des clients réguliers : bonus quand le N-ième achat
++    TERMINÉ du mois civil est atteint (réglable, 0 = désactivé) ;
++  - parrainage « code ami » : CodeParrainage + Parrainage — la
++    première commande terminée du filleul récompense les deux comptes.
++
++Côté VENDEURS : les badges sont CALCULÉS à la demande (services.py), pas
++stockés — « Réponse rapide » (délai moyen du chat), « ventes » avec
++paliers évolutifs (10 / 50 / 100 livraisons confirmées), « Top vendeur
++du mois » (plus de livraisons le mois civil précédent) et la mise en
++valeur des trois niveaux de vérification (commissions.services).
++
++RG-06 : tout mouvement de points est idempotent — UniqueConstraint
++conditionnelle sur (type, commande, utilisateur) : rejouer un
++reversement ne crédite jamais deux fois (le hook répartit les gains à
++des types distincts, donc une même commande ne peut produire qu'UN
++mouvement par type et par utilisateur).
++"""
++
++from django.conf import settings
++from django.core.exceptions import ValidationError
++from django.db import models
++
++from apps.core.models import TimeStampedModel
++
++
++class RegleGamification(TimeStampedModel):
++    """Réglage GLOBAL du programme de fidélité (ligne unique pk=1).
++
++    Créée paresseusement avec ses valeurs par défaut au premier accès
++    (services.regle_active) : aucun seed requis, l'admin l'ajuste
++    ensuite depuis la console. 0 désactive le bonus mensuel « client
++    régulier » ; `is_active` coupe TOUT le programme (aucun point
++    attribué, aucune récompense — les soldes déjà gagnés restent).
++    """
++
++    is_active = models.BooleanField("Programme actif", default=True)
++    # 1 point par tranche de 1 000 FCFA × points_par_1000 (défaut 10 =>
++    # ≈ 1 % du montant lignes en points, cashback « sous forme de points »).
++    points_par_1000_fcfa = models.PositiveIntegerField(
++        "Points par 1 000 FCFA (lignes produits)", default=10
++    )
++    valeur_point_fcfa = models.PositiveIntegerField(
++        "Valeur indicative d'un point (FCFA)", default=10,
++        help_text="Affichage front — prépare l'échange points → remise.",
++    )
++    points_parrainage_parrain = models.PositiveIntegerField(
++        "Points du parrain (première commande du filleul)", default=200
++    )
++    points_parrainage_filleul = models.PositiveIntegerField(
++        "Points du filleul (première commande)", default=100
++    )
++    seuil_reponse_minutes = models.PositiveIntegerField(
++        "Badge « Réponse rapide » : délai max (minutes)", default=120
++    )
++    nb_achats_mois_regulier = models.PositiveIntegerField(
++        "Client régulier : achats terminés dans le mois (0 = désactivé)",
++        default=3,
++    )
++    points_regulier_mois = models.PositiveIntegerField(
++        "Bonus client régulier (points)", default=150
++    )
++
++    class Meta:
++        verbose_name = "Règle de gamification"
++        verbose_name_plural = "Règle de gamification (réglage global)"
++
++    def __str__(self):
++        return (
++            f"Gamification — {self.points_par_1000_fcfa} pts / 1 000 FCFA"
++            f" (actif : {self.is_active})"
++        )
++
++    def clean(self):
++        erreurs = {}
++        if self.points_par_1000_fcfa == 0:
++            erreurs["points_par_1000_fcfa"] = (
++                "Le taux de gain ne peut pas être nul — désactivez plutôt "
++                "le programme (is_active)."
++            )
++        if self.nb_achats_mois_regulier == 0 and self.points_regulier_mois > 0:
++            erreurs["points_regulier_mois"] = (
++                "Un bonus mensuel est défini mais le seuil d'achats du mois "
++                "est à 0 — relevez le seuil ou annulez le bonus."
++            )
++        if erreurs:
++            raise ValidationError(erreurs)
++
++    def save(self, *args, **kwargs):
++        # Ligne unique : pk forcé à 1 quel que soit le chemin d'appel.
++        self.pk = 1
++        self.full_clean(exclude=None)
++        return super().save(*args, **kwargs)
++
++
++class PalierFidelite(TimeStampedModel):
++    """Bonus de fidélité au N-ième achat TERMINÉ (feuille de route :
++    « récompenses après plusieurs achats »).
++
++    Le palier se déclenche quand le compte de mouvements « achat » de
++    l'acheteur ATTEINT exactement `nb_achats` (ledger, RG-06 : une
++    commande reclassée ensuite ne modifie pas les bonus déjà gagnés).
++    """
++
++    nb_achats = models.PositiveIntegerField(
++        "N-ième achat déclencheur", unique=True
++    )
++    points_bonus = models.PositiveIntegerField("Bonus (points)")
++    is_active = models.BooleanField("Actif", default=True)
++
++    class Meta:
++        verbose_name = "Palier de fidélité"
++        verbose_name_plural = "Paliers de fidélité"
++        ordering = ["nb_achats"]
++
++    def __str__(self):
++        return f"{self.nb_achats}ᵉ achat → {self.points_bonus} pts"
++
++
++class MouvementPoints(TimeStampedModel):
++    """Une écriture du ledger de points d'un utilisateur (jamais
++    modifiée ni annulée — l'historique reste la trace exacte, RG-03)."""
++
++    class Type(models.TextChoices):
++        ACHAT = "achat", "Points d'achat (commande terminée)"
++        PALIER = "palier", "Bonus de palier (fidélité)"
++        REGULIER = "regulier_mois", "Bonus client régulier du mois"
++        PARRAINAGE_FILLEUL = "parrainage_filleul", "Parrainage (filleul)"
++        PARRAINAGE_PARRAIN = "parrainage_parrain", "Parrainage (parrain)"
++
++    # Types qui se déclenchent PAR COMMANDE (idempotence RG-06).
++    TYPES_PAR_COMMANDE = (
++        Type.ACHAT,
++        Type.PALIER,
++        Type.REGULIER,
++        Type.PARRAINAGE_FILLEUL,
++        Type.PARRAINAGE_PARRAIN,
++    )
++
++    user = models.ForeignKey(
++        settings.AUTH_USER_MODEL,
++        on_delete=models.CASCADE,
++        related_name="points_mouvements",
++        verbose_name="Utilisateur crédité",
++    )
++    type = models.CharField("Type", max_length=30, choices=Type.choices)
++    points = models.PositiveIntegerField("Points")
++    commande = models.ForeignKey(
++        "orders.Order",
++        on_delete=models.SET_NULL,
++        related_name="points_mouvements",
++        verbose_name="Commande à l'origine",
++        null=True,
++        blank=True,
++    )
++    note = models.CharField("Note", max_length=200, blank=True, default="")
++
++    class Meta:
++        verbose_name = "Mouvement de points"
++        verbose_name_plural = "Mouvements de points"
++        ordering = ["-created_at"]
++        indexes = [
++            models.Index(fields=["user", "-created_at"]),
++            models.Index(fields=["user", "type"]),
++        ]
++        constraints = [
++            models.CheckConstraint(
++                condition=models.Q(points__gt=0),
++                name="points_mouvement_positif",
++            ),
++            # RG-06 : idempotence des gains liés à une commande — rejouer
++            # le reversement ne crédite jamais deux fois le même type.
++            models.UniqueConstraint(
++                fields=("user", "type", "commande"),
++                condition=models.Q(commande__isnull=False),
++                name="mouvement_unique_par_commande",
++            ),
++        ]
++
++    def __str__(self):
++        return f"{self.points} pts — {self.get_type_display()} ({self.user.username})"
++
++
++class CodeParrainage(TimeStampedModel):
++    """Le « code ami » d'un utilisateur (feuille de route : « système de
++    parrainage avec code ami »).
++
++    Modèle SÉPARÉ de accounts.User : aucune migration du socle
++    authentification, le code est créé paresseusement au premier accès
++    (services.code_ami) — un utilisateur qui n'a jamais partagé son code
++    n'en a tout simplement pas encore.
++    """
++
++    user = models.OneToOneField(
++        settings.AUTH_USER_MODEL,
++        on_delete=models.CASCADE,
++        related_name="code_parrainage",
++        verbose_name="Utilisateur",
++    )
++    code = models.CharField("Code ami", max_length=20, unique=True, db_index=True)
++
++    class Meta:
++        verbose_name = "Code de parrainage"
++        verbose_name_plural = "Codes de parrainage"
++
++    def __str__(self):
++        return f"{self.code} → {self.user.username}"
++
++
++class Parrainage(TimeStampedModel):
++    """Le lien parrain → filleul, déclenché quand le filleul saisit un
++    code ami. La récompense (points des deux comptes) est versée à la
++    PREMIÈRE commande terminée du filleul (un parrainage ne rapporte pas
++    à l'inscription : un faux compte ne coûte rien à la plateforme).
++    """
++
++    class Statut(models.TextChoices):
++        LIE = "lie", "Lié — en attente du premier achat"
++        RECOMPENSE = "recompense", "Récompensé — première commande terminée"
++
++    parrain = models.ForeignKey(
++        settings.AUTH_USER_MODEL,
++        on_delete=models.PROTECT,
++        related_name="parrainages_offerts",
++        verbose_name="Parrain",
++    )
++    filleul = models.OneToOneField(
++        settings.AUTH_USER_MODEL,
++        on_delete=models.PROTECT,
++        related_name="parrainage_recu",
++        verbose_name="Filleul",
++    )
++    statut = models.CharField(
++        "Statut", max_length=20, choices=Statut.choices, default=Statut.LIE
++    )
++    points_filleul = models.PositiveIntegerField("Points filleul", default=0)
++    points_parrain = models.PositiveIntegerField("Points parrain", default=0)
++    recompense_le = models.DateTimeField("Récompensé le", null=True, blank=True)
++
++    class Meta:
++        verbose_name = "Parrainage"
++        verbose_name_plural = "Parrainages"
++        ordering = ["-created_at"]
++
++    def __str__(self):
++        return f"{self.parrain.username} → {self.filleul.username} ({self.get_statut_display()})"
++
++    def clean(self):
++        if self.parrain_id and self.parrain_id == self.filleul_id:
++            raise ValidationError(
++                {"filleul": "Un utilisateur ne peut pas se parrainer lui-même."}
++            )
++
++    def save(self, *args, **kwargs):
++        self.full_clean(exclude=None)
++        return super().save(*args, **kwargs)
+diff --git a/backend/apps/gamification/services.py b/backend/apps/gamification/services.py
+new file mode 100644
+index 0000000..d11c470
+--- /dev/null
++++ b/backend/apps/gamification/services.py
+@@ -0,0 +1,484 @@
++"""Services de gamification — feuille de route 3.7.
++
++Conventions du lot (G-1..G-6) :
++  G-1  les points sont attribués au SEUL moment où la commande est
++       terminée (reversement confirmé, apps.shipments) — un panier, un
++       remboursement ou un litige n'ouvrent aucun droit ;
++  G-2  la base de gain est la somme des LIGNES produits remisées — les
++       frais de livraison ne sont pas du chiffre d'affaires (cohérence
++       commission 4.1) ;
++  G-3  tout gain est idempotent (RG-06) : get_or_create sur le ledger +
++       UniqueConstraint (user, type, commande) — rejouer un reversement
++       ne crédite jamais deux fois ;
++  G-4  le programme coupe net si la règle est inactive : aucun point,
++       aucune récompense, comportement identique à l'avant-lot ;
++  G-5  les BADGES vendeurs sont CALCULÉS à la demande (aucune table de
++       badges) : « ventes » d'après les livraisons confirmées OTP
++       (statut LIVREE — RG-08 : statut de livraison distinct), « Top
++       vendeur du mois » d'après le journal EvenementSuivi daté du mois
++       civil précédent, « Réponse rapide » d'après le chat ;
++  G-6  les notifications sont « best effort » (apps.notifications N-2) :
++       la gamification ne peut jamais faire échouer un reversement.
++
++La conversion points → remise (coupon montant fixe) est HORS périmètre
++de ce lot : le modèle Coupon actuel est un pourcentage (C-2) et toucher
++au calcul du total / à l'escrow serait un lot à part entière. Les points
++portent une valeur indicative (`valeur_point_fcfa`) qui prépare cet
++échange sans y engager le modèle financier.
++"""
++
++import secrets
++from datetime import timedelta
++from decimal import Decimal
++
++from django.db import transaction
++from django.db.models import Count, Sum
++from django.utils import timezone
++
++from apps.notifications.services import notifier
++
++from .models import (
++    CodeParrainage,
++    MouvementPoints,
++    PalierFidelite,
++    Parrainage,
++    RegleGamification,
++)
++
++TRANCHE = Decimal("1000")
++# Alphabet du code ami : sans I, O, 0, 1 — lisible en dictée orale.
++ALPHABET_CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
++TAILLE_CODE = 6
++
++# Badges « ventes » évolutifs (feuille de route : « badges évolutifs
++# selon les performances » + « 50 ventes réalisées »).
++PALIERS_VENTES = ((10, "bronze", "Vendeur en herbe"), (50, "argent", "50 ventes réalisées"), (100, "or", "Vendeur confirmé"))
++# Minimum de réponses mesurées pour décerner « Réponse rapide ».
++MIN_REPONSES_RAPIDE = 3
++
++
++def regle_active():
++    """La règle globale, créée paresseusement avec ses défauts."""
++    regle, _ = RegleGamification.objects.get_or_create(pk=1)
++    return regle
++
++
++def points_par_base(base, regle):
++    """Points d'achat pour un montant de lignes (pur, testable).
++
++    floor(base / 1000 × points_par_1000) : déterministe, jamais
++    sur-crédité ; un montant inférieur à la tranche rapporte 0 point.
++    """
++    if base <= 0 or regle.points_par_1000_fcfa == 0:
++        return 0
++    return int(base // TRANCHE * regle.points_par_1000_fcfa)
++
++
++def solde_points(utilisateur):
++    """Solde agrégé du ledger (0 si aucun mouvement)."""
++    if utilisateur is None or not getattr(utilisateur, "is_authenticated", False):
++        return 0
++    total = MouvementPoints.objects.filter(user=utilisateur).aggregate(
++        total=Sum("points")
++    )["total"]
++    return int(total) if total is not None else 0
++
++
++def code_ami(utilisateur):
++    """Le code ami de l'utilisateur, créé paresseusement (G-5 dérogation :
++    ceci EST une écriture, demandée explicitement par l'utilisateur)."""
++    code_parrain, created = CodeParrainage.objects.get_or_create(user=utilisateur)
++    if not created:
++        return code_parrain
++    for _ in range(50):  # collision improbable : 32^6 ≈ 1 Md de codes
++        code = "HOOL-" + "".join(secrets.choice(ALPHABET_CODE) for _ in range(TAILLE_CODE))
++        if not CodeParrainage.objects.filter(code=code).exists():
++            code_parrain.code = code
++            code_parrain.save(update_fields=["code", "updated_at"])
++            break
++    else:
++        code_parrain.code = f"HOOL-{utilisateur.pk:06d}"
++        code_parrain.save(update_fields=["code", "updated_at"])
++    return code_parrain
++
++
++def _accorder(user, type_mouvement, points, commande, note):
++    """get_or_create idempotent du ledger (G-3) ; True si NOUVEAU gain."""
++    if points <= 0:
++        return None, False
++    mouvement, created = MouvementPoints.objects.get_or_create(
++        user=user,
++        type=type_mouvement,
++        commande=commande,
++        defaults={"points": points, "note": note[:200]},
++    )
++    return mouvement, created
++
++
++def attribuer_points_commande(commande):
++    """Hook principal appelé par apps.shipments au reversement confirmé
++    (G-1) : crédite les points d'achat puis enchaîne paliers, bonus
++    client régulier et récompense de parrainage.
++
++    Retour (dict, pour la journalisation du lot appelant) :
++      {"points_achat", "bonus": [(type, points), ...], "parrainage": bool}
++    ou None si le programme est inactif / déjà crédité / sans acheteur.
++    """
++    regle = regle_active()
++    if not regle.is_active or commande is None or commande.buyer_id is None:
++        return None
++
++    lignes = commande.lignes.all()
++    base = sum(
++        (Decimal(str(l.prix_unitaire)) * l.quantite for l in lignes),
++        Decimal("0"),
++    )
++    points = points_par_base(base, regle)
++    buyer = commande.buyer
++
++    with transaction.atomic():
++        mouvement, created = _accorder(
++            buyer,
++            MouvementPoints.Type.ACHAT,
++            points,
++            commande,
++            note=f"Commande {commande.reference}",
++        )
++        if not created:
++            return None  # déjà crédité (rejeu reversement — G-3)
++        resultats = {"points_achat": points, "bonus": [], "parrainage": False}
++
++        notifier(
++            buyer,
++            "points",
++            f"Vous avez gagné {points} points",
++            f"Votre commande {commande.reference} est terminée : +{points} "
++            "points de fidélité sur vos lignes produits.",
++            "/points",
++        )
++
++        # --- Palier de fidélité (N-ième achat terminé) ------------------
++        nb_achats = MouvementPoints.objects.filter(
++            user=buyer, type=MouvementPoints.Type.ACHAT
++        ).count()
++        palier = PalierFidelite.objects.filter(
++            nb_achats=nb_achats, is_active=True
++        ).first()
++        if palier is not None:
++            _, cree = _accorder(
++                buyer,
++                MouvementPoints.Type.PALIER,
++                palier.points_bonus,
++                commande,
++                note=f"Palier {nb_achats} achats",
++            )
++            if cree:
++                resultats["bonus"].append(("palier", palier.points_bonus))
++                notifier(
++                    buyer,
++                    "points",
++                    f"Palier atteint : {nb_achats} achats",
++                    f"Félicitations — votre {nb_achats}ᵉ commande terminée "
++                    f"débloque un bonus de {palier.points_bonus} points.",
++                    "/points",
++                )
++
++        # --- Client régulier (N-ième achat terminé DU MOIS) --------------
++        seuil_mois = regle.nb_achats_mois_regulier
++        if seuil_mois > 0 and regle.points_regulier_mois > 0:
++            maintenant = timezone.now()
++            nb_mois = MouvementPoints.objects.filter(
++                user=buyer,
++                type=MouvementPoints.Type.ACHAT,
++                created_at__year=maintenant.year,
++                created_at__month=maintenant.month,
++            ).count()
++            if nb_mois == seuil_mois:
++                _, cree = _accorder(
++                    buyer,
++                    MouvementPoints.Type.REGULIER,
++                    regle.points_regulier_mois,
++                    commande,
++                    note=f"{seuil_mois} achats terminés ce mois",
++                )
++                if cree:
++                    resultats["bonus"].append(
++                        ("regulier_mois", regle.points_regulier_mois)
++                    )
++                    notifier(
++                        buyer,
++                        "points",
++                        "Client régulier : bonus du mois",
++                        f"{seuil_mois} commandes terminées ce mois — vous "
++                        f"gagnez {regle.points_regulier_mois} points de plus.",
++                        "/points",
++                    )
++
++        # --- Parrainage : première commande terminée du filleul ---------
++        parrainage = (
++            Parrainage.objects.select_for_update()
++            .filter(filleul=buyer, statut=Parrainage.Statut.LIE)
++            .first()
++        )
++        if parrainage is not None:
++            parrainage.statut = Parrainage.Statut.RECOMPENSE
++            parrainage.points_filleul = regle.points_parrainage_filleul
++            parrainage.points_parrain = regle.points_parrainage_parrain
++            parrainage.recompense_le = timezone.now()
++            parrainage.save(
++                update_fields=[
++                    "statut",
++                    "points_filleul",
++                    "points_parrain",
++                    "recompense_le",
++                    "updated_at",
++                ]
++            )
++            _accorder(
++                buyer,
++                MouvementPoints.Type.PARRAINAGE_FILLEUL,
++                regle.points_parrainage_filleul,
++                commande,
++                note=f"Parrainage de {parrainage.parrain.username}",
++            )
++            _accorder(
++                parrainage.parrain,
++                MouvementPoints.Type.PARRAINAGE_PARRAIN,
++                regle.points_parrainage_parrain,
++                commande,
++                note=f"Filleul : {buyer.username}",
++            )
++            resultats["parrainage"] = True
++            notifier(
++                parrainage.parrain,
++                "points",
++                "Parrainage récompensé",
++                f"{buyer.username} a terminé sa première commande : vous "
++                f"gagnez {regle.points_parrainage_parrain} points.",
++                "/points",
++            )
++
++    return resultats
++
++
++# --- Badges vendeurs (G-5 : calculés à la demande) --------------------------
++
++
++def stats_ventes_vendeur(vendeur):
++    """Ventes du vendeur : livraisons confirmées par OTP (statut LIVREE).
++
++    Le statut de LIVRAISON est stable après confirmation (RG-08) — un
++    litige ou un retour ultérieur ne décrémente pas une vente réelle.
++    """
++    from apps.shipments.models import Livraison
++
++    return Livraison.objects.filter(
++        vendeur=vendeur, statut=Livraison.Statut.LIVREE
++    ).count()
++
++
++def top_vendeurs_mois():
++    """Classement du MOIS CIVIL PRÉCÉDENT (badge « Top vendeur du mois »).
++
++    Source : journal EvenementSuivi type « livree » (RG-06 : chaque
++    remise OTP est datée et idempotente) — le classement reste stable
++    même si une commande est reclassée plus tard. Départages : ventes
++    décroissantes, puis identifiant de vendeur (déterministe).
++    """
++    from apps.accounts.models import User
++    from apps.shipments.models import EvenementSuivi, Livraison
++
++    aujourd_hui = timezone.localdate()
++    # Mois civil précédent : (annee, mois) en reculant d'un jour sur le 1er.
++    premier_mois = aujourd_hui.replace(day=1)
++    fin_mois_passe = premier_mois - timedelta(days=1)
++    mois_passe = fin_mois_passe.month
++    annee_passe = fin_mois_passe.year
++
++    lignes = (
++        EvenementSuivi.objects.filter(
++            type=EvenementSuivi.Type.LIVREE,
++            created_at__year=annee_passe,
++            created_at__month=mois_passe,
++        )
++        .values("livraison__vendeur_id", "livraison__vendeur__username")
++        .annotate(ventes=Count("id"))
++        .order_by("-ventes", "livraison__vendeur_id")[:10]
++    )
++    gagnant = User.objects.filter(pk=lignes[0]["livraison__vendeur_id"]).first() if lignes else None
++    return {
++        "annee": annee_passe,
++        "mois": mois_passe,
++        "gagnant_id": gagnant.pk if gagnant else None,
++        "classement": [
++            {
++                "vendeur_id": ligne["livraison__vendeur_id"],
++                "vendeur": ligne["livraison__vendeur__username"],
++                "ventes": ligne["ventes"],
++            }
++            for ligne in lignes
++        ],
++    }
++
++
++def temps_reponse_vendeur(vendeur, jours=30):
++    """Délai moyen de réponse du vendeur aux MESSAGES acheteurs (chat).
++
++    Pour chaque message acheteur → vendeur des N derniers jours, on
++    mesure le délai jusqu'au PROCHAIN message du vendeur dans la même
++    conversation ; aucun plafond de conversation appliqué au MVP, la
++    fenêtre de 30 jours borne la charge (calcul borné + index chat).
++    Retour : {"delai_moyen_minutes": int, "nb_reponses": int} ou None
++    si aucune demande de réponse mesurable.
++    """
++    from apps.chat.models import Message
++
++    debut = timezone.now() - timedelta(days=jours)
++    demandes = (
++        Message.objects.filter(
++            receiver=vendeur,
++            created_at__gte=debut,
++        )
++        .exclude(sender=vendeur)
++        .order_by("created_at")[:500]
++    )
++    # Réponses du vendeur, indexées par conversation (produit, acheteur).
++    reponses = (
++        Message.objects.filter(
++            sender=vendeur,
++            created_at__gte=debut,
++        )
++        .order_by("created_at")[:2000]
++    )
++    index_reponses = {}
++    for reponse in reponses:
++        cle = (reponse.produit_id, reponse.receiver_id)
++        # La PREMIÈRE réponse du vendeur après chaque demande suffit :
++        # on garde la liste triée par created_at et on avance.
++        index_reponses.setdefault(cle, []).append(reponse)
++
++    delais = []
++    for demande in demandes:
++        cle = (demande.produit_id, demande.sender_id)
++        for reponse in index_reponses.get(cle, []):
++            if reponse.created_at > demande.created_at:
++                delais.append((reponse.created_at - demande.created_at).total_seconds())
++                break
++    if not delais:
++        return None
++    return {
++        "delai_moyen_minutes": int(sum(delais) / len(delais) // 60),
++        "nb_reponses": len(delais),
++    }
++
++
++def niveau_ventes(ventes):
++    """(niveau, libellé, prochain palier) pour un compteur de ventes —
++    pur et testable : 0 → aucun ; 10 → bronze ; 50 → argent ; 100 → or
++    ; au-delà de 100, plus de palier à atteindre (None)."""
++    niveau, libelle = "aucun", "Aucune vente confirmée"
++    for seuil, lib_niveau, lib_badge in PALIERS_VENTES:
++        if ventes >= seuil:
++            niveau, libelle = lib_niveau, lib_badge
++    for seuil, _, _ in PALIERS_VENTES:
++        if ventes < seuil:
++            return niveau, libelle, seuil
++    return niveau, libelle, None
++
++
++def badges_vendeur(vendeur):
++    """Les badges du vendeur connecté (progression complète, G-5).
++
++    Retour : dict {niveau_verification: 0-3, badges: [..]} — la mise en
++    valeur des trois niveaux de vérification existants (CDC §14) est
++    portée par `niveau_verification` (commissions.services, source
++    unique du calcul).
++    """
++    from apps.commissions.services import niveau_vendeur
++
++    regle = regle_active()
++    ventes = stats_ventes_vendeur(vendeur)
++    niveau, libelle, prochain = niveau_ventes(ventes)
++
++    badges = [
++        {
++            "code": "ventes",
++            "nom": "Ventes réalisées",
++            "obtenu": ventes >= PALIERS_VENTES[0][0],
++            "niveau": niveau,
++            "description": "Badges évolutifs : 10 (bronze), 50 (argent), 100 (or) livraisons confirmées.",
++            "progression": {
++                "ventes": ventes,
++                "libelle": libelle,
++                "prochain_palier": prochain,
++            },
++        }
++    ]
++
++    temps = temps_reponse_vendeur(vendeur)
++    seuil_minutes = regle.seuil_reponse_minutes
++    # 3 réponses minimum : un vendeur qui n'a répondu qu'une fois dans
++    # le mois n'a pas encore « fait ses preuves » (anti faux badge).
++    rapide = (
++        temps is not None
++        and temps["nb_reponses"] >= MIN_REPONSES_RAPIDE
++        and temps["delai_moyen_minutes"] <= seuil_minutes
++    )
++    badges.append(
++        {
++            "code": "reponse_rapide",
++            "nom": "Réponse rapide",
++            "obtenu": rapide,
++            "niveau": None,
++            "description": f"Répond aux messages en moins de {seuil_minutes} minutes (30 derniers jours, 3 réponses minimum).",
++            "progression": {
++                "delai_moyen_minutes": temps["delai_moyen_minutes"] if temps else None,
++                "nb_reponses": temps["nb_reponses"] if temps else 0,
++                "seuil_minutes": seuil_minutes,
++            },
++        }
++    )
++
++    top = top_vendeurs_mois()
++    est_top = top["gagnant_id"] == vendeur.pk
++    classement_perso = None
++    for rang, ligne in enumerate(top["classement"], start=1):
++        if ligne["vendeur_id"] == vendeur.pk:
++            classement_perso = rang
++            break
++    badges.append(
++        {
++            "code": "top_mois",
++            "nom": "Top vendeur du mois",
++            "obtenu": est_top,
++            "niveau": None,
++            "description": "Le vendeur ayant le plus de livraisons confirmées le mois dernier.",
++            "progression": {
++                "mois": f"{top['annee']}-{top['mois']:02d}",
++                "ventes_mois": next(
++                    (l["ventes"] for l in top["classement"] if l["vendeur_id"] == vendeur.pk),
++                    0,
++                ),
++                "rang": classement_perso,
++            },
++        }
++    )
++    return {"niveau_verification": niveau_vendeur(vendeur), "badges": badges}
++
++
++def badges_publics_boutique(store):
++    """Version VITRINE des badges (page boutique publique) : seuls les
++    badges MÉRITÉS sont exposés, sans progression fine interne."""
++    donnees = badges_vendeur(store.seller)
++    visibles = []
++    for badge in donnees["badges"]:
++        if not badge["obtenu"]:
++            continue
++        visibles.append(
++            {
++                "code": badge["code"],
++                "nom": badge["nom"],
++                "niveau": badge["niveau"],
++            }
++        )
++    return {"niveau_verification": donnees["niveau_verification"], "badges": visibles}
+diff --git a/backend/apps/gamification/tests.py b/backend/apps/gamification/tests.py
+new file mode 100644
+index 0000000..1a60ad4
+--- /dev/null
++++ b/backend/apps/gamification/tests.py
+@@ -0,0 +1,582 @@
++"""Tests de la gamification — feuille de route 3.7.
++
++Ce que ces tests garantissent (le risque métier : des points créés de
++nulle part, crédités deux fois, ou des badges mensongers) :
++
++  - les points d'achat sont crédités au SEUL reversement confirmé, sur
++    les LIGNES produits (frais de livraison exclus, cohérence 4.1) ;
++  - l'idempotence RG-06 : rejouer le reversement ne crédite jamais deux
++    fois (ledger + UniqueConstraint) ;
++  - le programme inactif coupe tout ; le calcul est déterministe
++    (floor par tranche de 1 000 FCFA) ;
++  - paliers de fidélité (N-ième achat), bonus client régulier du mois,
++    récompense de parrainage à la première commande terminée du filleul ;
++  - badges vendeurs calculés : ventes évolutives (bronze/argent/or),
++    « Réponse rapide » mesuré sur le chat, « Top vendeur du mois » sur
++    le journal des livraisons confirmées du mois précédent ;
++  - vitrine publique : seuls les badges MÉRITÉS sont exposés ;
++  - console admin (RG-10) : réglage global, paliers, top du mois.
++
++Lancement : python manage.py test apps.gamification --settings=config.settings.test
++"""
++
++from datetime import timedelta
++from decimal import Decimal
++
++from django.test import TestCase
++from django.utils import timezone
++from rest_framework.test import APIClient, APITestCase
++
++from apps.core.aides_tests import (
++    creer_boutique_verifiee,
++    creer_commande_payee,
++    creer_compte,
++    creer_produit_publie,
++)
++from apps.gamification.models import (
++    CodeParrainage,
++    MouvementPoints,
++    PalierFidelite,
++    Parrainage,
++    RegleGamification,
++)
++from apps.gamification.services import (
++    badges_publics_boutique,
++    badges_vendeur,
++    niveau_ventes,
++    points_par_base,
++    regle_active,
++    solde_points,
++    temps_reponse_vendeur,
++    top_vendeurs_mois,
++)
++from apps.notifications.models import Notification
++from apps.shipments.models import EvenementSuivi
++from apps.shipments.services import (
++    confirmer_inspection,
++    expedier,
++    livrer_avec_otp,
++    regenerer_otp_acheteur,
++)
++
++
++def _livrer_et_reverser(vendeur, acheteur, commande):
++    """Chemin complet jusqu'au reversement confirmé (commande terminée)."""
++    expedier(vendeur, commande.reference)
++    code = regenerer_otp_acheteur(acheteur, commande.reference)
++    livrer_avec_otp(vendeur, commande.reference, code)
++    confirmer_inspection(acheteur, commande.reference)
++    commande.refresh_from_db()
++    return commande
++
++
++class RegleActiveTests(TestCase):
++    """Le réglage global : création paresseuse + coupe-circuit."""
++
++    def test_regle_creee_paresseusement_une_seule_ligne(self):
++        self.assertFalse(RegleGamification.objects.exists())
++        regle = regle_active()
++        self.assertEqual(regle.pk, 1)
++        regle2 = regle_active()
++        self.assertEqual(regle.pk, regle2.pk)
++        self.assertEqual(RegleGamification.objects.count(), 1)
++
++    def test_points_par_base_floor_par_tranche(self):
++        regle = regle_active()  # défaut : 10 pts / 1 000 FCFA
++        self.assertEqual(points_par_base(Decimal("0"), regle), 0)
++        self.assertEqual(points_par_base(Decimal("999"), regle), 0)
++        self.assertEqual(points_par_base(Decimal("1000"), regle), 10)
++        self.assertEqual(points_par_base(Decimal("2050"), regle), 20)  # floor
++        self.assertEqual(points_par_base(Decimal("500000"), regle), 5000)
++
++
++class PointsAchatTests(TestCase):
++    """Points d'achat : au reversement, sur les lignes, une seule fois."""
++
++    def setUp(self):
++        self.vendeur = creer_compte("vend_pts", role="vendeur")
++        self.boutique = creer_boutique_verifiee(self.vendeur)
++        self.produit = creer_produit_publie(self.boutique, prix="100000.00")
++        self.acheteur = creer_compte("cli_pts")
++
++    def test_points_credites_au_reversement_sur_lignes(self):
++        # 2 × 100 000 FCFA de lignes = 200 000 → 2 000 points
++        # (les frais de livraison ne sont JAMAIS crédités).
++        commande = creer_commande_payee(self.acheteur, self.produit, quantite=2)
++        _livrer_et_reverser(self.vendeur, self.acheteur, commande)
++        mouvement = MouvementPoints.objects.filter(
++            user=self.acheteur, type=MouvementPoints.Type.ACHAT
++        ).first()
++        self.assertIsNotNone(mouvement)
++        self.assertEqual(mouvement.points, 2000)
++        self.assertEqual(mouvement.commande_id, commande.pk)
++        self.assertEqual(solde_points(self.acheteur), 2000)
++        self.assertTrue(
++            Notification.objects.filter(
++                user=self.acheteur, type_notification="points"
++            ).exists()
++        )
++
++    def test_reversement_rejoue_ne_credite_pas_deux_fois(self):
++        commande = creer_commande_payee(self.acheteur, self.produit, quantite=1)
++        _livrer_et_reverser(self.vendeur, self.acheteur, commande)
++        # Rejeu du hook (simulateur d'erreur / double appel — RG-06).
++        from apps.gamification.services import attribuer_points_commande
++
++        self.assertIsNone(attribuer_points_commande(commande))
++        self.assertEqual(
++            MouvementPoints.objects.filter(
++                user=self.acheteur, type=MouvementPoints.Type.ACHAT
++            ).count(),
++            1,
++        )
++
++    def test_commande_non_terminee_aucun_point(self):
++        # Payée mais jamais livrée : aucun droit (G-1).
++        creer_commande_payee(self.acheteur, self.produit, quantite=1)
++        self.assertEqual(MouvementPoints.objects.count(), 0)
++
++    def test_programme_inactif_aucun_point(self):
++        regle = regle_active()
++        regle.is_active = False
++        regle.save()
++        commande = creer_commande_payee(self.acheteur, self.produit, quantite=1)
++        _livrer_et_reverser(self.vendeur, self.acheteur, commande)
++        self.assertEqual(MouvementPoints.objects.count(), 0)
++
++    def test_vendeur_ne_recoit_jamais_de_points(self):
++        # Le vendeur ne reçoit JAMAIS de points de fidélité (acheteur seul).
++        commande = creer_commande_payee(self.acheteur, self.produit, quantite=1)
++        _livrer_et_reverser(self.vendeur, self.acheteur, commande)
++        self.assertFalse(
++            MouvementPoints.objects.filter(user=self.vendeur).exists()
++        )
++
++
++class PaliersTests(TestCase):
++    """Récompenses après plusieurs achats (N-ième achat terminé)."""
++
++    def setUp(self):
++        self.vendeur = creer_compte("vend_pal", role="vendeur")
++        self.boutique = creer_boutique_verifiee(self.vendeur)
++        self.produit = creer_produit_publie(self.boutique, prix="1000.00")
++        self.acheteur = creer_compte("cli_pal")
++        self.palier = PalierFidelite.objects.create(nb_achats=1, points_bonus=100)
++
++    def test_bonus_premier_achat_puis_rien_apres(self):
++        c1 = creer_commande_payee(self.acheteur, self.produit, quantite=1)
++        _livrer_et_reverser(self.vendeur, self.acheteur, c1)
++        types = set(
++            MouvementPoints.objects.filter(user=self.acheteur).values_list(
++                "type", flat=True
++            )
++        )
++        self.assertIn("palier", types)
++        # 1 achat (10 pts) + palier (100 pts) = 110.
++        self.assertEqual(solde_points(self.acheteur), 110)
++        # Deuxième commande : aucun palier configuré à 2.
++        c2 = creer_commande_payee(self.acheteur, self.produit, quantite=1)
++        _livrer_et_reverser(self.vendeur, self.acheteur, c2)
++        self.assertEqual(solde_points(self.acheteur), 120)  # +10 seulement
++
++    def test_palier_desactive_aucun_bonus(self):
++        self.palier.is_active = False
++        self.palier.save(update_fields=["is_active"])
++        c1 = creer_commande_payee(self.acheteur, self.produit, quantite=1)
++        _livrer_et_reverser(self.vendeur, self.acheteur, c1)
++        self.assertFalse(
++            MouvementPoints.objects.filter(
++                user=self.acheteur, type=MouvementPoints.Type.PALIER
++            ).exists()
++        )
++
++
++class ClientRegulierTests(TestCase):
++    """Bonus du N-ième achat terminé dans le MOIS civil (exact)."""
++
++    def setUp(self):
++        self.vendeur = creer_compte("vend_reg", role="vendeur")
++        self.boutique = creer_boutique_verifiee(self.vendeur)
++        self.produit = creer_produit_publie(self.boutique, prix="1000.00")
++        self.acheteur = creer_compte("cli_reg")
++        regle = regle_active()
++        regle.nb_achats_mois_regulier = 2
++        regle.points_regulier_mois = 150
++        regle.save()
++
++    def test_bonus_exactement_au_seuil_du_mois(self):
++        c1 = creer_commande_payee(self.acheteur, self.produit, quantite=1)
++        _livrer_et_reverser(self.vendeur, self.acheteur, c1)
++        self.assertFalse(
++            MouvementPoints.objects.filter(
++                user=self.acheteur, type=MouvementPoints.Type.REGULIER
++            ).exists()
++        )
++        c2 = creer_commande_payee(self.acheteur, self.produit, quantite=1)
++        _livrer_et_reverser(self.vendeur, self.acheteur, c2)
++        regulier = MouvementPoints.objects.filter(
++            user=self.acheteur, type=MouvementPoints.Type.REGULIER
++        ).first()
++        self.assertIsNotNone(regulier)
++        self.assertEqual(regulier.points, 150)
++        # La 3e commande ne re-déclenche PAS le bonus (== seuil exact).
++        c3 = creer_commande_payee(self.acheteur, self.produit, quantite=1)
++        _livrer_et_reverser(self.vendeur, self.acheteur, c3)
++        self.assertEqual(
++            MouvementPoints.objects.filter(
++                user=self.acheteur, type=MouvementPoints.Type.REGULIER
++            ).count(),
++            1,
++        )
++
++
++class ParrainageTests(TestCase):
++    """Code ami : liaison volontaire, récompense au 1er achat terminé."""
++
++    def setUp(self):
++        self.parrain = creer_compte("par_parrain")
++        self.filleul = creer_compte("par_filleul")
++        self.code = CodeParrainage.objects.create(
++            user=self.parrain, code="HOOL-TEST01"
++        )
++        self.vendeur = creer_compte("vend_parr", role="vendeur")
++        self.boutique = creer_boutique_verifiee(self.vendeur)
++        self.produit = creer_produit_publie(self.boutique, prix="100000.00")
++
++    def test_liaison_api_puis_recompense_premier_achat(self):
++        client = APIClient()
++        client.force_authenticate(self.filleul)
++        reponse = client.post(
++            "/api/v1/gamification/parrainage/lier/",
++            {"code_ami": " hool-test01 "},
++            format="json",
++        )
++        self.assertEqual(reponse.status_code, 201, reponse.data)
++        lien = Parrainage.objects.get(filleul=self.filleul)
++        self.assertEqual(lien.statut, Parrainage.Statut.LIE)
++        self.assertEqual(lien.parrain_id, self.parrain.pk)
++
++        # Première commande terminée du filleul → les DEUX comptes gagnent.
++        commande = creer_commande_payee(self.filleul, self.produit, quantite=1)
++        _livrer_et_reverser(self.vendeur, self.filleul, commande)
++        lien.refresh_from_db()
++        self.assertEqual(lien.statut, Parrainage.Statut.RECOMPENSE)
++        self.assertEqual(lien.points_filleul, 100)
++        self.assertEqual(lien.points_parrain, 200)
++        self.assertEqual(
++            MouvementPoints.objects.filter(
++                user=self.filleul, type=MouvementPoints.Type.PARRAINAGE_FILLEUL
++            ).count(),
++            1,
++        )
++        self.assertEqual(
++            MouvementPoints.objects.filter(
++                user=self.parrain, type=MouvementPoints.Type.PARRAINAGE_PARRAIN
++            ).count(),
++            1,
++        )
++        # Rejeu (recomposition du service) : le parrainage n'est pas
++        # re-récompensé (statut passe, ledger inchangé — RG-06).
++        from apps.gamification.services import attribuer_points_commande
++
++        attribuer_points_commande(commande)
++        self.assertEqual(
++            MouvementPoints.objects.filter(
++                user=self.parrain, type=MouvementPoints.Type.PARRAINAGE_PARRAIN
++            ).count(),
++            1,
++        )
++
++    def test_code_ami_inconnu_et_double_liaison_refuses(self):
++        client = APIClient()
++        client.force_authenticate(self.filleul)
++        self.assertEqual(
++            client.post(
++                "/api/v1/gamification/parrainage/lier/",
++                {"code_ami": "HOOL-INCONNU"},
++                format="json",
++            ).status_code,
++            404,
++        )
++        self.assertEqual(
++            client.post(
++                "/api/v1/gamification/parrainage/lier/",
++                {"code_ami": "HOOL-TEST01"},
++                format="json",
++            ).status_code,
++            201,
++        )
++        # Deuxième saisie (même ou autre code) : refus.
++        self.assertEqual(
++            client.post(
++                "/api/v1/gamification/parrainage/lier/",
++                {"code_ami": "HOOL-TEST01"},
++                format="json",
++            ).status_code,
++            400,
++        )
++
++    def test_auto_parrainage_impossible(self):
++        client = APIClient()
++        client.force_authenticate(self.parrain)
++        reponse = client.post(
++            "/api/v1/gamification/parrainage/lier/",
++            {"code_ami": self.code.code},
++            format="json",
++        )
++        self.assertEqual(reponse.status_code, 400)
++
++    def test_code_ami_generes_uniques(self):
++        c1 = creer_compte("par_code1")
++        c2 = creer_compte("par_code2")
++        from apps.gamification.services import code_ami
++
++        code1 = code_ami(c1)
++        code2 = code_ami(c2)
++        self.assertTrue(code1.code.startswith("HOOL-"))
++        self.assertNotEqual(code1.code, code2.code)
++        self.assertEqual(code_ami(c1).code, code1.code)  # stable
++
++
++class PointsApiTests(APITestCase):
++    """GET /gamification/points/ et /parrainage/ — compte connecté (N-1)."""
++
++    def setUp(self):
++        self.utilisateur = creer_compte("api_pts")
++        MouvementPoints.objects.create(
++            user=self.utilisateur,
++            type=MouvementPoints.Type.ACHAT,
++            points=250,
++            note="test",
++        )
++
++    def test_points_necessite_authentification(self):
++        self.assertEqual(
++            self.client.get("/api/v1/gamification/points/").status_code, 401
++        )
++
++    def test_solde_et_mouvements_relus_du_ledger(self):
++        self.client.force_authenticate(self.utilisateur)
++        reponse = self.client.get("/api/v1/gamification/points/")
++        self.assertEqual(reponse.status_code, 200)
++        self.assertEqual(reponse.data["solde"], 250)
++        self.assertEqual(len(reponse.data["mouvements"]), 1)
++        self.assertEqual(
++            reponse.data["mouvements"][0]["type_affiche"],
++            "Points d'achat (commande terminée)",
++        )
++
++    def test_parrainage_vue_code_filleuls(self):
++        filleul = creer_compte("api_filleul")
++        Parrainage.objects.create(
++            parrain=self.utilisateur,
++            filleul=filleul,
++            statut=Parrainage.Statut.RECOMPENSE,
++            points_parrain=200,
++        )
++        self.client.force_authenticate(self.utilisateur)
++        reponse = self.client.get("/api/v1/gamification/parrainage/")
++        self.assertEqual(reponse.status_code, 200)
++        self.assertTrue(reponse.data["code_ami"].startswith("HOOL-"))
++        self.assertEqual(reponse.data["filleuls"][0]["filleul"], filleul.username)
++        self.assertEqual(reponse.data["filleuls"][0]["points_parrain"], 200)
++
++
++class BadgesVendeurTests(TestCase):
++    """Badges calculés : ventes, réponse rapide, top du mois."""
++
++    def setUp(self):
++        self.vendeur = creer_compte("vend_badge", role="vendeur")
++        self.boutique = creer_boutique_verifiee(self.vendeur)
++        self.produit = creer_produit_publie(self.boutique, prix="1000.00")
++        self.acheteur = creer_compte("cli_badge")
++
++    def _vendre(self):
++        commande = creer_commande_payee(self.acheteur, self.produit, quantite=1)
++        return _livrer_et_reverser(self.vendeur, self.acheteur, commande)
++
++    def test_niveau_ventes_pur(self):
++        self.assertEqual(niveau_ventes(0), ("aucun", "Aucune vente confirmée", 10))
++        self.assertEqual(niveau_ventes(9)[0], "aucun")
++        self.assertEqual(niveau_ventes(10)[0], "bronze")
++        self.assertEqual(niveau_ventes(50)[0], "argent")
++        self.assertEqual(niveau_ventes(100)[0], "or")
++        self.assertIsNone(niveau_ventes(150)[2])  # plus de palier
++
++    def test_badges_ventes_apres_une_livraison_confirmee(self):
++        self._vendre()
++        donnees = badges_vendeur(self.vendeur)
++        badge = next(b for b in donnees["badges"] if b["code"] == "ventes")
++        self.assertEqual(badge["progression"]["ventes"], 1)
++        self.assertFalse(badge["obtenu"])  # 1 < 10 : badge non mérité
++        self.assertEqual(badge["progression"]["prochain_palier"], 10)
++
++    def test_badge_reponse_rapide_apres_trois_reponses_courtes(self):
++        from apps.chat.models import Message
++
++        # 3 conversations : chaque demande est suivie d'une réponse en 1 s.
++        for i in range(3):
++            Message.objects.create(
++                produit=self.produit,
++                sender=self.acheteur,
++                receiver=self.vendeur,
++                content=f"Bonjour, dispo ? ({i})",
++            )
++            Message.objects.create(
++                produit=self.produit,
++                sender=self.vendeur,
++                receiver=self.acheteur,
++                content=f"Oui, dispo ! ({i})",
++            )
++        temps = temps_reponse_vendeur(self.vendeur)
++        self.assertEqual(temps["nb_reponses"], 3)
++        self.assertEqual(temps["delai_moyen_minutes"], 0)
++        badge = next(
++            b for b in badges_vendeur(self.vendeur)["badges"]
++            if b["code"] == "reponse_rapide"
++        )
++        self.assertTrue(badge["obtenu"])
++
++    def test_badge_reponse_rapide_exige_trois_reponses(self):
++        from apps.chat.models import Message
++
++        Message.objects.create(
++            produit=self.produit,
++            sender=self.acheteur,
++            receiver=self.vendeur,
++            content="Bonjour",
++        )
++        Message.objects.create(
++            produit=self.produit,
++            sender=self.vendeur,
++            receiver=self.acheteur,
++            content="Oui",
++        )
++        badge = next(
++            b for b in badges_vendeur(self.vendeur)["badges"]
++            if b["code"] == "reponse_rapide"
++        )
++        self.assertFalse(badge["obtenu"])  # 1 réponse < MIN_REPONSES_RAPIDE
++
++    def test_top_vendeur_du_mois_journal_livraisons(self):
++        # Une livraison confirmée PUIS datée au 15 du mois précédent
++        # (robuste quelle que soit la date d'exécution du test).
++        self._vendre()
++        livraison = self._vendre().livraison
++        fin_mois_passe = timezone.localdate().replace(day=1) - timedelta(days=1)
++        EvenementSuivi.objects.filter(
++            livraison=livraison, type=EvenementSuivi.Type.LIVREE
++        ).update(created_at=fin_mois_passe.replace(day=15))
++        top = top_vendeurs_mois()
++        self.assertEqual(top["gagnant_id"], self.vendeur.pk)
++        self.assertEqual(top["classement"][0]["ventes"], 1)
++        badge = next(
++            b for b in badges_vendeur(self.vendeur)["badges"]
++            if b["code"] == "top_mois"
++        )
++        self.assertTrue(badge["obtenu"])
++
++    def test_vitrine_publique_badges_merites_seulement(self):
++        # Aucune vente : « ventes » non mérité → invisible en vitrine.
++        resultats = badges_publics_boutique(self.boutique)
++        codes = [b["code"] for b in resultats["badges"]]
++        self.assertNotIn("ventes", codes)
++        self.assertNotIn("top_mois", codes)
++        self.assertEqual(resultats["niveau_verification"], 0)
++        # Une vente confirmée → niveau 1 (téléphone), badge toujours non mérité.
++        self._vendre()
++        self.vendeur.is_phone_verified = True
++        self.vendeur.save(update_fields=["is_phone_verified"])
++        resultats = badges_publics_boutique(self.boutique)
++        self.assertEqual(resultats["niveau_verification"], 1)
++
++
++class AdminGamificationTests(APITestCase):
++    """Console admin (RG-10) : réglage, paliers, top du mois."""
++
++    def setUp(self):
++        self.admin = creer_compte("admin_gam", role="admin")
++        self.admin.is_staff = True
++        self.admin.save(update_fields=["is_staff"])
++        self.client.force_authenticate(self.admin)
++
++    def test_regle_get_cree_defauts_et_post_maj(self):
++        reponse = self.client.get("/api/v1/admin/gamification/regle/")
++        self.assertEqual(reponse.status_code, 200)
++        self.assertEqual(reponse.data["points_par_1000_fcfa"], 10)
++        reponse = self.client.post(
++            "/api/v1/admin/gamification/regle/",
++            {
++                "points_par_1000_fcfa": 20,
++                "nb_achats_mois_regulier": 0,
++                "points_regulier_mois": 0,
++            },
++            format="json",
++        )
++        self.assertEqual(reponse.status_code, 200)
++        regle = RegleGamification.objects.get(pk=1)
++        self.assertEqual(regle.points_par_1000_fcfa, 20)
++        self.assertEqual(regle.nb_achats_mois_regulier, 0)
++
++    def test_regle_post_invalide_refuse(self):
++        reponse = self.client.post(
++            "/api/v1/admin/gamification/regle/",
++            {"points_par_1000_fcfa": -5},
++            format="json",
++        )
++        self.assertEqual(reponse.status_code, 400)
++
++    def test_paliers_creation_et_bascule(self):
++        reponse = self.client.post(
++            "/api/v1/admin/gamification/paliers/",
++            {"nb_achats": 3, "points_bonus": 100},
++            format="json",
++        )
++        self.assertEqual(reponse.status_code, 201)
++        palier_id = reponse.data["id"]
++        # Doublon refusé.
++        reponse = self.client.post(
++            "/api/v1/admin/gamification/paliers/",
++            {"nb_achats": 3, "points_bonus": 50},
++            format="json",
++        )
++        self.assertEqual(reponse.status_code, 400)
++        # Bascule idempotente.
++        reponse = self.client.post(
++            f"/api/v1/admin/gamification/paliers/{palier_id}/etat/",
++            {"is_active": False},
++            format="json",
++        )
++        self.assertEqual(reponse.status_code, 200)
++        self.assertFalse(reponse.data["is_active"])
++
++    def test_rg10_routes_admin_reservees(self):
++        simple = creer_compte("gam_simple")
++        client = APIClient()
++        client.force_authenticate(simple)
++        for chemin in (
++            "/api/v1/admin/gamification/regle/",
++            "/api/v1/admin/gamification/paliers/",
++            "/api/v1/admin/gamification/top-vendeurs/",
++        ):
++            self.assertEqual(client.get(chemin).status_code, 403, chemin)
++        # Les deux routes d'écriture refusent aussi en POST (RG-10).
++        self.assertEqual(
++            client.post(
++                "/api/v1/admin/gamification/regle/", {}, format="json"
++            ).status_code,
++            403,
++        )
++        self.assertEqual(
++            client.post(
++                "/api/v1/admin/gamification/paliers/", {}, format="json"
++            ).status_code,
++            403,
++        )
++
++    def test_top_vendeurs_structure(self):
++        reponse = self.client.get("/api/v1/admin/gamification/top-vendeurs/")
++        self.assertEqual(reponse.status_code, 200)
++        self.assertIn("annee", reponse.data)
++        self.assertIn("mois", reponse.data)
++        self.assertIn("classement", reponse.data)
+diff --git a/backend/apps/notifications/migrations/0005_alter_notification_type_notification.py b/backend/apps/notifications/migrations/0005_alter_notification_type_notification.py
+new file mode 100644
+index 0000000..3e2213e
+--- /dev/null
++++ b/backend/apps/notifications/migrations/0005_alter_notification_type_notification.py
+@@ -0,0 +1,18 @@
++# Generated by Django 5.1.15 on 2027-01-01 12:37
++
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ('notifications', '0004_alter_notification_type_notification'),
++    ]
++
++    operations = [
++        migrations.AlterField(
++            model_name='notification',
++            name='type_notification',
++            field=models.CharField(choices=[('nouveau_message', 'Nouveau message'), ('maj_commande', 'Mise à jour de commande'), ('nouveau_litige', 'Litige ouvert'), ('nouveau_produit', 'Nouveauté boutique'), ('rupture_stock', 'Rupture de stock'), ('nouvelle_offre', 'Nouvelle offre'), ('reponse_offre', 'Réponse à une offre'), ('points', 'Points de fidélité'), ('badge', 'Badge vendeur')], default='nouveau_message', max_length=30, verbose_name='Type'),
++        ),
++    ]
+diff --git a/backend/apps/notifications/models.py b/backend/apps/notifications/models.py
+index b13915e..3daed1e 100644
+--- a/backend/apps/notifications/models.py
++++ b/backend/apps/notifications/models.py
+@@ -25,6 +25,9 @@ class Notification(models.Model):
+         # Niveau 3.1 : négociation (barga).
+         NOUVELLE_OFFRE = "nouvelle_offre", "Nouvelle offre"
+         REPONSE_OFFRE = "reponse_offre", "Réponse à une offre"
++        # Niveau 3.7 : gamification (points de fidélité, badges vendeur).
++        POINTS = "points", "Points de fidélité"
++        BADGE = "badge", "Badge vendeur"
+ 
+     user = models.ForeignKey(
+         settings.AUTH_USER_MODEL,
+diff --git a/backend/apps/shipments/services.py b/backend/apps/shipments/services.py
+index 3139c9a..b331089 100644
+--- a/backend/apps/shipments/services.py
++++ b/backend/apps/shipments/services.py
+@@ -17,6 +17,7 @@ Règles appliquées (CDC §5.1, §8, §13.1 + §10) :
+ 
+ import hashlib
+ import hmac
++import logging
+ import random
+ import secrets
+ from datetime import timedelta
+@@ -27,6 +28,7 @@ from django.db import transaction
+ from django.utils import timezone
+ 
+ from apps.commissions.services import calculer_commission_commande
++from apps.gamification.services import attribuer_points_commande
+ from apps.orders.models import Order
+ 
+ from .models import (
+@@ -652,6 +654,18 @@ def _demander_reversement(livraison, commande, *, acteur=None):
+     if commande.statut != Order.Statut.TERMINEE:
+         commande.statut = Order.Statut.TERMINEE
+         commande.save(update_fields=["statut", "updated_at"])
++        # Gamification (feuille de route 3.7) : les points de fidélité
++        # de l'acheteur (achat + paliers + client régulier + parrainage)
++        # sont crédités ICI, au seul moment où la commande est terminée
++        # (G-1) — comme la commission côté vendeur. Idempotent et
++        # best effort : aucun échec de gamification ne peut faire
++        # échouer un reversement déjà confirmé (G-3, G-6).
++        try:
++            attribuer_points_commande(commande)
++        except Exception:  # noqa: BLE001 — volontairement large (G-6)
++            logging.getLogger("hoolaare").exception(
++                "Gamification : points non crédités pour %s", commande.reference
++            )
+     return livraison
+ 
+ 
+diff --git a/backend/config/settings/base.py b/backend/config/settings/base.py
+index 0464e4b..6127e50 100644
+--- a/backend/config/settings/base.py
++++ b/backend/config/settings/base.py
+@@ -65,6 +65,7 @@ INSTALLED_APPS = [
+     "apps.coupons",  # Niveau 2 : coupons & ventes flash
+     "apps.barga",  # Niveau 3 : négociation de prix
+     "apps.commissions",  # Niveau 4 : commissions de la plateforme
++    "apps.gamification",  # Niveau 3.7 : points, paliers, parrainage, badges
+ ]
+ 
+ MIDDLEWARE = [
+diff --git a/backend/config/urls.py b/backend/config/urls.py
+index cbc21dc..9b76df5 100644
+--- a/backend/config/urls.py
++++ b/backend/config/urls.py
+@@ -26,6 +26,7 @@ urlpatterns = [
+     path("api/v1/reports/", include("apps.reports.api.urls")),
+     path("api/v1/coupons/", include("apps.coupons.api.urls")),
+     path("api/v1/barga/", include("apps.barga.api.urls")),
++    path("api/v1/gamification/", include("apps.gamification.api.urls")),
+ ]
+ 
+ 
+diff --git a/frontend/src/app/admin/page.tsx b/frontend/src/app/admin/page.tsx
+index b1f48c4..412f913 100644
+--- a/frontend/src/app/admin/page.tsx
++++ b/frontend/src/app/admin/page.tsx
+@@ -13,11 +13,17 @@ import Link from "next/link";
+ import { useState } from "react";
+ import { BanniereErreur } from "@/components/auth/Champ";
+ import {
++  useBasculerPalierFidelite,
+   useBasculerRegleCommission,
++  useCreerPalierFidelite,
+   useCreerRegleCommission,
+   useLitigesAdmin,
++  useMajRegleGamification,
++  usePaliersFidelite,
+   useReglesCommission,
++  useRegleGamification,
+   useRevenusPlateforme,
++  useTopVendeursMois,
+   useVueEnsemble,
+ } from "@/hooks/useAdmin";
+ import { useProfil } from "@/hooks/useAuth";
+@@ -218,6 +224,9 @@ export default function PageAdmin() {
+               {/* Commissions — feuille de route 4.1 : séparation des revenus */}
+               <SectionCommissions />
+ 
++              {/* Gamification — feuille de route 3.7 : fidélité + badges */}
++              <SectionGamification />
++
+               {/* Fonds — RG-08 : chaque montant vient d'UN statut distinct */}
+               <div className="mt-4 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
+                 <h2 className="text-base font-extrabold text-marine-900">
+@@ -669,6 +678,262 @@ function SectionCommissions() {
+   );
+ }
+ 
++/** Gamification (3.7) : réglage du programme de fidélité, paliers de
++ * bonus et classement « Top vendeur du mois ». Même gabarit que
++ * SectionCommissions : formulaire repliable, liste, bannières locales. */
++function SectionGamification() {
++  const regleQ = useRegleGamification();
++  const paliersQ = usePaliersFidelite();
++  const topQ = useTopVendeursMois();
++  const majQ = useMajRegleGamification();
++  const creationQ = useCreerPalierFidelite();
++  const basculeQ = useBasculerPalierFidelite();
++  const [erreur, setErreur] = useState<string | null>(null);
++  const [succes, setSucces] = useState<string | null>(null);
++  const [form, setForm] = useState({
++    points_par_1000_fcfa: "",
++    valeur_point_fcfa: "",
++    points_parrainage_parrain: "",
++    points_parrainage_filleul: "",
++    seuil_reponse_minutes: "",
++    nb_achats_mois_regulier: "",
++    points_regulier_mois: "",
++  });
++  const [palier, setPalier] = useState({ nb_achats: "", points_bonus: "" });
++
++  const enregistrer = () => {
++    setErreur(null);
++    setSucces(null);
++    const donnees: Record<string, number | boolean> = {};
++    for (const [champ, valeur] of Object.entries(form)) {
++      if (valeur !== "") donnees[champ] = Number(valeur);
++    }
++    majQ.mutate(donnees, {
++      onSuccess: () => setSucces("Réglage enregistré."),
++      onError: (e) => setErreur(e.message),
++    });
++  };
++
++  const creerPalier = () => {
++    setErreur(null);
++    setSucces(null);
++    creationQ.mutate(
++      { nb_achats: Number(palier.nb_achats), points_bonus: Number(palier.points_bonus) },
++      {
++        onSuccess: () => {
++          setSucces("Palier créé.");
++          setPalier({ nb_achats: "", points_bonus: "" });
++        },
++        onError: (e) => setErreur(e.message),
++      },
++    );
++  };
++
++  const regle = regleQ.data;
++  const paliers = paliersQ.data ?? [];
++  const top = topQ.data;
++
++  const champ = (nom: keyof typeof form, libelle: string, aide: string) => (
++    <label className="block text-xs font-extrabold text-marine-700">
++      {libelle}
++      <input
++        value={form[nom]}
++        onChange={(e) => setForm({ ...form, [nom]: e.target.value })}
++        inputMode="numeric"
++        placeholder={String(
++          regle ? regle[nom as keyof typeof regle] as number : "—",
++        )}
++        className="mt-1 w-full rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
++      />
++      <span className="mt-1 block font-normal text-texte-doux">{aide}</span>
++    </label>
++  );
++
++  return (
++    <section className="mt-4 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
++      <div className="flex flex-wrap items-center justify-between gap-2">
++        <div>
++          <h2 className="text-base font-extrabold text-marine-900">
++            Gamification — points de fidélité et badges
++          </h2>
++          <p className="mt-1 text-xs text-texte-doux">
++            Feuille de route 3.7 : cashback en points au reversement confirmé,
++            paliers de fidélité, parrainage « code ami » et badges vendeurs.
++          </p>
++        </div>
++        <span
++          className={
++            "rounded-full border px-3 py-1 text-xs font-bold " +
++            (regle?.is_active
++              ? "bg-sarcelle-50 text-sarcelle-700 border-sarcelle-100"
++              : "bg-red-50 text-red-700 border-red-100")
++          }
++        >
++          {regle ? (regle.is_active ? "Programme actif" : "Programme en pause") : "…"}
++        </span>
++      </div>
++
++      {erreur ? <BanniereErreur message={erreur} /> : null}
++      {succes ? (
++        <p className="mt-3 rounded-xl border border-sarcelle-100 bg-sarcelle-50 px-4 py-2 text-sm font-semibold text-sarcelle-700">
++          {succes}
++        </p>
++      ) : null}
++
++      {regle ? (
++        <details className="mt-4 rounded-2xl border border-bordure px-4 py-3">
++          <summary className="cursor-pointer text-xs font-extrabold text-marine-700">
++            Régler le programme (actuel : {regle.points_par_1000_fcfa} pts / 1 000 FCFA,
++            1 pt ≈ {regle.valeur_point_fcfa} FCFA)
++          </summary>
++          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
++            {champ("points_par_1000_fcfa", "Points / 1 000 FCFA", "Cashback d'achat sur les lignes produits")}
++            {champ("valeur_point_fcfa", "Valeur d'un point (FCFA)", "Affichage acheteur — prépare l'échange en remise")}
++            {champ("points_parrainage_parrain", "Points parrain", "Première commande terminée du filleul")}
++            {champ("points_parrainage_filleul", "Points filleul", "Bonus de bienvenue du filleul")}
++            {champ("seuil_reponse_minutes", "Seuil « Réponse rapide » (min)", "Délai moyen chat sur 30 jours")}
++            {champ("nb_achats_mois_regulier", "Client régulier : achats / mois", "0 = bonus mensuel désactivé")}
++            {champ("points_regulier_mois", "Bonus client régulier (pts)", "Versé au N-ième achat du mois")}
++            <label className="flex items-center gap-2 self-end text-xs font-extrabold text-marine-700">
++              <input
++                type="checkbox"
++                checked={regle.is_active}
++                onChange={(e) =>
++                  majQ.mutate(
++                    { is_active: e.target.checked },
++                    {
++                      onSuccess: () => setSucces(
++                        e.target.checked ? "Programme activé." : "Programme en pause.",
++                      ),
++                      onError: (err) => setErreur(err.message),
++                    },
++                  )
++                }
++                className="h-4 w-4 rounded border-bordure"
++              />
++              Programme actif
++            </label>
++          </div>
++          <button
++            type="button"
++            disabled={majQ.isPending}
++            onClick={enregistrer}
++            className="mt-4 rounded-lg bg-marine-700 px-4 py-2 text-xs font-extrabold text-white shadow-md shadow-marine-900/20 transition hover:bg-marine-800 disabled:opacity-50"
++          >
++            {majQ.isPending ? "Enregistrement…" : "Enregistrer le réglage"}
++          </button>
++        </details>
++      ) : null}
++
++      {/* Paliers de fidélité */}
++      <div className="mt-5 grid gap-4 lg:grid-cols-2">
++        <div className="rounded-2xl border border-bordure px-4 py-3">
++          <p className="text-xs font-extrabold text-marine-700">
++            Paliers de fidélité (bonus au N-ième achat terminé)
++          </p>
++          {paliers.length === 0 ? (
++            <p className="mt-2 text-xs text-texte-doux">
++              Aucun palier — créez le premier (ex : 3ᵉ achat → 100 pts).
++            </p>
++          ) : (
++            <ul className="mt-2 divide-y divide-bordure">
++              {paliers.map((p) => (
++                <li key={p.id} className="flex items-center justify-between gap-2 py-2">
++                  <span className="text-xs font-extrabold text-marine-900">
++                    {p.nb_achats}ᵉ achat → {p.points_bonus} pts
++                  </span>
++                  <button
++                    type="button"
++                    disabled={basculeQ.isPending}
++                    onClick={() =>
++                      basculeQ.mutate(
++                        { id: p.id, is_active: !p.is_active },
++                        { onError: (e) => setErreur(e.message) },
++                      )
++                    }
++                    className={
++                      "rounded-full border px-3 py-1 text-[11px] font-bold " +
++                      (p.is_active
++                        ? "bg-sarcelle-50 text-sarcelle-700 border-sarcelle-100"
++                        : "bg-marine-50 text-marine-400 border-marine-100")
++                    }
++                  >
++                    {p.is_active ? "Actif — désactiver" : "Inactif — réactiver"}
++                  </button>
++                </li>
++              ))}
++            </ul>
++          )}
++          <div className="mt-3 flex flex-wrap items-center gap-2">
++            <input
++              value={palier.nb_achats}
++              onChange={(e) => setPalier({ ...palier, nb_achats: e.target.value })}
++              inputMode="numeric"
++              placeholder="Nᵉ achat"
++              className="w-24 rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
++            />
++            <input
++              value={palier.points_bonus}
++              onChange={(e) => setPalier({ ...palier, points_bonus: e.target.value })}
++              inputMode="numeric"
++              placeholder="Bonus pts"
++              className="w-28 rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
++            />
++            <button
++              type="button"
++              disabled={
++                creationQ.isPending ||
++                !palier.nb_achats.trim() ||
++                !palier.points_bonus.trim()
++              }
++              onClick={creerPalier}
++              className="rounded-lg bg-marine-700 px-4 py-2 text-xs font-extrabold text-white shadow-md shadow-marine-900/20 transition hover:bg-marine-800 disabled:opacity-50"
++            >
++              Ajouter
++            </button>
++          </div>
++        </div>
++
++        {/* Top vendeurs du mois */}
++        <div className="rounded-2xl border border-bordure px-4 py-3">
++          <p className="text-xs font-extrabold text-marine-700">
++            Top vendeur du mois — classement des livraisons confirmées
++          </p>
++          {top && top.classement.length > 0 ? (
++            <ul className="mt-2 divide-y divide-bordure">
++              {top.classement.slice(0, 5).map((ligne, index) => (
++                <li key={ligne.vendeur_id} className="flex items-center gap-3 py-2">
++                  <span
++                    className={
++                      "flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-extrabold " +
++                      (index === 0
++                        ? "bg-marine-900 text-white"
++                        : "bg-marine-50 text-marine-700")
++                    }
++                  >
++                    {index + 1}
++                  </span>
++                  <span className="text-xs font-extrabold text-marine-900">
++                    {ligne.vendeur}
++                  </span>
++                  <span className="ml-auto text-xs text-texte-doux">
++                    {ligne.ventes} vente(s)
++                  </span>
++                </li>
++              ))}
++            </ul>
++          ) : (
++            <p className="mt-2 text-xs text-texte-doux">
++              Aucune livraison confirmée le mois dernier — le badge « Top
++              vendeur du mois » ne sera pas décerné.
++            </p>
++          )}
++        </div>
++      </div>
++    </section>
++  );
++}
++
+ function CarteLitigeAdmin({ litige }: { litige: LitigeListe }) {
+   const classes =
+     CLASSES_LITIGE[litige.statut] ??
+diff --git a/frontend/src/app/boutiques/[slug]/page.tsx b/frontend/src/app/boutiques/[slug]/page.tsx
+index 86a74bc..b85ad2c 100644
+--- a/frontend/src/app/boutiques/[slug]/page.tsx
++++ b/frontend/src/app/boutiques/[slug]/page.tsx
+@@ -11,6 +11,7 @@ import { LIBELLES_STATUT_BOUTIQUE } from "@/components/public/CarteBoutique";
+ import { urlMedia } from "@/lib/api";
+ import { formatDateFR } from "@/lib/format";
+ import { useBoutiquePublique, useProduitsBoutique } from "@/hooks/useBoutiques";
++import { useBadgesBoutique } from "@/hooks/useGamification";
+ import type { BoutiquePublique } from "@/types";
+ import BoutonAbonnement from "@/components/produits/BoutonAbonnement";
+ import BoutonSignaler from "@/components/signalements/BoutonSignaler";
+@@ -264,6 +265,9 @@ function ContenuProfil() {
+               />
+             ))}
+           </div>
++          {/* Gamification (3.7) — badges mérités du vendeur (calculés
++          côté backend, vitrine : seuls les gains sont exposés). */}
++          <RangreeBadges slug={boutique.slug} />
+            {/*  suivre la boutique : alerte à chaque nouveauté publiée */}
+           <div className="mt-5 flex flex-wrap items-center gap-3">
+             <BoutonAbonnement boutiqueId={boutique.id} />
+@@ -318,3 +322,38 @@ function ContenuProfil() {
+     </main>
+   );
+ }
++
++/** Gamification (3.7) : la rangée des badges mérités du vendeur —
++ * « ventes » (bronze/argent/or), « Réponse rapide », « Top vendeur du
++ * mois ». Rien n'est affiché tant que rien n'est mérité. */
++function RangreeBadges({ slug }: { slug: string }) {
++  const badgesQ = useBadgesBoutique(slug);
++  const donnees = badgesQ.data;
++  if (!donnees || donnees.badges.length === 0) return null;
++  return (
++    <div className="mt-3 flex flex-wrap gap-2">
++      {donnees.badges.map((badge) => (
++        <span
++          key={badge.code}
++          title={"Badge mérité : " + badge.nom}
++          className="flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800"
++        >
++          <svg
++            viewBox="0 0 24 24"
++            fill="none"
++            stroke="currentColor"
++            strokeWidth={1.8}
++            strokeLinecap="round"
++            strokeLinejoin="round"
++            className="h-3.5 w-3.5"
++            aria-hidden="true"
++          >
++            <path d="M12 3l2.7 5.7 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3 1.2-6.2L3 9.5l6.3-.8L12 3z" />
++          </svg>
++          {badge.nom}
++          {badge.niveau ? " (" + badge.niveau + ")" : ""}
++        </span>
++      ))}
++    </div>
++  );
++}
+diff --git a/frontend/src/app/points/page.tsx b/frontend/src/app/points/page.tsx
+new file mode 100644
+index 0000000..74c721e
+--- /dev/null
++++ b/frontend/src/app/points/page.tsx
+@@ -0,0 +1,291 @@
++"use client";
++
++// Gamification (feuille de route 3.7) — « Mes points » de l'acheteur :
++// solde du ledger (RG-01 : relu côté backend), valeur indicative du
++// cashback en points, code ami de parrainage et historique des
++// mouvements. Les points sont gagnés au SEUL reversement confirmé de
++// chaque commande (G-1) — la page n'écrit jamais le solde elle-même.
++
++import { useState } from "react";
++import Link from "next/link";
++import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
++import { useLierParrainage, useMesPoints, useMonParrainage } from "@/hooks/useGamification";
++import { useProfil } from "@/hooks/useAuth";
++import { formatDateFR, formatFCFA } from "@/lib/format";
++
++// Pills par type de mouvement (mêmes palettes que les statuts commande).
++const CLASSES_TYPE: Record<string, string> = {
++  achat: "bg-sarcelle-50 text-sarcelle-700 border-sarcelle-100",
++  palier: "bg-marine-900 text-white border-marine-900",
++  regulier_mois: "bg-sarcelle-50 text-sarcelle-700 border-sarcelle-100",
++  parrainage_filleul: "bg-marine-50 text-marine-700 border-marine-100",
++  parrainage_parrain: "bg-marine-50 text-marine-700 border-marine-100",
++};
++
++export default function PagePoints() {
++  const profilQ = useProfil();
++  const pointsQ = useMesPoints();
++  const parrainageQ = useMonParrainage();
++
++  if (profilQ.isPending || pointsQ.isPending || parrainageQ.isPending) {
++    return (
++      <div className="mx-auto w-full max-w-4xl px-4 py-10" aria-hidden="true">
++        <div className="h-64 animate-pulse rounded-3xl bg-marine-50" />
++      </div>
++    );
++  }
++
++  if (profilQ.data === null) {
++    return (
++      <div className="mx-auto w-full max-w-2xl px-4 py-16 text-center sm:px-6">
++        <p className="text-xs font-extrabold uppercase tracking-widest text-sarcelle-600">
++          Points de fidélité
++        </p>
++        <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-marine-900 sm:text-3xl">
++          Connectez-vous pour voir vos points
++        </h1>
++        <p className="mt-3 text-sm text-texte-doux">
++          Chaque commande terminée rapporte des points de fidélité — un
++          cashback en points, des bonus par paliers et un parrainage avec
++          code ami.
++        </p>
++        <Link
++          href="/connexion"
++          className="mt-6 inline-block rounded-xl bg-sarcelle-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-sarcelle-600/25 transition hover:bg-sarcelle-700"
++        >
++          Se connecter
++        </Link>
++      </div>
++    );
++  }
++
++  const points = pointsQ.data;
++  const parrainage = parrainageQ.data;
++
++  return (
++    <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
++      <p className="text-xs font-extrabold uppercase tracking-widest text-sarcelle-600">
++        Espace acheteur
++      </p>
++      <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-marine-900 sm:text-3xl">
++        Mes points de fidélité
++      </h1>
++      <p className="mt-1 text-sm text-texte-doux">
++        Chaque commande terminée rapporte des points sur les lignes produits
++        — les frais de livraison ne comptent pas (comme la commission).
++      </p>
++
++      {!points?.programme_actif ? (
++        <div className="mt-6">
++          <BanniereErreur message="Le programme de fidélité est momentanément en pause — vos points restent acquis, aucun nouveau point n'est attribué pour le moment." />
++        </div>
++      ) : null}
++
++      {/* Solde */}
++      <section className="mt-6 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
++        <div className="flex flex-wrap items-end justify-between gap-4">
++          <div>
++            <p className="text-xs font-extrabold uppercase tracking-widest text-marine-400">
++              Solde
++            </p>
++            <p className="mt-1 text-4xl font-extrabold tracking-tight text-marine-900">
++              {points?.solde ?? 0}
++              <span className="ml-2 text-base font-bold text-marine-400">pts</span>
++            </p>
++            <p className="mt-1 text-sm text-texte-doux">
++              Valeur indicative :{" "}
++              {formatFCFA((points?.solde ?? 0) * (points?.valeur_point_fcfa ?? 0))}
++            </p>
++          </div>
++          <div className="rounded-2xl border border-bordure bg-marine-50/40 px-4 py-3 text-xs text-marine-700">
++            <p className="font-extrabold text-marine-900">Comment gagner ?</p>
++            <p className="mt-1">
++              {points?.points_par_1000_fcfa ?? 10} pts par tranche de
++              1&nbsp;000 FCFA de produits achetés
++            </p>
++            <p className="mt-1">
++              {parrainage?.points_parrainage_filleul ?? 0} pts de bienvenue
++              avec un code ami ·{" "}
++              {parrainage?.points_parrainage_parrain ?? 0} pts par filleul
++            </p>
++          </div>
++        </div>
++      </section>
++
++      {/* Parrainage */}
++      <CarteParrainage />
++
++      {/* Historique */}
++      <section className="mt-6 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
++        <div className="flex flex-wrap items-center justify-between gap-2">
++          <h2 className="text-lg font-extrabold text-marine-900">
++            Historique des mouvements
++          </h2>
++          <span className="rounded-full bg-marine-50 px-3 py-1 text-xs font-bold text-marine-700">
++            {points?.mouvements.length ?? 0} mouvement(s)
++          </span>
++        </div>
++        {points && points.mouvements.length > 0 ? (
++          <ul className="mt-4 divide-y divide-bordure">
++            {points.mouvements.map((mouvement) => (
++              <li key={mouvement.id} className="flex flex-wrap items-center gap-3 py-3">
++                <span
++                  className={
++                    "rounded-full border px-3 py-1 text-xs font-bold " +
++                    (CLASSES_TYPE[mouvement.type] ??
++                      "bg-marine-50 text-marine-700 border-marine-100")
++                  }
++                >
++                  {mouvement.type_affiche}
++                </span>
++                <span className="text-sm font-extrabold text-sarcelle-600">
++                  +{mouvement.points} pts
++                </span>
++                <span className="text-xs text-texte-doux">
++                  {mouvement.note || "—"} · {formatDateFR(mouvement.created_at)}
++                </span>
++              </li>
++            ))}
++          </ul>
++        ) : (
++          <p className="mt-4 text-sm text-texte-doux">
++            Aucun point pour le moment — vos premiers points arrivent dès la
++            première commande terminée (livraison confirmée puis fenêtre
++            d&apos;inspection passée).
++          </p>
++        )}
++      </section>
++    </div>
++  );
++}
++
++/** Parrainage : mon code ami (copiable) + saisie du code d'un ami. */
++function CarteParrainage() {
++  const parrainageQ = useMonParrainage();
++  const liaisonQ = useLierParrainage();
++  const [code, setCode] = useState("");
++  const [copie, setCopie] = useState(false);
++  const [erreur, setErreur] = useState<string | null>(null);
++  const [succes, setSucces] = useState<string | null>(null);
++
++  const parrainage = parrainageQ.data;
++  if (!parrainage) return null;
++
++  const copier = async () => {
++    try {
++      await navigator.clipboard.writeText(parrainage.code_ami);
++      setCopie(true);
++      window.setTimeout(() => setCopie(false), 2000);
++    } catch {
++      setErreur("Copie impossible — recopiez le code à la main.");
++    }
++  };
++
++  const lier = () => {
++    setErreur(null);
++    setSucces(null);
++    liaisonQ.mutate(code.trim(), {
++      onSuccess: (resultat) => {
++        setSucces(
++          "Code ami activé — parrain : " +
++            resultat.parrain +
++            ". Votre première commande terminée débloquera vos points.",
++        );
++        setCode("");
++      },
++      onError: (e) => setErreur(e.message),
++    });
++  };
++
++  const aDejaParrain = parrainage.parrain !== null;
++
++  return (
++    <section className="mt-6 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
++      <h2 className="text-lg font-extrabold text-marine-900">
++        Parrainage — code ami
++      </h2>
++      <p className="mt-1 text-sm text-texte-doux">
++        Partagez votre code : quand votre filleul termine sa première
++        commande, vous gagnez {parrainage.points_parrainage_parrain} pts et
++        il en gagne {parrainage.points_parrainage_filleul}.
++      </p>
++
++      <div className="mt-4 flex flex-wrap items-center gap-3">
++        <code className="rounded-xl border border-bordure bg-marine-50/40 px-4 py-2 text-base font-extrabold tracking-widest text-marine-900">
++          {parrainage.code_ami}
++        </code>
++        <button
++          type="button"
++          onClick={copier}
++          className="rounded-lg border border-bordure bg-white px-4 py-2 text-xs font-extrabold text-marine-700 hover:bg-marine-50"
++        >
++          {copie ? "Copié !" : "Copier mon code"}
++        </button>
++      </div>
++
++      {aDejaParrain ? (
++        <p className="mt-4 rounded-2xl border border-bordure bg-marine-50/40 px-4 py-3 text-sm text-marine-700">
++          Votre parrain : <span className="font-extrabold">{parrainage.parrain}</span>
++          {parrainage.statut_parrainage === "recompense"
++            ? " — parrainage récompensé, bien joué !"
++            : " — votre première commande terminée débloquera les points."}
++        </p>
++      ) : (
++        <div className="mt-4">
++          {erreur ? <BanniereErreur message={erreur} /> : null}
++          {succes ? <BanniereSucces message={succes} /> : null}
++          <div className="mt-3 flex flex-wrap items-center gap-2">
++            <label htmlFor="code-ami" className="text-xs font-extrabold text-marine-700">
++              Vous avez un code ami ?
++            </label>
++            <input
++              id="code-ami"
++              value={code}
++              onChange={(e) => setCode(e.target.value.toUpperCase())}
++              placeholder="HOOL-XXXXXX"
++              className="rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
++            />
++            <button
++              type="button"
++              disabled={liaisonQ.isPending || code.trim().length === 0}
++              onClick={lier}
++              className="rounded-lg bg-marine-700 px-4 py-2 text-xs font-extrabold text-white shadow-md shadow-marine-900/20 transition hover:bg-marine-800 disabled:opacity-50"
++            >
++              {liaisonQ.isPending ? "Activation…" : "Activer le code"}
++            </button>
++          </div>
++        </div>
++      )}
++
++      {parrainage.filleuls.length > 0 ? (
++        <ul className="mt-4 divide-y divide-bordure">
++          {parrainage.filleuls.map((filleul) => (
++            <li key={filleul.filleul} className="flex flex-wrap items-center gap-3 py-3">
++              <span className="text-sm font-extrabold text-marine-900">
++                {filleul.filleul}
++              </span>
++              <span
++                className={
++                  "rounded-full border px-3 py-1 text-xs font-bold " +
++                  (filleul.statut === "recompense"
++                    ? "bg-marine-900 text-white border-marine-900"
++                    : "bg-marine-50 text-marine-700 border-marine-100")
++                }
++              >
++                {filleul.statut === "recompense" ? "Récompensé" : "En attente du 1er achat"}
++              </span>
++              {filleul.statut === "recompense" ? (
++                <span className="text-xs font-extrabold text-sarcelle-600">
++                  +{filleul.points_parrain} pts
++                </span>
++              ) : null}
++              <span className="text-xs text-texte-doux">
++                {formatDateFR(filleul.created_at)}
++              </span>
++            </li>
++          ))}
++        </ul>
++      ) : null}
++    </section>
++  );
++}
+diff --git a/frontend/src/app/vendeur/page.tsx b/frontend/src/app/vendeur/page.tsx
+index f9e1aa8..5c3739c 100644
+--- a/frontend/src/app/vendeur/page.tsx
++++ b/frontend/src/app/vendeur/page.tsx
+@@ -15,6 +15,7 @@ import ListeMesProduits from "@/components/vendeur/ListeMesProduits";
+ import Modale from "@/components/ui/Modale";
+ import { BanniereErreur } from "@/components/auth/Champ";
+ import PanneauVerification from "@/components/vendeur/PanneauVerification";
++import PanneauBadges from "@/components/vendeur/PanneauBadges";
+ 
+ const POINTS_CONFIANCE = [
+   {
+@@ -134,6 +135,10 @@ export default function PageVendeur() {
+           {/* Lot 35 — vérification du vendeur : numéro + identité + boutique */}
+           <PanneauVerification />
+ 
++          {/* Gamification (3.7) — badges du vendeur : ventes évolutives,
++          « Réponse rapide » et « Top vendeur du mois », progression en clair. */}
++          <PanneauBadges />
++
+           {/* Lot 21 — tableau de bord (CDC §7) : commandes, chiffre
+           d'affaires, produits actifs, taux d'annulation, litiges,
+           évaluations et suivi des paiements. Les montants sont
+diff --git a/frontend/src/components/layout/EnTete.tsx b/frontend/src/components/layout/EnTete.tsx
+index fe1d300..b221f28 100644
+--- a/frontend/src/components/layout/EnTete.tsx
++++ b/frontend/src/components/layout/EnTete.tsx
+@@ -84,6 +84,8 @@ export default function EnTete() {
+   ];
+   if (estConnecte) {
+     liens.push({ href: "/commandes", libelle: "Mes commandes" });
++    // Gamification (3.7) : points de fidélité + parrainage.
++    liens.push({ href: "/points", libelle: "Mes points" });
+   }
+   if (utilisateur?.role === "vendeur") {
+     liens.push({ href: "/vendeur", libelle: "Espace vendeur" });
+@@ -420,6 +422,15 @@ export default function EnTete() {
+                   Mes favoris
+                 </Link>
+               ) : null}
++              {estConnecte ? (
++                <Link
++                  href="/points"
++                  onClick={() => setMenuOuvert(false)}
++                  className={CLASSES_LIEN(chemin === "/points")}
++                >
++                  Mes points
++                </Link>
++              ) : null}
+               {estConnecte ? (
+                 <Link
+                   href="/barga"
+diff --git a/frontend/src/components/vendeur/PanneauBadges.tsx b/frontend/src/components/vendeur/PanneauBadges.tsx
+new file mode 100644
+index 0000000..bf30091
+--- /dev/null
++++ b/frontend/src/components/vendeur/PanneauBadges.tsx
+@@ -0,0 +1,150 @@
++"use client";
++
++// Gamification (feuille de route 3.7) — badges du vendeur connecté :
++// « ventes réalisées » avec paliers évolutifs (bronze 10 / argent 50 /
++// or 100 livraisons confirmées OTP), « Réponse rapide » (délai moyen du
++// chat sur 30 jours) et « Top vendeur du mois » (classement du mois
++// civil précédent). Les badges sont CALCULÉS côté backend (G-5) : ce
++// panneau ne fait qu'afficher la progression renvoyée par l'API, avec
++// la mise en valeur des trois niveaux de vérification (CDC §14).
++
++import { useMesBadgesVendeur } from "@/hooks/useGamification";
++import { BanniereErreur } from "@/components/auth/Champ";
++
++// Badge « ventes » : couleur par niveau atteint (comme les statuts).
++const CLASSES_NIVEAU: Record<string, string> = {
++  bronze: "bg-amber-50 text-amber-800 border-amber-200",
++  argent: "bg-marine-50 text-marine-700 border-marine-100",
++  or: "bg-marine-900 text-white border-marine-900",
++  aucun: "bg-marine-50 text-marine-400 border-marine-100",
++};
++
++const LIBELLES_NIVEAU: Record<string, string> = {
++  bronze: "Bronze — 10 ventes",
++  argent: "Argent — 50 ventes",
++  or: "Or — 100 ventes",
++  aucun: "Aucune vente confirmée",
++};
++
++const LIBELLES_VERIFICATION = [
++  "Téléphone vérifié",
++  "Identité vérifiée",
++  "Boutique contrôlée",
++];
++
++export default function PanneauBadges() {
++  const badgesQ = useMesBadgesVendeur();
++
++  return (
++    <section className="rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5 sm:p-8">
++      <div className="flex flex-wrap items-center justify-between gap-2">
++        <div>
++          <h2 className="text-base font-extrabold text-marine-900">
++            Badges de votre boutique
++          </h2>
++          <p className="mt-1 text-xs text-texte-doux">
++            Gagnés automatiquement selon vos ventes et votre réactivité — ils
++            sont visibles sur votre vitrine publique.
++          </p>
++        </div>
++        {badgesQ.data ? (
++          <span className="rounded-full bg-marine-50 px-3 py-1 text-xs font-bold text-marine-700">
++            Niveau de vérification : {badgesQ.data.niveau_verification}/3
++          </span>
++        ) : null}
++      </div>
++
++      {badgesQ.data ? (
++        <div className="mt-3 flex flex-wrap gap-2">
++          {LIBELLES_VERIFICATION.map((libelle, index) => (
++            <span
++              key={libelle}
++              title={libelle}
++              className={
++                "rounded-full border px-2.5 py-1 text-[11px] font-bold " +
++                (badgesQ.data!.niveau_verification >= index + 1
++                  ? "bg-sarcelle-50 text-sarcelle-700 border-sarcelle-100"
++                  : "bg-marine-50 text-texte-doux border-bordure")
++              }
++            >
++              {badgesQ.data!.niveau_verification >= index + 1 ? "✓" : "○"}{" "}
++              {libelle}
++            </span>
++          ))}
++        </div>
++      ) : null}
++
++      {badgesQ.isError ? (
++        <div className="mt-4">
++          <BanniereErreur message="Impossible de charger vos badges (backend allumé ?)." />
++        </div>
++      ) : null}
++
++      {badgesQ.isPending ? (
++        <div className="mt-4 grid gap-3 sm:grid-cols-3" aria-hidden="true">
++          <div className="h-28 animate-pulse rounded-2xl bg-marine-50" />
++          <div className="h-28 animate-pulse rounded-2xl bg-marine-50" />
++          <div className="h-28 animate-pulse rounded-2xl bg-marine-50" />
++        </div>
++      ) : null}
++
++      {badgesQ.data ? (
++        <div className="mt-4 grid gap-3 sm:grid-cols-3">
++          {badgesQ.data.badges.map((badge) => (
++            <article
++              key={badge.code}
++              className={
++                "rounded-2xl border p-4 " +
++                (badge.obtenu
++                  ? "border-sarcelle-100 bg-sarcelle-50/40"
++                  : "border-bordure")
++              }
++            >
++              <div className="flex items-center justify-between gap-2">
++                <h3 className="text-sm font-extrabold text-marine-900">
++                  {badge.nom}
++                </h3>
++                {badge.code === "ventes" && badge.niveau ? (
++                  <span
++                    className={
++                      "rounded-full border px-2.5 py-1 text-[11px] font-bold " +
++                      (CLASSES_NIVEAU[badge.niveau] ?? CLASSES_NIVEAU.aucun)
++                    }
++                  >
++                    {LIBELLES_NIVEAU[badge.niveau] ?? badge.niveau}
++                  </span>
++                ) : badge.obtenu ? (
++                  <span className="rounded-full border border-sarcelle-100 bg-sarcelle-50 px-2.5 py-1 text-[11px] font-bold text-sarcelle-700">
++                    Obtenu
++                  </span>
++                ) : (
++                  <span className="rounded-full border border-bordure bg-marine-50 px-2.5 py-1 text-[11px] font-bold text-marine-400">
++                    En cours
++                  </span>
++                )}
++              </div>
++              <p className="mt-2 text-xs text-texte-doux">{badge.description}</p>
++              <p className="mt-2 text-xs font-extrabold text-marine-700">
++                {badge.code === "ventes"
++                  ? badge.progression.prochain_palier != null
++                    ? `${badge.progression.ventes ?? 0} vente(s) confirmée(s) — prochain palier : ${badge.progression.prochain_palier}`
++                    : `${badge.progression.ventes ?? 0} vente(s) confirmée(s) — tous les paliers atteints !`
++                  : null}
++                {badge.code === "reponse_rapide"
++                  ? badge.progression.delai_moyen_minutes != null
++                    ? `Délai moyen : ${badge.progression.delai_moyen_minutes} min sur ${badge.progression.nb_reponses} réponse(s)`
++                    : "Pas encore de messages mesurés sur 30 jours"
++                  : null}
++                {badge.code === "top_mois"
++                  ? badge.progression.rang
++                    ? `Rang ${badge.progression.rang} le mois ${badge.progression.mois} (${badge.progression.ventes_mois} vente(s))`
++                    : `Pas classé le mois ${badge.progression.mois}`
++                  : null}
++              </p>
++            </article>
++          ))}
++        </div>
++      ) : null}
++    </section>
++  );
++}
+diff --git a/frontend/src/hooks/useAdmin.ts b/frontend/src/hooks/useAdmin.ts
+index 0d3ea82..77a3eb8 100644
+--- a/frontend/src/hooks/useAdmin.ts
++++ b/frontend/src/hooks/useAdmin.ts
+@@ -12,17 +12,24 @@
+ 
+ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+ import {
++  basculerPalierFidelite,
+   basculerRegleCommission,
++  creerPalierFidelite,
+   creerRegleCommission,
+   examenLitige,
+   fileSignalements,
+   litigesAdmin,
++  majRegleGamification,
++  paliersFidelite,
++  regleGamification,
+   reglesCommission,
+   revenusPlateforme,
++  topVendeursMois,
+   trancherLitige,
+   trancherSignalement,
+   vueEnsembleAdmin,
+   type Litige,
++  type RegleGamification,
+   type NouvelleRegleCommission,
+ } from "@/lib/api";
+ import {
+@@ -192,3 +199,77 @@ export function useBasculerRegleCommission() {
+     },
+   });
+ }
++
++// --- Gamification (feuille de route 3.7, RG-10) ----------------------------
++
++export const CLE_REGLE_GAMIFICATION = ["admin", "gamification", "regle"] as const;
++export const CLE_PALIERS_FIDELITE = ["admin", "gamification", "paliers"] as const;
++export const CLE_TOP_VENDEURS = ["admin", "gamification", "top-vendeurs"] as const;
++
++/** ADMIN : le réglage global du programme de fidélité (créé avec ses
++ * défauts au premier accès — aucun seed requis). */
++export function useRegleGamification(active = true) {
++  return useQuery({
++    queryKey: CLE_REGLE_GAMIFICATION,
++    queryFn: regleGamification,
++    enabled: active,
++    retry: false,
++  });
++}
++
++/** ADMIN : tous les paliers de fidélité (dont désactivés). */
++export function usePaliersFidelite(active = true) {
++  return useQuery({
++    queryKey: CLE_PALIERS_FIDELITE,
++    queryFn: paliersFidelite,
++    enabled: active,
++    retry: false,
++  });
++}
++
++/** ADMIN : classement « Top vendeur du mois » (mois civil précédent). */
++export function useTopVendeursMois(active = true) {
++  return useQuery({
++    queryKey: CLE_TOP_VENDEURS,
++    queryFn: topVendeursMois,
++    enabled: active,
++    staleTime: 10 * 60_000,
++    retry: false,
++  });
++}
++
++/** ADMIN : met à jour le réglage global (taux, parrainage, badges). */
++export function useMajRegleGamification() {
++  const client = useQueryClient();
++  return useMutation({
++    mutationFn: (donnees: Partial<RegleGamification>) =>
++      majRegleGamification(donnees),
++    onSuccess: () => {
++      void client.invalidateQueries({ queryKey: CLE_REGLE_GAMIFICATION });
++    },
++  });
++}
++
++/** ADMIN : crée un palier de fidélité (N-ième achat → bonus points). */
++export function useCreerPalierFidelite() {
++  const client = useQueryClient();
++  return useMutation({
++    mutationFn: (donnees: { nb_achats: number; points_bonus: number }) =>
++      creerPalierFidelite(donnees),
++    onSuccess: () => {
++      void client.invalidateQueries({ queryKey: CLE_PALIERS_FIDELITE });
++    },
++  });
++}
++
++/** ADMIN : active / désactive un palier (les bonus gagnés restent, RG-03). */
++export function useBasculerPalierFidelite() {
++  const client = useQueryClient();
++  return useMutation({
++    mutationFn: ({ id, is_active }: { id: number; is_active: boolean }) =>
++      basculerPalierFidelite(id, is_active),
++    onSuccess: () => {
++      void client.invalidateQueries({ queryKey: CLE_PALIERS_FIDELITE });
++    },
++  });
++}
+diff --git a/frontend/src/hooks/useGamification.ts b/frontend/src/hooks/useGamification.ts
+new file mode 100644
+index 0000000..c2c7a2a
+--- /dev/null
++++ b/frontend/src/hooks/useGamification.ts
+@@ -0,0 +1,78 @@
++"use client";
++
++// Gamification (feuille de route 3.7) : points de fidélité, parrainage
++// « code ami » et badges vendeurs — état serveur via TanStack Query.
++// Les points de l'acheteur et les badges du vendeur ne changent qu'au
++// reversement confirmé (backend = autorité, RG-06) : un staleTime
++// modéré suffit, aucune file de travail vivante ici.
++
++import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
++import {
++  badgesBoutique,
++  lierParrainage,
++  mesBadgesVendeur,
++  mesPoints,
++  monParrainage,
++  type VueBadgesVendeur,
++} from "@/lib/api";
++
++export const CLE_POINTS = ["points"] as const;
++export const CLE_PARRAINAGE = ["parrainage"] as const;
++export const CLE_BADGES_VENDEUR = ["badges-vendeur"] as const;
++/** Clé paramétrée par le slug de boutique (vitrine publique). */
++export const CLE_BADGES_BOUTIQUE = (slug: string) =>
++  ["badges-boutique", slug] as const;
++
++/** ACHETEUR : solde, valeur et historique des points de fidélité. */
++export function useMesPoints() {
++  return useQuery({
++    queryKey: CLE_POINTS,
++    queryFn: mesPoints,
++    staleTime: 2 * 60_000,
++    retry: false,
++  });
++}
++
++/** ACHETEUR : mon code ami, mon parrain et mes filleuls. */
++export function useMonParrainage() {
++  return useQuery({
++    queryKey: CLE_PARRAINAGE,
++    queryFn: monParrainage,
++    staleTime: 2 * 60_000,
++    retry: false,
++  });
++}
++
++/** ACHETEUR : saisie d'un code ami (une seule fois par compte). */
++export function useLierParrainage() {
++  const client = useQueryClient();
++  return useMutation({
++    mutationFn: (code_ami: string) => lierParrainage(code_ami),
++    onSuccess: () => {
++      void client.invalidateQueries({ queryKey: CLE_PARRAINAGE });
++      void client.invalidateQueries({ queryKey: CLE_POINTS });
++    },
++  });
++}
++
++/** VENDEUR : badges du vendeur connecté, progression complète. */
++export function useMesBadgesVendeur(active = true) {
++  return useQuery<VueBadgesVendeur>({
++    queryKey: CLE_BADGES_VENDEUR,
++    queryFn: mesBadgesVendeur,
++    enabled: active,
++    staleTime: 5 * 60_000,
++    retry: false,
++  });
++}
++
++/** PUBLIC : badges mérités d'une boutique (vitrine). */
++export function useBadgesBoutique(slug: string | undefined) {
++  return useQuery({
++    queryKey: CLE_BADGES_BOUTIQUE(slug ?? ""),
++    queryFn: () => badgesBoutique(slug ?? ""),
++    enabled: Boolean(slug),
++    staleTime: 5 * 60_000,
++    retry: false,
++  });
++}
+diff --git a/frontend/src/lib/api.ts b/frontend/src/lib/api.ts
+index 53cfcfb..12c3964 100644
+--- a/frontend/src/lib/api.ts
++++ b/frontend/src/lib/api.ts
+@@ -16,6 +16,13 @@ import type {
+   Conversation,
+   EligibiliteAvis,
+   FavoriItem,
++  PalierFidelite,
++  RegleGamification,
++  TopVendeursMois,
++  VueBadgesBoutique,
++  VueBadgesVendeur,
++  VueParrainage,
++  VuePoints,
+   Litige,
+   LitigeListe,
+   Livraison,
+@@ -61,6 +68,15 @@ export type {
+   Conversation,
+   EligibiliteAvis,
+   FavoriItem,
++  BadgeVendeur,
++  MouvementPoints,
++  PalierFidelite,
++  RegleGamification,
++  TopVendeursMois,
++  VueBadgesBoutique,
++  VueBadgesVendeur,
++  VueParrainage,
++  VuePoints,
+   Litige,
+   LitigeListe,
+   Livraison,
+@@ -865,6 +881,100 @@ export async function revenusPlateforme(): Promise<RevenusPlateforme> {
+   return apiJson<RevenusPlateforme>("/admin/commissions/revenus/");
+ }
+ 
++// --- Gamification (feuille de route 3.7) -------------------------------------
++
++/** ADMIN : le réglage global du programme de fidélité (défauts auto). */
++export async function regleGamification(): Promise<RegleGamification> {
++  return apiJson<RegleGamification>("/admin/gamification/regle/");
++}
++
++/** ADMIN : met à jour le réglage global (champs fournis seulement). */
++export async function majRegleGamification(
++  donnees: Partial<RegleGamification>,
++): Promise<RegleGamification> {
++  return apiJson<RegleGamification>("/admin/gamification/regle/", {
++    method: "POST",
++    body: JSON.stringify(donnees),
++  });
++}
++
++/** ADMIN : tous les paliers de fidélité (dont désactivés). */
++export async function paliersFidelite(): Promise<PalierFidelite[]> {
++  return apiJson<PalierFidelite[]>("/admin/gamification/paliers/");
++}
++
++/** ADMIN : crée un palier — le N-ième achat terminé débloque un bonus. */
++export async function creerPalierFidelite(donnees: {
++  nb_achats: number;
++  points_bonus: number;
++}): Promise<PalierFidelite> {
++  return apiJson<PalierFidelite>("/admin/gamification/paliers/", {
++    method: "POST",
++    body: JSON.stringify(donnees),
++  });
++}
++
++/** ADMIN : active ou désactive un palier (idempotent) — les bonus déjà
++ * gagnés restent dans le ledger (RG-03). */
++export async function basculerPalierFidelite(
++  id: number,
++  is_active: boolean,
++): Promise<{ id: number; is_active: boolean }> {
++  return apiJson<{ id: number; is_active: boolean }>(
++    "/admin/gamification/paliers/" + id + "/etat/",
++    { method: "POST", body: JSON.stringify({ is_active }) },
++  );
++}
++
++/** ADMIN : classement « Top vendeur du mois » (mois civil précédent). */
++export async function topVendeursMois(): Promise<TopVendeursMois> {
++  return apiJson<TopVendeursMois>("/admin/gamification/top-vendeurs/");
++}
++
++/** ACHETEUR : solde, valeur et historique des points de fidélité. */
++export async function mesPoints(): Promise<VuePoints> {
++  return apiJson<VuePoints>("/gamification/points/");
++}
++
++/** ACHETEUR : mon code ami, mon parrain et mes filleuls. */
++export async function monParrainage(): Promise<VueParrainage> {
++  return apiJson<VueParrainage>("/gamification/parrainage/");
++}
++
++/** ACHETEUR : lie son compte au code ami d'un ami (une seule fois). */
++export async function lierParrainage(
++  code_ami: string,
++): Promise<{ parrain: string; statut: string }> {
++  return apiJson<{ parrain: string; statut: string }>(
++    "/gamification/parrainage/lier/",
++    { method: "POST", body: JSON.stringify({ code_ami }) },
++  );
++}
++
++/** VENDEUR : badges du vendeur connecté (progression complète). */
++export async function mesBadgesVendeur(): Promise<VueBadgesVendeur> {
++  return apiJson<VueBadgesVendeur>("/gamification/badges/");
++}
++
++/** PUBLIC : badges mérités d'une boutique (vitrine, 404 → null). */
++export async function badgesBoutique(
++  slug: string,
++): Promise<VueBadgesBoutique | null> {
++  try {
++    return await apiJson<VueBadgesBoutique>(
++      "/gamification/boutiques/" + encodeURIComponent(slug) + "/badges/",
++    );
++  } catch (erreur) {
++    if (
++      erreur instanceof ErreurApi &&
++      (erreur.statut === 404 || erreur.statut === 401)
++    ) {
++      return null;
++    }
++    throw erreur;
++  }
++}
++
+ /** ADMIN : passe le litige en examen (idempotent côté backend, RG-06). */
+ export async function examenLitige(reference: string): Promise<Litige> {
+   return apiJson<Litige>(
+diff --git a/frontend/src/types/index.ts b/frontend/src/types/index.ts
+index 95cee3a..b076f20 100644
+--- a/frontend/src/types/index.ts
++++ b/frontend/src/types/index.ts
+@@ -730,3 +730,103 @@ export interface ZoneLivraison {
+   delai_indicatif: string;
+   points_retrait: PointRetraitItem[];
+ }
++
++// --- Gamification : points, paliers, parrainage, badges (feuille de route 3.7) ---
++
++/** Réglage global du programme de fidélité (console admin). */
++export interface RegleGamification {
++  id: number;
++  is_active: boolean;
++  points_par_1000_fcfa: number;
++  valeur_point_fcfa: number;
++  points_parrainage_parrain: number;
++  points_parrainage_filleul: number;
++  seuil_reponse_minutes: number;
++  nb_achats_mois_regulier: number;
++  points_regulier_mois: number;
++  updated_at: string;
++}
++
++/** Palier de fidélité : bonus au N-ième achat terminé. */
++export interface PalierFidelite {
++  id: number;
++  nb_achats: number;
++  points_bonus: number;
++  is_active: boolean;
++}
++
++/** Une écriture du ledger de points (jamais modifiée, RG-03). */
++export interface MouvementPoints {
++  id: number;
++  type: string;
++  type_affiche: string;
++  points: number;
++  note: string;
++  commande_reference: string | null;
++  created_at: string;
++}
++
++/** Vue points de l'acheteur connecté : solde + historique. */
++export interface VuePoints {
++  programme_actif: boolean;
++  solde: number;
++  valeur_point_fcfa: number;
++  points_par_1000_fcfa: number;
++  mouvements: MouvementPoints[];
++}
++
++/** Vue parrainage : mon code ami, mon parrain, mes filleuls. */
++export interface VueParrainage {
++  code_ami: string;
++  parrain: string | null;
++  statut_parrainage: string | null;
++  points_parrainage_parrain: number;
++  points_parrainage_filleul: number;
++  filleuls: {
++    filleul: string;
++    statut: string;
++    points_parrain: number;
++    created_at: string;
++  }[];
++}
++
++/** Un badge vendeur (progression complète côté vendeur connecté). */
++export interface BadgeVendeur {
++  code: string;
++  nom: string;
++  obtenu: boolean;
++  niveau: string | null;
++  description: string;
++  progression: {
++    ventes?: number;
++    libelle?: string;
++    prochain_palier?: number | null;
++    delai_moyen_minutes?: number | null;
++    nb_reponses?: number;
++    seuil_minutes?: number;
++    mois?: string;
++    ventes_mois?: number;
++    rang?: number | null;
++  };
++}
++
++/** Réponse /gamification/badges/ : badges + niveaux de vérification (CDC §14). */
++export interface VueBadgesVendeur {
++  niveau_verification: number;
++  badges: BadgeVendeur[];
++}
++
++/** Version vitrine (page boutique publique) : badges mérités seulement. */
++export interface VueBadgesBoutique {
++  boutique: string;
++  niveau_verification: number;
++  badges: { code: string; nom: string; niveau: string | null }[];
++}
++
++/** Classement « Top vendeur du mois » (mois civil précédent, console admin). */
++export interface TopVendeursMois {
++  annee: number;
++  mois: number;
++  gagnant_id: number | null;
++  classement: { vendeur_id: number; vendeur: string; ventes: number }[];
++}

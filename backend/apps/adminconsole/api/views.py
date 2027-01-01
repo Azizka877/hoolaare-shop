@@ -508,3 +508,206 @@ class RevenusAdminView(APIView):
                 ],
             }
         )
+
+
+# --- Gamification (feuille de route 3.7) : réglage + paliers + top mois ----
+
+
+def _entier_positif(valeur):
+    """Entier >= 0 depuis le JSON client, sinon None (invalide)."""
+    if valeur in (None, ""):
+        return None
+    try:
+        resultat = int(valeur)
+    except (TypeError, ValueError):
+        return None
+    return resultat if resultat >= 0 else None
+
+
+def _regle_gamification_json(regle):
+    return {
+        "id": regle.pk,
+        "is_active": regle.is_active,
+        "points_par_1000_fcfa": regle.points_par_1000_fcfa,
+        "valeur_point_fcfa": regle.valeur_point_fcfa,
+        "points_parrainage_parrain": regle.points_parrainage_parrain,
+        "points_parrainage_filleul": regle.points_parrainage_filleul,
+        "seuil_reponse_minutes": regle.seuil_reponse_minutes,
+        "nb_achats_mois_regulier": regle.nb_achats_mois_regulier,
+        "points_regulier_mois": regle.points_regulier_mois,
+        "updated_at": regle.updated_at.isoformat(),
+    }
+
+
+class RegleGamificationAdminView(APIView):
+    """GET /api/v1/admin/gamification/regle/ — le réglage global du
+    programme de fidélité (créé paresseusement avec ses défauts).
+    POST — met à jour les champs fournis (réguliers >= 0, validations
+    model.full_clean : cohérence seuil/bonus mensuel)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from apps.gamification.services import regle_active
+
+        if not _est_admin(request.user):
+            return Response(
+                {"detail": "Réservé aux administrateurs (RG-10)."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return Response(_regle_gamification_json(regle_active()))
+
+    def post(self, request):
+        from django.core.exceptions import ValidationError
+
+        from apps.gamification.services import regle_active
+
+        if not _est_admin(request.user):
+            return Response(
+                {"detail": "Réservé aux administrateurs (RG-10)."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        regle = regle_active()
+        champs = (
+            "is_active",
+            "points_par_1000_fcfa",
+            "valeur_point_fcfa",
+            "points_parrainage_parrain",
+            "points_parrainage_filleul",
+            "seuil_reponse_minutes",
+            "nb_achats_mois_regulier",
+            "points_regulier_mois",
+        )
+        for champ in champs:
+            if champ not in request.data:
+                continue
+            if champ == "is_active":
+                regle.is_active = bool(request.data.get(champ))
+                continue
+            valeur = _entier_positif(request.data.get(champ))
+            if valeur is None:
+                return Response(
+                    {"detail": f"{champ} : entier positif attendu."}, status=400
+                )
+            setattr(regle, champ, valeur)
+        try:
+            regle.full_clean()
+        except ValidationError as erreur:
+            detail = "; ".join(
+                f"{c} : {' '.join(m)}" for c, m in erreur.message_dict.items()
+            )
+            return Response({"detail": detail}, status=400)
+        regle.save()
+        return Response(_regle_gamification_json(regle))
+
+
+class PaliersAdminView(APIView):
+    """GET /api/v1/admin/gamification/paliers/ — tous les paliers de
+    fidélité (dont désactivés). POST — crée {nb_achats, points_bonus} :
+    le N-ième achat terminé débloque le bonus (unique : un seul palier
+    par rang)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from apps.gamification.models import PalierFidelite
+
+        if not _est_admin(request.user):
+            return Response(
+                {"detail": "Réservé aux administrateurs (RG-10)."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        paliers = PalierFidelite.objects.all().order_by("nb_achats")
+        return Response(
+            [
+                {
+                    "id": p.pk,
+                    "nb_achats": p.nb_achats,
+                    "points_bonus": p.points_bonus,
+                    "is_active": p.is_active,
+                }
+                for p in paliers
+            ]
+        )
+
+    def post(self, request):
+        from django.core.exceptions import ValidationError
+
+        from apps.gamification.models import PalierFidelite
+
+        if not _est_admin(request.user):
+            return Response(
+                {"detail": "Réservé aux administrateurs (RG-10)."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        nb = _entier_positif(request.data.get("nb_achats"))
+        bonus = _entier_positif(request.data.get("points_bonus"))
+        if nb is None or nb == 0 or bonus is None or bonus == 0:
+            return Response(
+                {"detail": "nb_achats et points_bonus : entiers > 0 requis."},
+                status=400,
+            )
+        if PalierFidelite.objects.filter(nb_achats=nb).exists():
+            return Response(
+                {"detail": f"Un palier existe déjà pour le {nb}ᵉ achat."},
+                status=400,
+            )
+        palier = PalierFidelite(nb_achats=nb, points_bonus=bonus)
+        try:
+            palier.full_clean()
+        except ValidationError as erreur:
+            detail = "; ".join(
+                f"{c} : {' '.join(m)}" for c, m in erreur.message_dict.items()
+            )
+            return Response({"detail": detail}, status=400)
+        palier.save()
+        return Response(
+            {
+                "id": palier.pk,
+                "nb_achats": palier.nb_achats,
+                "points_bonus": palier.points_bonus,
+                "is_active": palier.is_active,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class PalierEtatAdminView(APIView):
+    """POST /api/v1/admin/gamification/paliers/<id>/etat/ — active ou
+    désactive un palier (body {is_active}, idempotent). Les bonus déjà
+    gagnés restent dans le ledger (RG-03)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, palier_id):
+        from apps.gamification.models import PalierFidelite
+
+        if not _est_admin(request.user):
+            return Response(
+                {"detail": "Réservé aux administrateurs (RG-10)."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        palier = PalierFidelite.objects.filter(pk=palier_id).first()
+        if palier is None:
+            return Response({"detail": "Palier inconnu."}, status=404)
+        palier.is_active = bool(request.data.get("is_active", not palier.is_active))
+        palier.save(update_fields=["is_active", "updated_at"])
+        return Response({"id": palier.pk, "is_active": palier.is_active})
+
+
+class TopVendeursAdminView(APIView):
+    """GET /api/v1/admin/gamification/top-vendeurs/ — classement du
+    MOIS CIVIL PRÉCÉDENT (livraisons confirmées OTP, journal RG-06) :
+    le détail qui porte le badge « Top vendeur du mois »."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from apps.gamification.services import top_vendeurs_mois
+
+        if not _est_admin(request.user):
+            return Response(
+                {"detail": "Réservé aux administrateurs (RG-10)."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return Response(top_vendeurs_mois())

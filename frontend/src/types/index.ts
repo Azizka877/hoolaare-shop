@@ -730,3 +730,103 @@ export interface ZoneLivraison {
   delai_indicatif: string;
   points_retrait: PointRetraitItem[];
 }
+
+// --- Gamification : points, paliers, parrainage, badges (feuille de route 3.7) ---
+
+/** Réglage global du programme de fidélité (console admin). */
+export interface RegleGamification {
+  id: number;
+  is_active: boolean;
+  points_par_1000_fcfa: number;
+  valeur_point_fcfa: number;
+  points_parrainage_parrain: number;
+  points_parrainage_filleul: number;
+  seuil_reponse_minutes: number;
+  nb_achats_mois_regulier: number;
+  points_regulier_mois: number;
+  updated_at: string;
+}
+
+/** Palier de fidélité : bonus au N-ième achat terminé. */
+export interface PalierFidelite {
+  id: number;
+  nb_achats: number;
+  points_bonus: number;
+  is_active: boolean;
+}
+
+/** Une écriture du ledger de points (jamais modifiée, RG-03). */
+export interface MouvementPoints {
+  id: number;
+  type: string;
+  type_affiche: string;
+  points: number;
+  note: string;
+  commande_reference: string | null;
+  created_at: string;
+}
+
+/** Vue points de l'acheteur connecté : solde + historique. */
+export interface VuePoints {
+  programme_actif: boolean;
+  solde: number;
+  valeur_point_fcfa: number;
+  points_par_1000_fcfa: number;
+  mouvements: MouvementPoints[];
+}
+
+/** Vue parrainage : mon code ami, mon parrain, mes filleuls. */
+export interface VueParrainage {
+  code_ami: string;
+  parrain: string | null;
+  statut_parrainage: string | null;
+  points_parrainage_parrain: number;
+  points_parrainage_filleul: number;
+  filleuls: {
+    filleul: string;
+    statut: string;
+    points_parrain: number;
+    created_at: string;
+  }[];
+}
+
+/** Un badge vendeur (progression complète côté vendeur connecté). */
+export interface BadgeVendeur {
+  code: string;
+  nom: string;
+  obtenu: boolean;
+  niveau: string | null;
+  description: string;
+  progression: {
+    ventes?: number;
+    libelle?: string;
+    prochain_palier?: number | null;
+    delai_moyen_minutes?: number | null;
+    nb_reponses?: number;
+    seuil_minutes?: number;
+    mois?: string;
+    ventes_mois?: number;
+    rang?: number | null;
+  };
+}
+
+/** Réponse /gamification/badges/ : badges + niveaux de vérification (CDC §14). */
+export interface VueBadgesVendeur {
+  niveau_verification: number;
+  badges: BadgeVendeur[];
+}
+
+/** Version vitrine (page boutique publique) : badges mérités seulement. */
+export interface VueBadgesBoutique {
+  boutique: string;
+  niveau_verification: number;
+  badges: { code: string; nom: string; niveau: string | null }[];
+}
+
+/** Classement « Top vendeur du mois » (mois civil précédent, console admin). */
+export interface TopVendeursMois {
+  annee: number;
+  mois: number;
+  gagnant_id: number | null;
+  classement: { vendeur_id: number; vendeur: string; ventes: number }[];
+}

@@ -13,11 +13,17 @@ import Link from "next/link";
 import { useState } from "react";
 import { BanniereErreur } from "@/components/auth/Champ";
 import {
+  useBasculerPalierFidelite,
   useBasculerRegleCommission,
+  useCreerPalierFidelite,
   useCreerRegleCommission,
   useLitigesAdmin,
+  useMajRegleGamification,
+  usePaliersFidelite,
   useReglesCommission,
+  useRegleGamification,
   useRevenusPlateforme,
+  useTopVendeursMois,
   useVueEnsemble,
 } from "@/hooks/useAdmin";
 import { useProfil } from "@/hooks/useAuth";
@@ -217,6 +223,9 @@ export default function PageAdmin() {
 
               {/* Commissions — feuille de route 4.1 : séparation des revenus */}
               <SectionCommissions />
+
+              {/* Gamification — feuille de route 3.7 : fidélité + badges */}
+              <SectionGamification />
 
               {/* Fonds — RG-08 : chaque montant vient d'UN statut distinct */}
               <div className="mt-4 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
@@ -664,6 +673,262 @@ function SectionCommissions() {
             </article>
           ))
         )}
+      </div>
+    </section>
+  );
+}
+
+/** Gamification (3.7) : réglage du programme de fidélité, paliers de
+ * bonus et classement « Top vendeur du mois ». Même gabarit que
+ * SectionCommissions : formulaire repliable, liste, bannières locales. */
+function SectionGamification() {
+  const regleQ = useRegleGamification();
+  const paliersQ = usePaliersFidelite();
+  const topQ = useTopVendeursMois();
+  const majQ = useMajRegleGamification();
+  const creationQ = useCreerPalierFidelite();
+  const basculeQ = useBasculerPalierFidelite();
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [succes, setSucces] = useState<string | null>(null);
+  const [form, setForm] = useState({
+    points_par_1000_fcfa: "",
+    valeur_point_fcfa: "",
+    points_parrainage_parrain: "",
+    points_parrainage_filleul: "",
+    seuil_reponse_minutes: "",
+    nb_achats_mois_regulier: "",
+    points_regulier_mois: "",
+  });
+  const [palier, setPalier] = useState({ nb_achats: "", points_bonus: "" });
+
+  const enregistrer = () => {
+    setErreur(null);
+    setSucces(null);
+    const donnees: Record<string, number | boolean> = {};
+    for (const [champ, valeur] of Object.entries(form)) {
+      if (valeur !== "") donnees[champ] = Number(valeur);
+    }
+    majQ.mutate(donnees, {
+      onSuccess: () => setSucces("Réglage enregistré."),
+      onError: (e) => setErreur(e.message),
+    });
+  };
+
+  const creerPalier = () => {
+    setErreur(null);
+    setSucces(null);
+    creationQ.mutate(
+      { nb_achats: Number(palier.nb_achats), points_bonus: Number(palier.points_bonus) },
+      {
+        onSuccess: () => {
+          setSucces("Palier créé.");
+          setPalier({ nb_achats: "", points_bonus: "" });
+        },
+        onError: (e) => setErreur(e.message),
+      },
+    );
+  };
+
+  const regle = regleQ.data;
+  const paliers = paliersQ.data ?? [];
+  const top = topQ.data;
+
+  const champ = (nom: keyof typeof form, libelle: string, aide: string) => (
+    <label className="block text-xs font-extrabold text-marine-700">
+      {libelle}
+      <input
+        value={form[nom]}
+        onChange={(e) => setForm({ ...form, [nom]: e.target.value })}
+        inputMode="numeric"
+        placeholder={String(
+          regle ? regle[nom as keyof typeof regle] as number : "—",
+        )}
+        className="mt-1 w-full rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
+      />
+      <span className="mt-1 block font-normal text-texte-doux">{aide}</span>
+    </label>
+  );
+
+  return (
+    <section className="mt-4 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-base font-extrabold text-marine-900">
+            Gamification — points de fidélité et badges
+          </h2>
+          <p className="mt-1 text-xs text-texte-doux">
+            Feuille de route 3.7 : cashback en points au reversement confirmé,
+            paliers de fidélité, parrainage « code ami » et badges vendeurs.
+          </p>
+        </div>
+        <span
+          className={
+            "rounded-full border px-3 py-1 text-xs font-bold " +
+            (regle?.is_active
+              ? "bg-sarcelle-50 text-sarcelle-700 border-sarcelle-100"
+              : "bg-red-50 text-red-700 border-red-100")
+          }
+        >
+          {regle ? (regle.is_active ? "Programme actif" : "Programme en pause") : "…"}
+        </span>
+      </div>
+
+      {erreur ? <BanniereErreur message={erreur} /> : null}
+      {succes ? (
+        <p className="mt-3 rounded-xl border border-sarcelle-100 bg-sarcelle-50 px-4 py-2 text-sm font-semibold text-sarcelle-700">
+          {succes}
+        </p>
+      ) : null}
+
+      {regle ? (
+        <details className="mt-4 rounded-2xl border border-bordure px-4 py-3">
+          <summary className="cursor-pointer text-xs font-extrabold text-marine-700">
+            Régler le programme (actuel : {regle.points_par_1000_fcfa} pts / 1 000 FCFA,
+            1 pt ≈ {regle.valeur_point_fcfa} FCFA)
+          </summary>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {champ("points_par_1000_fcfa", "Points / 1 000 FCFA", "Cashback d'achat sur les lignes produits")}
+            {champ("valeur_point_fcfa", "Valeur d'un point (FCFA)", "Affichage acheteur — prépare l'échange en remise")}
+            {champ("points_parrainage_parrain", "Points parrain", "Première commande terminée du filleul")}
+            {champ("points_parrainage_filleul", "Points filleul", "Bonus de bienvenue du filleul")}
+            {champ("seuil_reponse_minutes", "Seuil « Réponse rapide » (min)", "Délai moyen chat sur 30 jours")}
+            {champ("nb_achats_mois_regulier", "Client régulier : achats / mois", "0 = bonus mensuel désactivé")}
+            {champ("points_regulier_mois", "Bonus client régulier (pts)", "Versé au N-ième achat du mois")}
+            <label className="flex items-center gap-2 self-end text-xs font-extrabold text-marine-700">
+              <input
+                type="checkbox"
+                checked={regle.is_active}
+                onChange={(e) =>
+                  majQ.mutate(
+                    { is_active: e.target.checked },
+                    {
+                      onSuccess: () => setSucces(
+                        e.target.checked ? "Programme activé." : "Programme en pause.",
+                      ),
+                      onError: (err) => setErreur(err.message),
+                    },
+                  )
+                }
+                className="h-4 w-4 rounded border-bordure"
+              />
+              Programme actif
+            </label>
+          </div>
+          <button
+            type="button"
+            disabled={majQ.isPending}
+            onClick={enregistrer}
+            className="mt-4 rounded-lg bg-marine-700 px-4 py-2 text-xs font-extrabold text-white shadow-md shadow-marine-900/20 transition hover:bg-marine-800 disabled:opacity-50"
+          >
+            {majQ.isPending ? "Enregistrement…" : "Enregistrer le réglage"}
+          </button>
+        </details>
+      ) : null}
+
+      {/* Paliers de fidélité */}
+      <div className="mt-5 grid gap-4 lg:grid-cols-2">
+        <div className="rounded-2xl border border-bordure px-4 py-3">
+          <p className="text-xs font-extrabold text-marine-700">
+            Paliers de fidélité (bonus au N-ième achat terminé)
+          </p>
+          {paliers.length === 0 ? (
+            <p className="mt-2 text-xs text-texte-doux">
+              Aucun palier — créez le premier (ex : 3ᵉ achat → 100 pts).
+            </p>
+          ) : (
+            <ul className="mt-2 divide-y divide-bordure">
+              {paliers.map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-2 py-2">
+                  <span className="text-xs font-extrabold text-marine-900">
+                    {p.nb_achats}ᵉ achat → {p.points_bonus} pts
+                  </span>
+                  <button
+                    type="button"
+                    disabled={basculeQ.isPending}
+                    onClick={() =>
+                      basculeQ.mutate(
+                        { id: p.id, is_active: !p.is_active },
+                        { onError: (e) => setErreur(e.message) },
+                      )
+                    }
+                    className={
+                      "rounded-full border px-3 py-1 text-[11px] font-bold " +
+                      (p.is_active
+                        ? "bg-sarcelle-50 text-sarcelle-700 border-sarcelle-100"
+                        : "bg-marine-50 text-marine-400 border-marine-100")
+                    }
+                  >
+                    {p.is_active ? "Actif — désactiver" : "Inactif — réactiver"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <input
+              value={palier.nb_achats}
+              onChange={(e) => setPalier({ ...palier, nb_achats: e.target.value })}
+              inputMode="numeric"
+              placeholder="Nᵉ achat"
+              className="w-24 rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
+            />
+            <input
+              value={palier.points_bonus}
+              onChange={(e) => setPalier({ ...palier, points_bonus: e.target.value })}
+              inputMode="numeric"
+              placeholder="Bonus pts"
+              className="w-28 rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
+            />
+            <button
+              type="button"
+              disabled={
+                creationQ.isPending ||
+                !palier.nb_achats.trim() ||
+                !palier.points_bonus.trim()
+              }
+              onClick={creerPalier}
+              className="rounded-lg bg-marine-700 px-4 py-2 text-xs font-extrabold text-white shadow-md shadow-marine-900/20 transition hover:bg-marine-800 disabled:opacity-50"
+            >
+              Ajouter
+            </button>
+          </div>
+        </div>
+
+        {/* Top vendeurs du mois */}
+        <div className="rounded-2xl border border-bordure px-4 py-3">
+          <p className="text-xs font-extrabold text-marine-700">
+            Top vendeur du mois — classement des livraisons confirmées
+          </p>
+          {top && top.classement.length > 0 ? (
+            <ul className="mt-2 divide-y divide-bordure">
+              {top.classement.slice(0, 5).map((ligne, index) => (
+                <li key={ligne.vendeur_id} className="flex items-center gap-3 py-2">
+                  <span
+                    className={
+                      "flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-extrabold " +
+                      (index === 0
+                        ? "bg-marine-900 text-white"
+                        : "bg-marine-50 text-marine-700")
+                    }
+                  >
+                    {index + 1}
+                  </span>
+                  <span className="text-xs font-extrabold text-marine-900">
+                    {ligne.vendeur}
+                  </span>
+                  <span className="ml-auto text-xs text-texte-doux">
+                    {ligne.ventes} vente(s)
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-xs text-texte-doux">
+              Aucune livraison confirmée le mois dernier — le badge « Top
+              vendeur du mois » ne sera pas décerné.
+            </p>
+          )}
+        </div>
       </div>
     </section>
   );

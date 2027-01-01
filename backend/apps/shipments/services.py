@@ -17,6 +17,7 @@ Règles appliquées (CDC §5.1, §8, §13.1 + §10) :
 
 import hashlib
 import hmac
+import logging
 import random
 import secrets
 from datetime import timedelta
@@ -27,6 +28,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.commissions.services import calculer_commission_commande
+from apps.gamification.services import attribuer_points_commande
 from apps.orders.models import Order
 
 from .models import (
@@ -652,6 +654,18 @@ def _demander_reversement(livraison, commande, *, acteur=None):
     if commande.statut != Order.Statut.TERMINEE:
         commande.statut = Order.Statut.TERMINEE
         commande.save(update_fields=["statut", "updated_at"])
+        # Gamification (feuille de route 3.7) : les points de fidélité
+        # de l'acheteur (achat + paliers + client régulier + parrainage)
+        # sont crédités ICI, au seul moment où la commande est terminée
+        # (G-1) — comme la commission côté vendeur. Idempotent et
+        # best effort : aucun échec de gamification ne peut faire
+        # échouer un reversement déjà confirmé (G-3, G-6).
+        try:
+            attribuer_points_commande(commande)
+        except Exception:  # noqa: BLE001 — volontairement large (G-6)
+            logging.getLogger("hoolaare").exception(
+                "Gamification : points non crédités pour %s", commande.reference
+            )
     return livraison
 
 

@@ -25,6 +25,9 @@ class Notification(models.Model):
         # Niveau 3.1 : négociation (barga).
         NOUVELLE_OFFRE = "nouvelle_offre", "Nouvelle offre"
         REPONSE_OFFRE = "reponse_offre", "Réponse à une offre"
+        # Niveau 3.7 : gamification (points de fidélité, badges vendeur).
+        POINTS = "points", "Points de fidélité"
+        BADGE = "badge", "Badge vendeur"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

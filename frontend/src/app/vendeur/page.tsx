@@ -15,6 +15,7 @@ import ListeMesProduits from "@/components/vendeur/ListeMesProduits";
 import Modale from "@/components/ui/Modale";
 import { BanniereErreur } from "@/components/auth/Champ";
 import PanneauVerification from "@/components/vendeur/PanneauVerification";
+import PanneauBadges from "@/components/vendeur/PanneauBadges";
 
 const POINTS_CONFIANCE = [
   {
@@ -133,6 +134,10 @@ export default function PageVendeur() {
 
           {/* Lot 35 — vérification du vendeur : numéro + identité + boutique */}
           <PanneauVerification />
+
+          {/* Gamification (3.7) — badges du vendeur : ventes évolutives,
+          « Réponse rapide » et « Top vendeur du mois », progression en clair. */}
+          <PanneauBadges />
 
           {/* Lot 21 — tableau de bord (CDC §7) : commandes, chiffre
           d'affaires, produits actifs, taux d'annulation, litiges,
