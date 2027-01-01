@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "apps.reports",
     "apps.coupons",  # Niveau 2 : coupons & ventes flash
     "apps.barga",  # Niveau 3 : négociation de prix
+    "apps.commissions",  # Niveau 4 : commissions de la plateforme
 ]
 
 MIDDLEWARE = [

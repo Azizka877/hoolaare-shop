@@ -244,6 +244,38 @@ function CarteLivraison({
         </span>
       </div>
 
+      {/* Reversement (feuille de route 4.1) : séparation claire des
+          revenus — le vendeur voit son NET, la part plateforme est
+          explicite. Les montants sont figés côté backend (RG-03). */}
+      {livraison.reversement ? (
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+          <div className="rounded-xl border border-bordure bg-marine-50/40 px-3 py-2">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-texte-doux">
+              Brut produits
+            </p>
+            <p className="mt-0.5 text-sm font-extrabold text-marine-900">
+              {formatFCFA(livraison.reversement.montant_brut)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-bordure bg-marine-50/40 px-3 py-2">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-texte-doux">
+              Commission plateforme
+            </p>
+            <p className="mt-0.5 text-sm font-extrabold text-marine-900">
+              {formatFCFA(livraison.reversement.commission_montant)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-sarcelle-100 bg-sarcelle-50/60 px-3 py-2">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-texte-doux">
+              Net pour toi
+            </p>
+            <p className="mt-0.5 text-sm font-extrabold text-sarcelle-700">
+              {formatFCFA(livraison.reversement.montant_net)}
+            </p>
+          </div>
+        </div>
+      ) : null}
+
       {!compacte ? (
         <div className="mt-4 space-y-3">
           {/* Chaîne de progression CDC §11 (hors « livrée » : OTP requis) */}

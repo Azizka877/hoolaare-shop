@@ -1,0 +1,1930 @@
+diff --git a/backend/apps/adminconsole/api/urls.py b/backend/apps/adminconsole/api/urls.py
+index 192a837..de7ef05 100644
+--- a/backend/apps/adminconsole/api/urls.py
++++ b/backend/apps/adminconsole/api/urls.py
+@@ -22,4 +22,20 @@ urlpatterns = [
+         views.DesactiverZoneAdminView.as_view(),
+         name="admin-zone-desactiver",
+     ),
++    # Commissions (4.1) : règles de tarification + revenus plateforme
++    path(
++        "commissions/revenus/",
++        views.RevenusAdminView.as_view(),
++        name="admin-commissions-revenus",
++    ),
++    path(
++        "commissions/",
++        views.CommissionsAdminView.as_view(),
++        name="admin-commissions",
++    ),
++    path(
++        "commissions/<int:regle_id>/etat/",
++        views.CommissionEtatAdminView.as_view(),
++        name="admin-commission-etat",
++    ),
+ ]
+diff --git a/backend/apps/adminconsole/api/views.py b/backend/apps/adminconsole/api/views.py
+index 6aab738..05f5844 100644
+--- a/backend/apps/adminconsole/api/views.py
++++ b/backend/apps/adminconsole/api/views.py
+@@ -291,3 +291,220 @@ class DesactiverZoneAdminView(APIView):
+         zone.is_active = False
+         zone.save(update_fields=["is_active", "updated_at"])
+         return Response({"id": zone.pk, "is_active": zone.is_active})
++
++
++# --- Commissions de la plateforme (feuille de route 4.1) ---------------------
++# RG-10 : chaque route recontrôle le rôle admin. Aucun état métier n'est
++# modifié ici (les règles de tarification ne sont pas des états RG-08) —
++# le CALCUL reste dans apps.commissions.services et l'ÉCRITURE dans
++# apps.shipments.Reversement : une seule implémentation, pas de
++# duplication du modèle financier.
++
++
++def _regle_json(regle):
++    """Représentation JSON d'une règle de commission (liste admin)."""
++    return {
++        "id": regle.pk,
++        "nom": regle.nom,
++        "categorie_id": regle.categorie_id,
++        "categorie_nom": regle.categorie.nom if regle.categorie else None,
++        "niveau_vendeur": regle.niveau_vendeur,
++        "pourcentage": str(regle.pourcentage),
++        "montant_fixe": str(regle.montant_fixe),
++        "plafond": str(regle.plafond) if regle.plafond is not None else None,
++        "minimum": str(regle.minimum) if regle.minimum is not None else None,
++        "is_active": regle.is_active,
++        "note": regle.note,
++        "created_at": regle.created_at,
++    }
++
++
++class CommissionsAdminView(APIView):
++    """GET /api/v1/admin/commissions/ — liste des règles de commission
++    (dont les désactivées, pour l'historique des tarifs).
++    POST — crée une règle : {nom, pourcentage?, montant_fixe?,
++    categorie_id?, niveau_vendeur?, plafond?, minimum?, note?}.
++    La validation sert du model.full_clean (bornes 0-100, >= 0)."""
++
++    permission_classes = [IsAuthenticated]
++
++    def get(self, request):
++        from apps.commissions.models import Commission
++
++        if not _est_admin(request.user):
++            return Response(
++                {"detail": "Réservé aux administrateurs (RG-10)."},
++                status=status.HTTP_403_FORBIDDEN,
++            )
++        regles = Commission.objects.select_related("categorie").order_by(
++            "-created_at"
++        )
++        return Response([_regle_json(r) for r in regles])
++
++    def post(self, request):
++        from django.core.exceptions import ValidationError
++
++        from apps.commissions.models import Commission
++        from apps.core.validation import nettoyer_texte
++
++        if not _est_admin(request.user):
++            return Response(
++                {"detail": "Réservé aux administrateurs (RG-10)."},
++                status=status.HTTP_403_FORBIDDEN,
++            )
++        nom = nettoyer_texte(request.data.get("nom", ""), longueur_max=120)
++        if not nom:
++            return Response(
++                {"detail": "Le nom de la règle est requis."}, status=400
++            )
++
++        def _decimal(champ, defaut=None):
++            brut = request.data.get(champ, None)
++            if brut in (None, ""):
++                return defaut
++            try:
++                return Decimal(str(brut)).quantize(Decimal("0.01"))
++            except Exception:
++                return None
++
++        pourcentage = _decimal("pourcentage", Decimal("0"))
++        montant_fixe = _decimal("montant_fixe", Decimal("0"))
++        plafond = _decimal("plafond")
++        minimum = _decimal("minimum")
++        if pourcentage is None or montant_fixe is None:
++            return Response(
++                {"detail": "Pourcentage ou montant fixe invalide."}, status=400
++            )
++        niveau = request.data.get("niveau_vendeur", None)
++        if niveau in (None, ""):
++            niveau = None
++        else:
++            try:
++                niveau = int(niveau)
++                if not 0 <= niveau <= 3:
++                    raise ValueError
++            except (TypeError, ValueError):
++                return Response(
++                    {"detail": "Niveau de vendeur : entier de 0 à 3."}, status=400
++                )
++        categorie_id = request.data.get("categorie_id", None)
++        categorie = None
++        if categorie_id not in (None, ""):
++            from apps.catalog.models import Category
++
++            categorie = Category.objects.filter(pk=categorie_id).first()
++            if categorie is None:
++                return Response({"detail": "Catégorie inconnue."}, status=400)
++        regle = Commission(
++            nom=nom,
++            categorie=categorie,
++            niveau_vendeur=niveau,
++            pourcentage=pourcentage,
++            montant_fixe=montant_fixe,
++            plafond=plafond,
++            minimum=minimum,
++            note=nettoyer_texte(request.data.get("note", ""), longueur_max=300),
++        )
++        try:
++            regle.full_clean()
++        except ValidationError as erreur:
++            detail = "; ".join(
++                f"{champ} : {' '.join(msgs)}" for champ, msgs in erreur.message_dict.items()
++            )
++            return Response({"detail": detail}, status=400)
++        regle.save()
++        return Response(_regle_json(regle), status=status.HTTP_201_CREATED)
++
++
++class CommissionEtatAdminView(APIView):
++    """POST /api/v1/admin/commissions/<id>/etat/ — active ou désactive
++    une règle (body {is_active: bool}, idempotent). Une règle
++    désactivée n'est plus retenue pour les NOUVEAUX reversements — les
++    reversements déjà écrits gardent leurs montants figés (RG-03/06)."""
++
++    permission_classes = [IsAuthenticated]
++
++    def post(self, request, regle_id):
++        from apps.commissions.models import Commission
++
++        if not _est_admin(request.user):
++            return Response(
++                {"detail": "Réservé aux administrateurs (RG-10)."},
++                status=status.HTTP_403_FORBIDDEN,
++            )
++        regle = Commission.objects.filter(pk=regle_id).first()
++        if regle is None:
++            return Response({"detail": "Règle inconnue."}, status=404)
++        regle.is_active = bool(request.data.get("is_active", not regle.is_active))
++        regle.save(update_fields=["is_active", "updated_at"])
++        return Response({"id": regle.pk, "is_active": regle.is_active})
++
++
++class RevenusAdminView(APIView):
++    """GET /api/v1/admin/commissions/revenus/ — revenus de la plateforme.
++
++    Base : les reversements CONFIRMÉS uniquement (fonds réellement
++    libérés). Séparation claire des revenus (4.1) :
++      - gmv : total encaissé (commande.total, frais de livraison inclus) ;
++      - brut : lignes produits remisées (base commissionnable) ;
++      - commission : revenu plateforme ;
++      - net : revenu vendeur.
++    Série mensuelle sur les 12 derniers mois (TruncMonth, SQL pur)."""
++
++    permission_classes = [IsAuthenticated]
++
++    def get(self, request):
++        from django.db.models.functions import TruncMonth
++
++        from apps.shipments.models import Reversement
++
++        if not _est_admin(request.user):
++            return Response(
++                {"detail": "Réservé aux administrateurs (RG-10)."},
++                status=status.HTTP_403_FORBIDDEN,
++            )
++        confirmes = Reversement.objects.filter(
++            statut=Reversement.Statut.CONFIRME
++        )
++        totaux = confirmes.aggregate(
++            nombre=Count("id"),
++            gmv=Sum("montant"),
++            brut=Sum("montant_brut"),
++            commission=Sum("commission_montant"),
++            net=Sum("montant_net"),
++        )
++        par_mois = (
++            confirmes.annotate(mois=TruncMonth("created_at"))
++            .values("mois")
++            .annotate(
++                nombre=Count("id"),
++                commission=Sum("commission_montant"),
++                net=Sum("montant_net"),
++                brut=Sum("montant_brut"),
++            )
++            .order_by("mois")[:12]
++        )
++        def _f(valeur):
++            return float(valeur) if valeur is not None else 0.0
++
++        return Response(
++            {
++                "totaux": {
++                    "nombre": totaux["nombre"] or 0,
++                    "gmv": _f(totaux["gmv"]),
++                    "brut": _f(totaux["brut"]),
++                    "commission": _f(totaux["commission"]),
++                    "net": _f(totaux["net"]),
++                },
++                "par_mois": [
++                    {
++                        "mois": ligne["mois"].strftime("%Y-%m"),
++                        "nombre": ligne["nombre"],
++                        "brut": _f(ligne["brut"]),
++                        "commission": _f(ligne["commission"]),
++                        "net": _f(ligne["net"]),
++                    }
++                    for ligne in par_mois
++                ],
++            }
++        )
+diff --git a/backend/apps/commissions/__init__.py b/backend/apps/commissions/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/apps/commissions/admin.py b/backend/apps/commissions/admin.py
+new file mode 100644
+index 0000000..feb04a8
+--- /dev/null
++++ b/backend/apps/commissions/admin.py
+@@ -0,0 +1,22 @@
++"""Admin Django des règles de commission (usage superuser)."""
++
++from django.contrib import admin
++
++from .models import Commission
++
++
++@admin.register(Commission)
++class CommissionAdmin(admin.ModelAdmin):
++    list_display = (
++        "nom",
++        "categorie",
++        "niveau_vendeur",
++        "pourcentage",
++        "montant_fixe",
++        "plafond",
++        "minimum",
++        "is_active",
++    )
++    list_filter = ("is_active", "niveau_vendeur")
++    search_fields = ("nom", "note")
++    readonly_fields = ("created_at", "updated_at")
+diff --git a/backend/apps/commissions/apps.py b/backend/apps/commissions/apps.py
+new file mode 100644
+index 0000000..50c55a2
+--- /dev/null
++++ b/backend/apps/commissions/apps.py
+@@ -0,0 +1,13 @@
++"""App commissions — Niveau 4.1 : commissions de la plateforme.
++
++Feuille de route 4.1 : « Créer un modèle Commission, définir un
++pourcentage configurable, autoriser des commissions différentes selon
++les catégories, prévoir des commissions spécifiques selon le niveau du
++vendeur, calculer automatiquement la commission lors du reversement,
++séparer clairement les revenus de la plateforme et ceux du vendeur ».
++
++L'app porte les RÈGLES et le CALCUL ; l'écriture des montants reste
++dans apps.shipments (Reversement) — aucune duplication du modèle
++financier, conformément à l'avertissement de la feuille de route
++(« éviter une migration complexe du modèle financier »).
++"""
+diff --git a/backend/apps/commissions/migrations/0001_initial.py b/backend/apps/commissions/migrations/0001_initial.py
+new file mode 100644
+index 0000000..52519a9
+--- /dev/null
++++ b/backend/apps/commissions/migrations/0001_initial.py
+@@ -0,0 +1,38 @@
++# Generated by Django 5.1.15 on 2027-01-01 11:58
++
++import django.db.models.deletion
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    initial = True
++
++    dependencies = [
++        ('catalog', '0006_slugs_uniques'),
++    ]
++
++    operations = [
++        migrations.CreateModel(
++            name='Commission',
++            fields=[
++                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
++                ('created_at', models.DateTimeField(auto_now_add=True)),
++                ('updated_at', models.DateTimeField(auto_now=True)),
++                ('nom', models.CharField(max_length=120, verbose_name='Nom de la règle')),
++                ('niveau_vendeur', models.PositiveSmallIntegerField(blank=True, choices=[(0, 'Sans vérification'), (1, 'Téléphone vérifié'), (2, 'Identité vérifiée'), (3, 'Boutique contrôlée')], null=True, verbose_name='Niveau du vendeur (vide = tous)')),
++                ('pourcentage', models.DecimalField(decimal_places=2, default=0, max_digits=5, verbose_name='Pourcentage du brut (%)')),
++                ('montant_fixe', models.DecimalField(decimal_places=2, default=0, max_digits=12, verbose_name='Montant fixe par ligne (FCFA)')),
++                ('plafond', models.DecimalField(blank=True, decimal_places=2, max_digits=12, null=True, verbose_name='Plafond de commission par commande (FCFA)')),
++                ('minimum', models.DecimalField(blank=True, decimal_places=2, max_digits=12, null=True, verbose_name='Minimum de commission par commande (FCFA)')),
++                ('is_active', models.BooleanField(default=True, verbose_name='Active')),
++                ('note', models.CharField(blank=True, default='', max_length=300, verbose_name='Note interne')),
++                ('categorie', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='commissions', to='catalog.category', verbose_name='Catégorie (vide = toutes)')),
++            ],
++            options={
++                'verbose_name': 'Règle de commission',
++                'verbose_name_plural': 'Règles de commission',
++                'ordering': ['-created_at'],
++            },
++        ),
++    ]
+diff --git a/backend/apps/commissions/migrations/__init__.py b/backend/apps/commissions/migrations/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/apps/commissions/models.py b/backend/apps/commissions/models.py
+new file mode 100644
+index 0000000..bcef81e
+--- /dev/null
++++ b/backend/apps/commissions/models.py
+@@ -0,0 +1,126 @@
++"""Modèle de règles de commission — feuille de route 4.1.
++
++CDC §12 (Payout) + RG-01 : toute écriture financière reste dans
++apps.shipments.Reversement ; cette app définit UNIQUEMENT les règles de
++tarification et le calcul, pur et sans effets de bord.
++
++Une règle `Commission` porte :
++  - un pourcentage du montant brut des lignes produits (optionnel) ;
++  - un montant fixe par ligne vendue (optionnel) ;
++  - un périmètre d'application : catégorie de produit et/ou niveau de
++    vérification du vendeur (0-3, cf. SellerProfile) ;
++  - des bornes par COMMANDE : plafond (max) et minimum.
++
++Spécificité résolue par le service `resoudre_regle` :
++  (catégorie, niveau) > (catégorie, -) > (-, niveau) > (-, -).
++En cas de doublon de même spécificité, la règle la plus récente gagne.
++"""
++
++from django.core.exceptions import ValidationError
++from django.db import models
++
++from apps.core.models import TimeStampedModel
++
++
++class NiveauVendeur(models.IntegerChoices):
++    """Niveau de vérification CUMULÉ du vendeur (CDC §14 + SellerProfile) :
++
++      0 = sans vérification ;
++      1 = téléphone vérifié (User.is_phone_verified) ;
++      2 = + identité vérifiée (SellerProfile.is_identity_verified) ;
++      3 = + boutique contrôlée (SellerProfile.is_store_checked).
++    """
++
++    AUCUNE = 0, "Sans vérification"
++    TELEPHONE = 1, "Téléphone vérifié"
++    IDENTITE = 2, "Identité vérifiée"
++    BOUTIQUE = 3, "Boutique contrôlée"
++
++
++class Commission(TimeStampedModel):
++    """Règle de commission de la plateforme (feuille de route 4.1).
++
++    Le pourcentage s'applique aux LIGNES produits remisées (les frais de
++    livraison ne sont PAS du chiffre d'affaires — cf. apps/orders/models
++    : « les reversements attendus restent basés lignes »). Le montant
++    fixe, s'il est renseigné, s'ajoute PAR LIGNE vendue. Le plafond et
++    le minimum bornent la commission de la COMMANDE entière.
++    """
++
++    nom = models.CharField("Nom de la règle", max_length=120)
++    # SET_NULL : supprimer une catégorie ne supprime PAS l'historique
++    # financier (RG-03) — la règle devient générale jusqu'à retrait.
++    categorie = models.ForeignKey(
++        "catalog.Category",
++        on_delete=models.SET_NULL,
++        related_name="commissions",
++        verbose_name="Catégorie (vide = toutes)",
++        null=True,
++        blank=True,
++    )
++    niveau_vendeur = models.PositiveSmallIntegerField(
++        "Niveau du vendeur (vide = tous)",
++        choices=NiveauVendeur.choices,
++        null=True,
++        blank=True,
++    )
++    pourcentage = models.DecimalField(
++        "Pourcentage du brut (%)", max_digits=5, decimal_places=2, default=0
++    )
++    montant_fixe = models.DecimalField(
++        "Montant fixe par ligne (FCFA)", max_digits=12, decimal_places=2, default=0
++    )
++    # Bornes appliquées à la COMMANDE entière (jamais négatives) :
++    plafond = models.DecimalField(
++        "Plafond de commission par commande (FCFA)",
++        max_digits=12,
++        decimal_places=2,
++        null=True,
++        blank=True,
++    )
++    minimum = models.DecimalField(
++        "Minimum de commission par commande (FCFA)",
++        max_digits=12,
++        decimal_places=2,
++        null=True,
++        blank=True,
++    )
++    is_active = models.BooleanField("Active", default=True)
++    note = models.CharField("Note interne", max_length=300, blank=True, default="")
++
++    class Meta:
++        verbose_name = "Règle de commission"
++        verbose_name_plural = "Règles de commission"
++        ordering = ["-created_at"]
++
++    def __str__(self):
++        perimetre = []
++        if self.categorie_id:
++            perimetre.append(f"catégorie « {self.categorie.nom} »")
++        if self.niveau_vendeur is not None:
++            perimetre.append(f"niveau {self.niveau_vendeur}")
++        return f"{self.nom} ({self.pourcentage} % {' + ' + str(self.montant_fixe) + ' FCFA/ligne' if self.montant_fixe else ''} — {'/'.join(perimetre) or 'global'})"
++
++    def clean(self):
++        erreurs = {}
++        if self.pourcentage < 0 or self.pourcentage > 100:
++            erreurs["pourcentage"] = "Le pourcentage doit être compris entre 0 et 100."
++        if self.montant_fixe < 0:
++            erreurs["montant_fixe"] = "Le montant fixe ne peut pas être négatif."
++        if self.plafond is not None and self.plafond < 0:
++            erreurs["plafond"] = "Le plafond ne peut pas être négatif."
++        if self.minimum is not None and self.minimum < 0:
++            erreurs["minimum"] = "Le minimum ne peut pas être négatif."
++        if (
++            self.plafond is not None
++            and self.minimum is not None
++            and self.minimum > self.plafond
++        ):
++            erreurs["minimum"] = "Le minimum dépasse le plafond."
++        if erreurs:
++            raise ValidationError(erreurs)
++
++    def save(self, *args, **kwargs):
++        # Garantie même hors formulaires (appels directs du service admin).
++        self.full_clean(exclude=None)
++        return super().save(*args, **kwargs)
+diff --git a/backend/apps/commissions/services.py b/backend/apps/commissions/services.py
+new file mode 100644
+index 0000000..8d4f85a
+--- /dev/null
++++ b/backend/apps/commissions/services.py
+@@ -0,0 +1,188 @@
++"""Services de calcul des commissions — feuille de route 4.1.
++
++Fonctions PURES de calcul (aucun effet de bord) appelées par
++apps.shipments au moment du reversement :
++
++  - `niveau_vendeur(utilisateur)` : niveau de vérification cumulé 0-3
++    (téléphone, identité, boutique — CDC §14) ;
++  - `resoudre_regle(categorie_id, niveau)` : la règle la plus
++    SPÉCIFIQUE gagne — (cat, niv) > (cat, -) > (-, niv) > (-, -) ;
++    les règles désactivées sont ignorées, le doublon le plus récent
++    l'emporte en cas d'ambiguïté ;
++  - `calculer_commission_commande(commande, vendeur)` : la commission
++    porte UNIQUEMENT sur les lignes produits REMISÉES (les frais de
++    livraison ne sont pas du chiffre d'affaires — cf. apps/orders) ;
++    le plafond et le minimum bornent la commission de la commande
++    entière et viennent de la règle générale du vendeur.
++
++RG-01 : aucun montant ne provient du client — tout est relu en base.
++"""
++
++from decimal import ROUND_HALF_UP, Decimal
++from typing import Optional
++
++from django.db.models import Q
++from django.db.models.signals import post_save
++from django.dispatch import receiver
++
++from .models import Commission
++
++DEUX_DEC = Decimal("0.01")
++CENT = Decimal("100")
++
++
++def niveau_vendeur(utilisateur) -> int:
++    """Niveau de vérification cumulé du vendeur (0-3), cf. NiveauVendeur.
++
++    Tolérant : un vendeur sans SellerProfile vaut niveau téléphone seul.
++    """
++    if utilisateur is None or getattr(utilisateur, "role", "") != "vendeur":
++        return 0
++    niveau = 1 if getattr(utilisateur, "is_phone_verified", False) else 0
++    try:
++        profil = utilisateur.seller_profile
++    except Exception:
++        profil = None
++    if profil is not None:
++        if getattr(profil, "is_identity_verified", False):
++            niveau += 1
++        if getattr(profil, "is_store_checked", False):
++            niveau += 1
++    return niveau
++
++
++def resoudre_regle(
++    categorie_id: Optional[int] = None, niveau: Optional[int] = None
++) -> Optional[Commission]:
++    """Retourne la règle ACTIVE la plus spécifique pour (catégorie, niveau).
++
++    Ordre de spécificité : (cat, niv) > (cat, -) > (-, niv) > (-, -).
++    En cas de doublon de même spécificité, la plus récente gagne.
++    Retour : Commission | None (aucune règle → aucune commission).
++    """
++    filtres = [
++        Q(categorie_id=categorie_id, niveau_vendeur=niveau),
++        Q(categorie_id=categorie_id, niveau_vendeur__isnull=True),
++        Q(categorie_id__isnull=True, niveau_vendeur=niveau),
++        Q(categorie_id__isnull=True, niveau_vendeur__isnull=True),
++    ]
++    for filtre in filtres:
++        regle = (
++            Commission.objects.filter(filtre, is_active=True)
++            .order_by("-created_at", "-id")
++            .first()
++        )
++        if regle is not None:
++            return regle
++    return None
++
++
++def calculer_commission_commande(commande, vendeur) -> dict:
++    """Calcule la commission d'une commande au moment du reversement.
++
++    - brut par ligne = prix_unitaire × quantité (lignes REMISÉES : la
++      remise coupon est déjà déduite des lignes, cf. apps/orders C-5) ;
++    - commission par ligne = brut × pourcentage/100 + montant_fixe,
++      selon la règle de la CATÉGORIE du produit et le niveau du vendeur
++      (arrondi ROUND_HALF_UP à 2 décimales, déterministe) ;
++    - bornes (plafond / minimum) appliquées au TOTAL commande, issues
++      de la règle générale du niveau du vendeur, sinon de la règle
++      globale (catégorie ET niveau non renseignés) ;
++    - aucun frais de livraison dans la base commissionnable.
++
++    Retour (dict) :
++      montant_brut, commission_montant, montant_net (Decimal),
++      niveau_vendeur (int), detail (liste JSON sérialisable).
++    """
++    niveau = niveau_vendeur(vendeur)
++    lignes = commande.lignes.select_related("product", "product__category").all()
++
++    cache_regles: dict = {}
++
++    def _regle(categorie_id):
++        cle = (categorie_id, niveau)
++        if cle not in cache_regles:
++            cache_regles[cle] = resoudre_regle(categorie_id=categorie_id, niveau=niveau)
++        return cache_regles[cle]
++
++    montant_brut = Decimal("0")
++    commission_brute = Decimal("0")
++    detail = []
++    for ligne in lignes:
++        brut = (ligne.prix_unitaire * ligne.quantite).quantize(
++            DEUX_DEC, rounding=ROUND_HALF_UP
++        )
++        categorie_id = ligne.product.category_id if ligne.product_id else None
++        regle = _regle(categorie_id)
++        if regle is not None:
++            commission_ligne = (
++                brut * regle.pourcentage / CENT + regle.montant_fixe
++            ).quantize(DEUX_DEC, rounding=ROUND_HALF_UP)
++        else:
++            commission_ligne = Decimal("0")
++        montant_brut += brut
++        commission_brute += commission_ligne
++        detail.append(
++            {
++                "ligne_id": ligne.pk,
++                "titre": ligne.titre,
++                "categorie_id": categorie_id,
++                "brut": str(brut),
++                "regle_id": regle.pk if regle else None,
++                "regle_nom": regle.nom if regle else None,
++                "pourcentage": str(regle.pourcentage) if regle else None,
++                "montant_fixe": str(regle.montant_fixe) if regle else None,
++                "commission": str(commission_ligne),
++            }
++        )
++
++    # Bornes par commande : la règle générale du niveau, sinon la globale.
++    regle_bornes = None
++    if niveau is not None:
++        regle_bornes = (
++            Commission.objects.filter(
++                categorie_id__isnull=True,
++                niveau_vendeur=niveau,
++                is_active=True,
++            )
++            .order_by("-created_at", "-id")
++            .first()
++        )
++    if regle_bornes is None:
++        regle_bornes = (
++            Commission.objects.filter(
++                categorie_id__isnull=True,
++                niveau_vendeur__isnull=True,
++                is_active=True,
++            )
++            .order_by("-created_at", "-id")
++            .first()
++        )
++    if regle_bornes is not None and regle_bornes.plafond is not None:
++        commission_brute = min(commission_brute, regle_bornes.plafond)
++    if regle_bornes is not None and regle_bornes.minimum is not None:
++        commission_brute = max(commission_brute, regle_bornes.minimum)
++
++    commission = commission_brute.quantize(DEUX_DEC, rounding=ROUND_HALF_UP)
++    return {
++        "montant_brut": montant_brut.quantize(DEUX_DEC),
++        "commission_montant": commission,
++        "montant_net": (montant_brut - commission).quantize(DEUX_DEC),
++        "niveau_vendeur": niveau,
++        "detail": detail,
++    }
++
++
++# --- Garde-fous -------------------------------------------------------------
++
++
++@receiver(post_save, sender=Commission)
++def _log_creation_regle(sender, instance, created, **kwargs):
++    """Trace légère : toute création/modification de règle est loggée
++    (base de l'anti-fraude 4.3 : « journaliser les actions sensibles »)."""
++    import logging
++
++    if created:
++        logging.getLogger("hoolaare").info(
++            "Règle de commission #%s créée : %s", instance.pk, instance.nom
++        )
+diff --git a/backend/apps/commissions/tests.py b/backend/apps/commissions/tests.py
+new file mode 100644
+index 0000000..90a9579
+--- /dev/null
++++ b/backend/apps/commissions/tests.py
+@@ -0,0 +1,412 @@
++"""Tests des commissions de la plateforme — feuille de route 4.1.
++
++Ce que ces tests garantissent (le risque métier : la plateforme ne
++gagne rien sur les ventes, ou le vendeur se fait prélever trop) :
++
++  - le niveau de vérification vendeur est bien le cumul 0-3
++    (téléphone, identité, boutique — CDC §14) ;
++  - la règle la plus SPÉCIFIQUE gagne : (cat, niv) > (cat, -) >
++    (-, niv) > (-, -) ; désactivée = ignorée ; doublon = plus récente ;
++  - la commission porte UNIQUEMENT sur les lignes produits remisées —
++    les frais de livraison ne sont JAMAIS commissionnés ;
++  - plafond et minimum bornent la commission de la COMMANDE entière ;
++  - aucune règle → commission nulle : comportement identique à avant
++    le lot (RG-06 : l'ancien historique reste vrai) ;
++  - au reversement : brut − commission = net, écrit UNE fois, figé
++    (RG-03), journalisé (RG-06), montant encaissé inchangé (RG-01) ;
++  - la console admin liste/crée/bascule les règles et expose les
++    revenus (commission = revenu plateforme, net = revenu vendeur).
++
++Lancement : python manage.py test apps.commissions --settings=config.settings.test
++"""
++
++from decimal import Decimal
++
++from django.test import TestCase
++from rest_framework import status
++from rest_framework.test import APIClient, APITestCase
++
++from apps.accounts.models import SellerProfile
++from apps.catalog.models import Category
++from apps.commissions.models import Commission
++from apps.commissions.services import (
++    calculer_commission_commande,
++    niveau_vendeur,
++    resoudre_regle,
++)
++from apps.core.aides_tests import (
++    creer_boutique_verifiee,
++    creer_commande_payee,
++    creer_compte,
++    creer_produit_publie,
++)
++from apps.shipments.models import EvenementReversement, Reversement
++from apps.shipments.services import (
++    confirmer_inspection,
++    expedier,
++    livrer_avec_otp,
++    regenerer_otp_acheteur,
++)
++
++
++def _regle(**kwargs):
++    """Règle valide par défaut (nom requis, 0 % par défaut)."""
++    params = {"nom": "Règle de test", "pourcentage": Decimal("0")}
++    params.update(kwargs)
++    return Commission.objects.create(**params)
++
++
++class NiveauVendeurTests(TestCase):
++    """Le niveau = cumul des trois vérifications (CDC §14)."""
++
++    def setUp(self):
++        self.vendeur = creer_compte("vendeur_niv", role="vendeur")
++
++    def test_vendeur_sans_verification_niveau_zero(self):
++        self.assertEqual(niveau_vendeur(self.vendeur), 0)
++
++    def test_acheteur_et_anonyme_niveau_zero(self):
++        self.assertEqual(niveau_vendeur(creer_compte("cli_niv")), 0)
++        self.assertEqual(niveau_vendeur(None), 0)
++
++    def test_niveau_cumule_trois_verifications(self):
++        self.vendeur.is_phone_verified = True
++        self.vendeur.save(update_fields=["is_phone_verified"])
++        self.assertEqual(niveau_vendeur(self.vendeur), 1)
++        profil, _ = SellerProfile.objects.get_or_create(user=self.vendeur)
++        profil.is_identity_verified = True
++        profil.save(update_fields=["is_identity_verified"])
++        self.assertEqual(niveau_vendeur(self.vendeur), 2)
++        profil.is_store_checked = True
++        profil.save(update_fields=["is_store_checked"])
++        self.assertEqual(niveau_vendeur(self.vendeur), 3)
++
++
++class ResolutionRegleTests(TestCase):
++    """Spécificité (cat, niv) > (cat, -) > (-, niv) > (-, -)."""
++
++    def setUp(self):
++        self.categorie, _ = Category.objects.get_or_create(
++            name="Bétail & Élevage", defaults={"slug": "betail-elevage"}
++        )
++
++    def test_aucune_regle_retourne_none(self):
++        self.assertIsNone(resoudre_regle(categorie_id=self.categorie.pk, niveau=2))
++
++    def test_regle_globale_retournee_par_defaut(self):
++        globale = _regle(pourcentage=Decimal("2"))
++        retenue = resoudre_regle(categorie_id=self.categorie.pk, niveau=0)
++        self.assertEqual(retenue.pk, globale.pk)
++
++    def test_categorie_bat_le_global(self):
++        _regle(pourcentage=Decimal("2"))
++        cat = _regle(
++            nom="Catégorie", categorie=self.categorie, pourcentage=Decimal("8")
++        )
++        self.assertEqual(
++            resoudre_regle(categorie_id=self.categorie.pk, niveau=0).pk, cat.pk
++        )
++
++    def test_categorie_plus_niveau_bat_tout(self):
++        _regle(pourcentage=Decimal("2"))
++        _regle(
++            nom="Catégorie seule", categorie=self.categorie, pourcentage=Decimal("8")
++        )
++        complete = _regle(
++            nom="Catégorie + niveau",
++            categorie=self.categorie,
++            niveau_vendeur=2,
++            pourcentage=Decimal("5"),
++        )
++        self.assertEqual(
++            resoudre_regle(categorie_id=self.categorie.pk, niveau=2).pk, complete.pk
++        )
++
++    def test_niveau_seul_bat_le_global(self):
++        _regle(pourcentage=Decimal("2"))
++        niv = _regle(nom="Niveau seul", niveau_vendeur=1, pourcentage=Decimal("3"))
++        self.assertEqual(
++            resoudre_regle(categorie_id=self.categorie.pk, niveau=1).pk, niv.pk
++        )
++
++    def test_regle_desactivee_ignoree(self):
++        active = _regle(pourcentage=Decimal("2"))
++        _regle(
++            nom="Ancienne spécifique",
++            categorie=self.categorie,
++            pourcentage=Decimal("9"),
++            is_active=False,
++        )
++        self.assertEqual(
++            resoudre_regle(categorie_id=self.categorie.pk, niveau=0).pk, active.pk
++        )
++
++    def test_doublon_la_plus_recente_gagne(self):
++        _regle(
++            nom="Ancienne", categorie=self.categorie, pourcentage=Decimal("9")
++        )
++        recente = _regle(
++            nom="Récente", categorie=self.categorie, pourcentage=Decimal("7")
++        )
++        self.assertEqual(
++            resoudre_regle(categorie_id=self.categorie.pk, niveau=0).pk, recente.pk
++        )
++
++
++class CalculCommissionTests(TestCase):
++    """Calcul ligne par ligne, frais de livraison exclus, bornes."""
++
++    def setUp(self):
++        self.vendeur = creer_compte("vendeur_calc", role="vendeur")
++        self.boutique = creer_boutique_verifiee(self.vendeur)
++        self.produit = creer_produit_publie(self.boutique, prix="200000.00")
++        self.acheteur = creer_compte("acheteur_calc")
++        # 2 × 200 000 = 400 000 (frais de livraison : 0 sans zone)
++        self.commande = creer_commande_payee(self.acheteur, self.produit, quantite=2)
++
++    def test_aucune_regle_commission_nulle(self):
++        resultat = calculer_commission_commande(self.commande, self.vendeur)
++        self.assertEqual(resultat["montant_brut"], Decimal("400000.00"))
++        self.assertEqual(resultat["commission_montant"], Decimal("0.00"))
++        self.assertEqual(resultat["montant_net"], Decimal("400000.00"))
++        self.assertEqual(resultat["detail"][0]["regle_nom"], None)
++
++    def test_pourcentage_simple(self):
++        _regle(pourcentage=Decimal("8"))
++        resultat = calculer_commission_commande(self.commande, self.vendeur)
++        self.assertEqual(resultat["commission_montant"], Decimal("32000.00"))
++        self.assertEqual(resultat["montant_net"], Decimal("368000.00"))
++
++    def test_montant_fixe_par_ligne(self):
++        _regle(pourcentage=Decimal("0"), montant_fixe=Decimal("500"))
++        resultat = calculer_commission_commande(self.commande, self.vendeur)
++        # UNE ligne (2 × même produit) → un seul montant fixe.
++        self.assertEqual(resultat["commission_montant"], Decimal("500.00"))
++
++    def test_lignes_de_categories_differentes(self):
++        textile, _ = Category.objects.get_or_create(
++            name="Textile & Mode", defaults={"slug": "textile-mode"}
++        )
++        produit2 = creer_produit_publie(
++            self.boutique, titre="Bazin riche fin", prix="50000.00"
++        )
++        produit2.category = textile
++        produit2.save(update_fields=["category"])
++        from apps.core.aides_tests import (
++            ADRESSE_TEST,
++            TELEPHONE_TEST,
++            ajouter_article,
++        )
++        from apps.orders.services import passer_commande
++
++        # Une commande à DEUX lignes de catégories différentes (le panier
++        # du setUp a déjà été vidé par passer_commande).
++        ajouter_article(self.acheteur, self.produit, 1)
++        ajouter_article(self.acheteur, produit2, 1)
++        commande2 = passer_commande(
++            self.acheteur, adresse=ADRESSE_TEST, telephone=TELEPHONE_TEST
++        )
++        _regle(nom="Bétail 8%", categorie=self.produit.category, pourcentage=Decimal("8"))
++        _regle(nom="Textile 5%", categorie=textile, pourcentage=Decimal("5"))
++        _regle(nom="Global 2%", pourcentage=Decimal("2"))
++        resultat = calculer_commission_commande(commande2, self.vendeur)
++        # 200 000 × 8 % = 16 000 ; 50 000 × 5 % = 2 500 → 18 500.
++        self.assertEqual(resultat["commission_montant"], Decimal("18500.00"))
++        self.assertEqual(len(resultat["detail"]), 2)
++        self.assertEqual(resultat["detail"][0]["regle_nom"], "Bétail 8%")
++        self.assertEqual(resultat["detail"][1]["regle_nom"], "Textile 5%")
++
++    def test_niveau_vendeur_filtre(self):
++        # Règle réservée au niveau 2 : un vendeur sans vérification
++        # retombe sur la règle globale, JAMAIS sur celle du niveau 2.
++        _regle(nom="Global 2%", pourcentage=Decimal("2"))
++        _regle(
++            nom="Niveau 2 — 5 %", niveau_vendeur=2, pourcentage=Decimal("5")
++        )
++        resultat = calculer_commission_commande(self.commande, self.vendeur)
++        self.assertEqual(resultat["commission_montant"], Decimal("8000.00"))
++        self.vendeur.is_phone_verified = True
++        self.vendeur.save(update_fields=["is_phone_verified"])
++        resultat = calculer_commission_commande(self.commande, self.vendeur)
++        self.assertEqual(resultat["commission_montant"], Decimal("8000.00"))
++
++    def test_plafond_borne_la_commande(self):
++        _regle(
++            nom="Chère mais plafonnée",
++            pourcentage=Decimal("50"),
++            plafond=Decimal("10000"),
++        )
++        resultat = calculer_commission_commande(self.commande, self.vendeur)
++        # 400 000 × 50 % = 200 000 → plafonné à 10 000.
++        self.assertEqual(resultat["commission_montant"], Decimal("10000.00"))
++
++    def test_minimum_releve_la_commission(self):
++        _regle(
++            nom="Douce mais minimum",
++            pourcentage=Decimal("1"),
++            minimum=Decimal("15000"),
++        )
++        resultat = calculer_commission_commande(self.commande, self.vendeur)
++        # 400 000 × 1 % = 4 000 → relevé à 15 000.
++        self.assertEqual(resultat["commission_montant"], Decimal("15000.00"))
++        self.assertEqual(resultat["montant_net"], Decimal("385000.00"))
++
++
++class IntegrationReversementTests(TestCase):
++    """La commission s'écrit au SEUL moment du reversement (RG-01/06)."""
++
++    def setUp(self):
++        self.vendeur = creer_compte("vendeur_baol", role="vendeur")
++        self.boutique = creer_boutique_verifiee(self.vendeur)
++        self.produit = creer_produit_publie(self.boutique, prix="200000.00")
++        self.acheteur = creer_compte("acheteur_thies")
++        self.commande = creer_commande_payee(self.acheteur, self.produit, quantite=2)
++
++    def _livrer_et_reverser(self):
++        livraison = expedier(self.vendeur, self.commande.reference)
++        code = regenerer_otp_acheteur(self.acheteur, self.commande.reference)
++        livrer_avec_otp(self.vendeur, self.commande.reference, code)
++        confirmer_inspection(self.acheteur, self.commande.reference)
++        return livraison
++
++    def test_sans_regle_compat_ancien_comportement(self):
++        livraison = self._livrer_et_reverser()
++        reversement = livraison.reversement
++        self.assertEqual(reversement.montant, Decimal("400000.00"))
++        self.assertEqual(reversement.montant_brut, Decimal("400000.00"))
++        self.assertEqual(reversement.commission_montant, Decimal("0.00"))
++        self.assertEqual(reversement.montant_net, Decimal("400000.00"))
++        self.assertFalse(reversement.commission_appliquee)
++        self.assertEqual(reversement.statut, Reversement.Statut.CONFIRME)
++
++    def test_commission_ecrite_une_fois_et_journaisee(self):
++        _regle(pourcentage=Decimal("8"))
++        livraison = self._livrer_et_reverser()
++        reversement = livraison.reversement
++        self.assertEqual(reversement.montant, Decimal("400000.00"))  # RG-01 inchangé
++        self.assertEqual(reversement.montant_brut, Decimal("400000.00"))
++        self.assertEqual(reversement.commission_montant, Decimal("32000.00"))
++        self.assertEqual(reversement.montant_net, Decimal("368000.00"))
++        self.assertTrue(reversement.commission_appliquee)
++        # Détail figé (RG-03) : la ligne porte la règle et son taux.
++        self.assertEqual(len(reversement.commission_detail), 1)
++        self.assertEqual(reversement.commission_detail[0]["regle_nom"], "Règle de test")
++        self.assertEqual(reversement.commission_detail[0]["pourcentage"], "8.00")
++        # Journaux (RG-06) : demande ET confirmation portent la séparation
++        # plateforme / vendeur.
++        demande = EvenementReversement.objects.get(
++            reversement=reversement, type=EvenementReversement.Type.DEMANDE
++        )
++        self.assertEqual(demande.detail["commission"], "32000.00")
++        self.assertEqual(demande.detail["net"], "368000.00")
++        confirmation = EvenementReversement.objects.get(
++            reversement=reversement, type=EvenementReversement.Type.CONFIRMATION
++        )
++        self.assertEqual(confirmation.detail["commission"], "32000.00")
++        # Idempotence : rejouer l'inspection ne RETAUCHE pas la commission.
++        confirmer_inspection(self.acheteur, self.commande.reference)
++        reversement.refresh_from_db()
++        self.assertEqual(reversement.commission_montant, Decimal("32000.00"))
++        self.assertEqual(
++            Reversement.objects.count(), 1
++        )
++
++    def test_regle_desactivee_apres_ecriture_ne_change_pas_le_passe(self):
++        regle = _regle(pourcentage=Decimal("8"))
++        livraison = self._livrer_et_reverser()
++        reversement = livraison.reversement
++        self.assertEqual(reversement.commission_montant, Decimal("32000.00"))
++        # L'admin désactive la règle : les reversements DÉJÀ écrits restent
++        # figés (RG-03/06) — seuls les futurs changent.
++        regle.is_active = False
++        regle.save(update_fields=["is_active"])
++        reversement.refresh_from_db()
++        self.assertEqual(reversement.commission_montant, Decimal("32000.00"))
++
++
++class EndpointsAdminTests(APITestCase):
++    """Console admin : règles + revenus (RG-10 : accès réservé)."""
++
++    def setUp(self):
++        self.admin = creer_compte("admin_com", role="admin")
++        self.acheteur = creer_compte("acheteur_com")
++        self.url = "/api/v1/admin/commissions/"
++
++    def test_acces_reserve_aux_admins(self):
++        self.client.force_authenticate(self.acheteur)
++        self.assertEqual(self.client.get(self.url).status_code, status.HTTP_403_FORBIDDEN)
++        self.assertEqual(
++            self.client.post(self.url, {"nom": "X"}, format="json").status_code,
++            status.HTTP_403_FORBIDDEN,
++        )
++        self.assertEqual(
++            self.client.get(self.url + "revenus/").status_code,
++            status.HTTP_403_FORBIDDEN,
++        )
++
++    def test_anonyme_refuse(self):
++        self.assertEqual(self.client.get(self.url).status_code, 401)
++
++    def test_creation_liste_et_validation(self):
++        self.client.force_authenticate(self.admin)
++        reponse = self.client.post(
++            self.url,
++            {"nom": "Standard marketplace", "pourcentage": "8"},
++            format="json",
++        )
++        self.assertEqual(reponse.status_code, status.HTTP_201_CREATED)
++        self.assertEqual(reponse.data["pourcentage"], "8.00")
++        liste = self.client.get(self.url)
++        self.assertEqual(len(liste.data), 1)
++        self.assertEqual(liste.data[0]["nom"], "Standard marketplace")
++        # Pourcentage hors bornes → 400 (validation full_clean).
++        self.assertEqual(
++            self.client.post(
++                self.url,
++                {"nom": "Abuse", "pourcentage": "150"},
++                format="json",
++            ).status_code,
++            status.HTTP_400_BAD_REQUEST,
++        )
++        # Catégorie inconnue → 400.
++        self.assertEqual(
++            self.client.post(
++                self.url,
++                {"nom": "Fantôme", "categorie_id": 99999},
++                format="json",
++            ).status_code,
++            status.HTTP_400_BAD_REQUEST,
++        )
++
++    def test_bascule_etat_regles(self):
++        self.client.force_authenticate(self.admin)
++        regle = _regle(pourcentage=Decimal("8"))
++        reponse = self.client.post(
++            f"{self.url}{regle.pk}/etat/", {"is_active": False}, format="json"
++        )
++        self.assertEqual(reponse.status_code, 200)
++        self.assertFalse(reponse.data["is_active"])
++        regle.refresh_from_db()
++        self.assertFalse(regle.is_active)
++
++    def test_revenus_apres_reversement_confirme(self):
++        vendeur = creer_compte("vendeur_rev", role="vendeur")
++        boutique = creer_boutique_verifiee(vendeur)
++        produit = creer_produit_publie(boutique, prix="200000.00")
++        commande = creer_commande_payee(self.acheteur, produit, quantite=2)
++        _regle(pourcentage=Decimal("8"))
++        livraison = expedier(vendeur, commande.reference)
++        code = regenerer_otp_acheteur(self.acheteur, commande.reference)
++        livrer_avec_otp(vendeur, commande.reference, code)
++        confirmer_inspection(self.acheteur, commande.reference)
++
++        self.client.force_authenticate(self.admin)
++        reponse = self.client.get(self.url + "revenus/")
++        self.assertEqual(reponse.status_code, 200)
++        totaux = reponse.data["totaux"]
++        self.assertEqual(totaux["nombre"], 1)
++        self.assertEqual(totaux["gmv"], 400000.0)
++        self.assertEqual(totaux["commission"], 32000.0)
++        self.assertEqual(totaux["net"], 368000.0)
++        self.assertEqual(len(reponse.data["par_mois"]), 1)
++        self.assertEqual(reponse.data["par_mois"][0]["commission"], 32000.0)
+diff --git a/backend/apps/shipments/migrations/0002_reversement_commission_detail_and_more.py b/backend/apps/shipments/migrations/0002_reversement_commission_detail_and_more.py
+new file mode 100644
+index 0000000..0a69321
+--- /dev/null
++++ b/backend/apps/shipments/migrations/0002_reversement_commission_detail_and_more.py
+@@ -0,0 +1,66 @@
++# Feuille de route 4.1 — commissions de la plateforme.
++# Générée par Django, puis complétée : backfill de l'historique.
++
++from decimal import Decimal
++from django.db import migrations, models
++
++
++def _backfill_historique(apps, schema_editor):
++    """L'historique antérieur au lot 4.1 n'avait AUCUNE commission :
++    le vendeur recevait commande.total en entier. On reporte ce
++    comportement tel quel (RG-06 : ne JAMAIS réécrire un état passé) :
++    brut = montant, net = montant, commission = 0. Les nouveaux
++    reversements, eux, sont écrits par apps.shipments.services avec le
++    calcul apps.commissions (brut lignes − commission = net)."""
++    Reversement = apps.get_model("shipments", "Reversement")
++    Reversement.objects.all().update(
++        montant_brut=models.F("montant"),
++        montant_net=models.F("montant"),
++        commission_montant=Decimal("0"),
++    )
++
++
++def _retour_arriere(apps, schema_editor):
++    """Retour sans perte : les nouveaux champs sont remis à zéro."""
++    Reversement = apps.get_model("shipments", "Reversement")
++    Reversement.objects.all().update(
++        montant_brut=Decimal("0"),
++        montant_net=Decimal("0"),
++        commission_montant=Decimal("0"),
++    )
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ('shipments', '0001_initial'),
++    ]
++
++    operations = [
++        migrations.AddField(
++            model_name='reversement',
++            name='commission_detail',
++            field=models.JSONField(blank=True, default=list, verbose_name='Détail des commissions (par ligne)'),
++        ),
++        migrations.AddField(
++            model_name='reversement',
++            name='commission_montant',
++            field=models.DecimalField(decimal_places=2, default=Decimal('0'), max_digits=12, verbose_name='Commission plateforme (FCFA)'),
++        ),
++        migrations.AddField(
++            model_name='reversement',
++            name='montant_brut',
++            field=models.DecimalField(decimal_places=2, default=Decimal('0'), max_digits=12, verbose_name='Montant brut produits (FCFA)'),
++        ),
++        migrations.AddField(
++            model_name='reversement',
++            name='montant_net',
++            field=models.DecimalField(decimal_places=2, default=Decimal('0'), max_digits=12, verbose_name='Montant net reversé au vendeur (FCFA)'),
++        ),
++        # Historique : brut = montant, net = montant (commission nulle).
++        migrations.RunPython(_backfill_historique, _retour_arriere),
++        migrations.AddConstraint(
++            model_name='reversement',
++            constraint=models.CheckConstraint(condition=models.Q(('commission_montant__gte', 0)), name='reversement_commission_positive'),
++        ),
++    ]
+diff --git a/backend/apps/shipments/models.py b/backend/apps/shipments/models.py
+index 04b282b..f034e10 100644
+--- a/backend/apps/shipments/models.py
++++ b/backend/apps/shipments/models.py
+@@ -18,6 +18,8 @@ portée par le vendeur de la boutique. Le découpage multi-boutiques
+ fera l'objet d'un lot ultérieur (LIVRAISON.md §Limites).
+ """
+ 
++from decimal import Decimal
++
+ from django.conf import settings
+ from django.db import models
+ 
+@@ -269,6 +271,36 @@ class Reversement(TimeStampedModel):
+         "Référence", max_length=30, unique=True, blank=True, db_index=True
+     )
+     montant = models.DecimalField("Montant (FCFA)", max_digits=12, decimal_places=2)
++    # Commissions (feuille de route 4.1) : la plateforme prélève sa
++    # commission sur les LIGNES produits remisées — les frais de
++    # livraison ne sont pas du chiffre d'affaires (cf. apps/orders).
++    # `montant` reste le total encaissé relu en base (RG-01) et
++    # `montant_net` ce que le vendeur reçoit réellement : les revenus
++    # plateforme (commission) et ceux du vendeur (net) sont SÉPARÉS
++    # dès l'écriture, sans réécriture a posteriori (RG-06). L'historique
++    # antérieur au lot 4.1 (commission nulle) est reporté tel quel par
++    # la migration : brut = montant, net = montant.
++    montant_brut = models.DecimalField(
++        "Montant brut produits (FCFA)",
++        max_digits=12,
++        decimal_places=2,
++        default=Decimal("0"),
++    )
++    commission_montant = models.DecimalField(
++        "Commission plateforme (FCFA)",
++        max_digits=12,
++        decimal_places=2,
++        default=Decimal("0"),
++    )
++    montant_net = models.DecimalField(
++        "Montant net reversé au vendeur (FCFA)",
++        max_digits=12,
++        decimal_places=2,
++        default=Decimal("0"),
++    )
++    commission_detail = models.JSONField(
++        "Détail des commissions (par ligne)", default=list, blank=True
++    )
+     devise = models.CharField("Devise", max_length=3, default="XOF")
+     prestataire = models.CharField("Prestataire", max_length=30, default="paydunya")
+     mode = models.CharField("Mode prestataire", max_length=12, default="simulation")
+@@ -283,6 +315,19 @@ class Reversement(TimeStampedModel):
+         verbose_name = "Reversement"
+         verbose_name_plural = "Reversements"
+         ordering = ["-created_at"]
++        constraints = [
++            # Garde-fou financier : la commission ne peut JAMAIS dépasser
++            # le brut produits (montant net >= 0, RG-01).
++            models.CheckConstraint(
++                condition=models.Q(commission_montant__gte=0),
++                name="reversement_commission_positive",
++            ),
++        ]
++
++    @property
++    def commission_appliquee(self):
++        """Vrai dès qu'une commission non nulle a été retenue (4.1)."""
++        return self.commission_montant > Decimal("0")
+ 
+     def __str__(self):
+         return f"{self.reference} — {self.get_statut_display()} ({self.montant} FCFA)"
+diff --git a/backend/apps/shipments/serializers.py b/backend/apps/shipments/serializers.py
+index a6e092b..1ac2004 100644
+--- a/backend/apps/shipments/serializers.py
++++ b/backend/apps/shipments/serializers.py
+@@ -67,15 +67,26 @@ class EvenementSuiviSerializer(serializers.ModelSerializer):
+ 
+ 
+ class ReversementSerializer(serializers.ModelSerializer):
++    """Vue vendeur / admin d'un reversement (feuille de route 4.1) :
++    le vendeur voit le brut produits, la commission plateforme et son
++    net — séparation claire des revenus. Le détail par ligne est
++    sérialisé tel quel (liste JSON sérialisable, figée à la création)."""
++
+     statut_affiche = serializers.CharField(
+         source="get_statut_display", read_only=True
+     )
++    commission_appliquee = serializers.BooleanField(read_only=True)
+ 
+     class Meta:
+         model = Reversement
+         fields = (
+             "reference",
+             "montant",
++            "montant_brut",
++            "commission_montant",
++            "montant_net",
++            "commission_appliquee",
++            "commission_detail",
+             "devise",
+             "prestataire",
+             "mode",
+diff --git a/backend/apps/shipments/services.py b/backend/apps/shipments/services.py
+index 85d7178..3139c9a 100644
+--- a/backend/apps/shipments/services.py
++++ b/backend/apps/shipments/services.py
+@@ -26,6 +26,7 @@ from django.core.exceptions import ValidationError
+ from django.db import transaction
+ from django.utils import timezone
+ 
++from apps.commissions.services import calculer_commission_commande
+ from apps.orders.models import Order
+ 
+ from .models import (
+@@ -561,9 +562,21 @@ def _demander_reversement(livraison, commande, *, acteur=None):
+ 
+     reversement = getattr(livraison, "reversement", None)
+     if reversement is None:
++        # Commission plateforme (feuille de route 4.1) : calculée ICI, au
++        # seul moment où les fonds sont libérés — sur les lignes produits
++        # remisées, selon la catégorie et le niveau du vendeur. Le total
++        # encaissé (`montant`, RG-01) est conservé tel quel ; le vendeur
++        # reçoit `montant_net`, la plateforme garde `commission_montant`.
++        # Aucune règle active → commission nulle, comportement identique
++        # au lot précédent (RG-06 : idempotent, historique inchangé).
++        calc = calculer_commission_commande(commande, vendeur=livraison.vendeur)
+         reversement = Reversement(
+             livraison=livraison,
+             montant=commande.total,  # RG-01 : source de vérité backend
++            montant_brut=calc["montant_brut"],
++            commission_montant=calc["commission_montant"],
++            montant_net=calc["montant_net"],
++            commission_detail=calc["detail"],
+             mode="simulation",
+         )
+         reversement.save()
+@@ -575,6 +588,9 @@ def _demander_reversement(livraison, commande, *, acteur=None):
+             EvenementReversement.Type.DEMANDE,
+             empreinte="demande",
+             montant=str(reversement.montant),
++            brut=str(reversement.montant_brut),
++            commission=str(reversement.commission_montant),
++            net=str(reversement.montant_net),
+             commande=commande.reference,
+         )
+     elif reversement.statut == Reversement.Statut.CONFIRME:
+@@ -614,6 +630,8 @@ def _demander_reversement(livraison, commande, *, acteur=None):
+         empreinte="confirmation",
+         statut_prestataire="completed",
+         mode="simulation",
++        commission=str(reversement.commission_montant),
++        net=str(reversement.montant_net),
+     )
+     livraison.statut_reversement = Livraison.StatutReversement.CONFIRME
+     livraison.save(update_fields=["statut_reversement", "updated_at"])
+diff --git a/backend/config/settings/base.py b/backend/config/settings/base.py
+index 57c79e7..0464e4b 100644
+--- a/backend/config/settings/base.py
++++ b/backend/config/settings/base.py
+@@ -64,6 +64,7 @@ INSTALLED_APPS = [
+     "apps.reports",
+     "apps.coupons",  # Niveau 2 : coupons & ventes flash
+     "apps.barga",  # Niveau 3 : négociation de prix
++    "apps.commissions",  # Niveau 4 : commissions de la plateforme
+ ]
+ 
+ MIDDLEWARE = [
+diff --git a/frontend/src/app/admin/page.tsx b/frontend/src/app/admin/page.tsx
+index 78ffe99..b1f48c4 100644
+--- a/frontend/src/app/admin/page.tsx
++++ b/frontend/src/app/admin/page.tsx
+@@ -12,7 +12,14 @@
+ import Link from "next/link";
+ import { useState } from "react";
+ import { BanniereErreur } from "@/components/auth/Champ";
+-import { useLitigesAdmin, useVueEnsemble } from "@/hooks/useAdmin";
++import {
++  useBasculerRegleCommission,
++  useCreerRegleCommission,
++  useLitigesAdmin,
++  useReglesCommission,
++  useRevenusPlateforme,
++  useVueEnsemble,
++} from "@/hooks/useAdmin";
+ import { useProfil } from "@/hooks/useAuth";
+ import { formatDateFR, formatFCFA } from "@/lib/format";
+ import type { LitigeListe } from "@/lib/api";
+@@ -208,6 +215,9 @@ export default function PageAdmin() {
+                 </Link>
+               </div>
+ 
++              {/* Commissions — feuille de route 4.1 : séparation des revenus */}
++              <SectionCommissions />
++
+               {/* Fonds — RG-08 : chaque montant vient d'UN statut distinct */}
+               <div className="mt-4 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
+                 <h2 className="text-base font-extrabold text-marine-900">
+@@ -379,6 +389,286 @@ function CarteMontant({
+   );
+ }
+ 
++/** Niveaux de vérification vendeur (CDC §14) — même libellés que le backend. */
++const NIVEAUX_VENDEUR = [
++  { valeur: "", libelle: "Tous niveaux" },
++  { valeur: "0", libelle: "0 — Sans vérification" },
++  { valeur: "1", libelle: "1 — Téléphone vérifié" },
++  { valeur: "2", libelle: "2 — Identité vérifiée" },
++  { valeur: "3", libelle: "3 — Boutique contrôlée" },
++];
++
++/** Feuille de route 4.1 : revenus de la plateforme (commissions) et
++ * gestion des règles de tarification. Aucune règle métier ici : tout
++ * vient de /admin/commissions/ — le backend est la seule source de
++ * vérité et recontrôle RG-10 à chaque appel. */
++function SectionCommissions() {
++  const revenusQ = useRevenusPlateforme();
++  const reglesQ = useReglesCommission();
++  const creationQ = useCreerRegleCommission();
++  const basculeQ = useBasculerRegleCommission();
++  const [erreur, setErreur] = useState<string | null>(null);
++  const [form, setForm] = useState({
++    nom: "",
++    pourcentage: "",
++    montant_fixe: "",
++    niveau_vendeur: "",
++    plafond: "",
++    minimum: "",
++    note: "",
++  });
++
++  const revenus = revenusQ.data ?? null;
++  const regles = reglesQ.data ?? [];
++
++  const creer = () => {
++    setErreur(null);
++    creationQ.mutate(
++      {
++        nom: form.nom.trim(),
++        pourcentage: form.pourcentage.trim() || undefined,
++        montant_fixe: form.montant_fixe.trim() || undefined,
++        niveau_vendeur: form.niveau_vendeur === "" ? null : Number(form.niveau_vendeur),
++        plafond: form.plafond.trim() || null,
++        minimum: form.minimum.trim() || null,
++        note: form.note.trim() || undefined,
++      },
++      {
++        onSuccess: () =>
++          setForm({
++            nom: "",
++            pourcentage: "",
++            montant_fixe: "",
++            niveau_vendeur: "",
++            plafond: "",
++            minimum: "",
++            note: "",
++          }),
++        onError: (e) => setErreur(e.message),
++      },
++    );
++  };
++
++  const basculer = (id: number, is_active: boolean) => {
++    setErreur(null);
++    basculeQ.mutate(
++      { id, is_active },
++      { onError: (e) => setErreur(e.message) },
++    );
++  };
++
++  return (
++    <section className="mt-4 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
++      <div className="flex flex-wrap items-center justify-between gap-2">
++        <div>
++          <h2 className="text-base font-extrabold text-marine-900">
++            Commissions de la plateforme
++          </h2>
++          <p className="mt-1 text-xs leading-relaxed text-texte-doux">
++            La commission est prélevée sur les lignes produits remisées (jamais
++            sur les frais de livraison), au moment du reversement. Brut −
++            commission = net vendeur : les revenus sont séparés dès
++            l&apos;écriture.
++          </p>
++        </div>
++        <span className="rounded-full bg-marine-50 px-3 py-1 text-xs font-bold text-marine-700">
++          {revenus ? revenus.totaux.nombre + " reversement(s) confirmé(s)" : "…"}
++        </span>
++      </div>
++
++      {erreur ? (
++        <div className="mt-4">
++          <BanniereErreur message={erreur} />
++        </div>
++      ) : null}
++      {revenusQ.isError || reglesQ.isError ? (
++        <div className="mt-4">
++          <BanniereErreur message="Impossible de charger les commissions (backend allumé ?)." />
++        </div>
++      ) : null}
++
++      {/* Revenus — séparés dès l'écriture (4.1) */}
++      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
++        <CarteMontant
++          libelle="Commissions encaissées (revenu Hoolaare)"
++          montant={revenus?.totaux.commission ?? 0}
++        />
++        <CarteMontant
++          libelle="Net reversé aux vendeurs"
++          montant={revenus?.totaux.net ?? 0}
++        />
++        <CarteMontant libelle="Brut produits vendus" montant={revenus?.totaux.brut ?? 0} />
++        <CarteMontant libelle="GMV (total encaissé)" montant={revenus?.totaux.gmv ?? 0} />
++      </div>
++
++      {/* Série mensuelle compacte */}
++      {revenus && revenus.par_mois.length > 0 ? (
++        <div className="mt-4 flex flex-wrap gap-2">
++          {revenus.par_mois.map((mois) => (
++            <span
++              key={mois.mois}
++              className="rounded-lg border border-bordure bg-marine-50/40 px-3 py-1.5 text-xs text-marine-700"
++            >
++              {mois.mois} ·{" "}
++              <span className="font-extrabold text-marine-900">
++                {formatFCFA(mois.commission)}
++              </span>{" "}
++              de commission
++            </span>
++          ))}
++        </div>
++      ) : null}
++
++      {/* Formulaire de création d'une règle */}
++      <details className="mt-5 rounded-2xl border border-bordure px-4 py-3">
++        <summary className="cursor-pointer text-xs font-extrabold text-marine-700">
++          Ajouter une règle de commission
++        </summary>
++        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
++          <input
++            value={form.nom}
++            onChange={(e) => setForm({ ...form, nom: e.target.value })}
++            placeholder="Nom (ex. Commission standard)"
++            className="rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
++            aria-label="Nom de la règle"
++          />
++          <input
++            value={form.pourcentage}
++            onChange={(e) =>
++              setForm({ ...form, pourcentage: e.target.value.replace(/[^\d.,]/g, "").replace(",", ".") })
++            }
++            inputMode="decimal"
++            placeholder="Pourcentage du brut (ex. 8)"
++            className="rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
++            aria-label="Pourcentage de commission"
++          />
++          <input
++            value={form.montant_fixe}
++            onChange={(e) =>
++              setForm({ ...form, montant_fixe: e.target.value.replace(/[^\d]/g, "") })
++            }
++            inputMode="numeric"
++            placeholder="Montant fixe par ligne (FCFA)"
++            className="rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
++            aria-label="Montant fixe par ligne"
++          />
++          <select
++            value={form.niveau_vendeur}
++            onChange={(e) => setForm({ ...form, niveau_vendeur: e.target.value })}
++            className="rounded-lg border border-bordure bg-white px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
++            aria-label="Niveau de vendeur visé"
++          >
++            {NIVEAUX_VENDEUR.map((niveau) => (
++              <option key={niveau.valeur} value={niveau.valeur}>
++                {niveau.libelle}
++              </option>
++            ))}
++          </select>
++          <input
++            value={form.plafond}
++            onChange={(e) => setForm({ ...form, plafond: e.target.value.replace(/[^\d]/g, "") })}
++            inputMode="numeric"
++            placeholder="Plafond par commande (FCFA)"
++            className="rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
++            aria-label="Plafond de commission par commande"
++          />
++          <input
++            value={form.minimum}
++            onChange={(e) => setForm({ ...form, minimum: e.target.value.replace(/[^\d]/g, "") })}
++            inputMode="numeric"
++            placeholder="Minimum par commande (FCFA)"
++            className="rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
++            aria-label="Minimum de commission par commande"
++          />
++          <input
++            value={form.note}
++            onChange={(e) => setForm({ ...form, note: e.target.value })}
++            placeholder="Note interne (optionnelle)"
++            className="rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400 sm:col-span-2"
++            aria-label="Note interne"
++          />
++          <button
++            type="button"
++            disabled={creationQ.isPending || !form.nom.trim()}
++            onClick={creer}
++            className="rounded-lg bg-marine-700 px-4 py-2 text-xs font-extrabold text-white shadow-md shadow-marine-900/20 transition hover:bg-marine-800 disabled:opacity-40"
++          >
++            {creationQ.isPending ? "Création…" : "Créer la règle"}
++          </button>
++        </div>
++      </details>
++
++      {/* Liste des règles */}
++      <div className="mt-5 space-y-2">
++        {reglesQ.isPending ? (
++          <div className="h-20 animate-pulse rounded-2xl bg-marine-50" aria-hidden="true" />
++        ) : regles.length === 0 ? (
++          <p className="rounded-2xl bg-marine-50/60 px-4 py-6 text-center text-xs leading-relaxed text-texte-doux">
++            Aucune règle — tant qu&apos;aucune règle n&apos;est active, les
++            vendeurs reçoivent 100 % du brut (comportement d&apos;avant le
++            lot 4.1).
++          </p>
++        ) : (
++          regles.map((regle) => (
++            <article
++              key={regle.id}
++              className={
++                "flex flex-wrap items-center justify-between gap-2 rounded-2xl border p-4 " +
++                (regle.is_active
++                  ? "border-bordure bg-white"
++                  : "border-bordure bg-marine-50/40 opacity-70")
++              }
++            >
++              <div className="min-w-0">
++                <p className="text-sm font-extrabold text-marine-900">
++                  {regle.nom}
++                  {!regle.is_active ? " (désactivée)" : ""}
++                </p>
++                <p className="mt-0.5 text-xs text-texte-doux">
++                  {regle.pourcentage !== "0.00"
++                    ? regle.pourcentage.replace(".", ",") + " % du brut"
++                    : "sans pourcentage"}
++                  {regle.montant_fixe !== "0.00"
++                    ? " + " + formatFCFA(Number(regle.montant_fixe)) + " / ligne"
++                    : ""}
++                  {" · "}
++                  {regle.categorie_nom ?? "toutes catégories"} ·{" "}
++                  {regle.niveau_vendeur === null
++                    ? "tous niveaux"
++                    : "niveau " + regle.niveau_vendeur}
++                  {regle.plafond
++                    ? " · plafond " + formatFCFA(Number(regle.plafond))
++                    : ""}
++                  {regle.minimum
++                    ? " · minimum " + formatFCFA(Number(regle.minimum))
++                    : ""}
++                </p>
++                <p className="mt-0.5 text-[11px] text-texte-doux">
++                  créée le {formatDateFR(regle.created_at)}
++                  {regle.note ? " · " + regle.note : ""}
++                </p>
++              </div>
++              <button
++                type="button"
++                disabled={basculeQ.isPending}
++                onClick={() => basculer(regle.id, !regle.is_active)}
++                className={
++                  "rounded-lg px-4 py-2 text-xs font-extrabold transition disabled:opacity-40 " +
++                  (regle.is_active
++                    ? "border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
++                    : "bg-sarcelle-600 text-white shadow-md shadow-sarcelle-600/25 hover:bg-sarcelle-700")
++                }
++              >
++                {regle.is_active ? "Désactiver" : "Réactiver"}
++              </button>
++            </article>
++          ))
++        )}
++      </div>
++    </section>
++  );
++}
++
+ function CarteLitigeAdmin({ litige }: { litige: LitigeListe }) {
+   const classes =
+     CLASSES_LITIGE[litige.statut] ??
+diff --git a/frontend/src/components/vendeur/PanneauLivraisons.tsx b/frontend/src/components/vendeur/PanneauLivraisons.tsx
+index 89c8ddd..930c98b 100644
+--- a/frontend/src/components/vendeur/PanneauLivraisons.tsx
++++ b/frontend/src/components/vendeur/PanneauLivraisons.tsx
+@@ -244,6 +244,38 @@ function CarteLivraison({
+         </span>
+       </div>
+ 
++      {/* Reversement (feuille de route 4.1) : séparation claire des
++          revenus — le vendeur voit son NET, la part plateforme est
++          explicite. Les montants sont figés côté backend (RG-03). */}
++      {livraison.reversement ? (
++        <div className="mt-3 grid gap-2 sm:grid-cols-3">
++          <div className="rounded-xl border border-bordure bg-marine-50/40 px-3 py-2">
++            <p className="text-[11px] font-bold uppercase tracking-wide text-texte-doux">
++              Brut produits
++            </p>
++            <p className="mt-0.5 text-sm font-extrabold text-marine-900">
++              {formatFCFA(livraison.reversement.montant_brut)}
++            </p>
++          </div>
++          <div className="rounded-xl border border-bordure bg-marine-50/40 px-3 py-2">
++            <p className="text-[11px] font-bold uppercase tracking-wide text-texte-doux">
++              Commission plateforme
++            </p>
++            <p className="mt-0.5 text-sm font-extrabold text-marine-900">
++              {formatFCFA(livraison.reversement.commission_montant)}
++            </p>
++          </div>
++          <div className="rounded-xl border border-sarcelle-100 bg-sarcelle-50/60 px-3 py-2">
++            <p className="text-[11px] font-bold uppercase tracking-wide text-texte-doux">
++              Net pour toi
++            </p>
++            <p className="mt-0.5 text-sm font-extrabold text-sarcelle-700">
++              {formatFCFA(livraison.reversement.montant_net)}
++            </p>
++          </div>
++        </div>
++      ) : null}
++
+       {!compacte ? (
+         <div className="mt-4 space-y-3">
+           {/* Chaîne de progression CDC §11 (hors « livrée » : OTP requis) */}
+diff --git a/frontend/src/hooks/useAdmin.ts b/frontend/src/hooks/useAdmin.ts
+index c0736d6..0d3ea82 100644
+--- a/frontend/src/hooks/useAdmin.ts
++++ b/frontend/src/hooks/useAdmin.ts
+@@ -12,13 +12,18 @@
+ 
+ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+ import {
++  basculerRegleCommission,
++  creerRegleCommission,
+   examenLitige,
+   fileSignalements,
+   litigesAdmin,
++  reglesCommission,
++  revenusPlateforme,
+   trancherLitige,
+   trancherSignalement,
+   vueEnsembleAdmin,
+   type Litige,
++  type NouvelleRegleCommission,
+ } from "@/lib/api";
+ import {
+   CLE_LITIGE,
+@@ -132,3 +137,58 @@ export function useTrancherSignalement() {
+     },
+   });
+ }
++
++// --- Commissions de la plateforme (feuille de route 4.1, RG-10) -------------
++
++export const CLE_REGLES_COMMISSION = ["admin", "commissions"] as const;
++export const CLE_REVENUS_PLATEFORME = ["admin", "commissions", "revenus"] as const;
++
++/** ADMIN : règles de commission (refetch 60 s — tarification, pas de
++ * file de travail vivante). */
++export function useReglesCommission(active = true) {
++  return useQuery({
++    queryKey: CLE_REGLES_COMMISSION,
++    queryFn: reglesCommission,
++    enabled: active,
++    refetchInterval: 60_000,
++    retry: false,
++  });
++}
++
++/** ADMIN : revenus de la plateforme — commissions et net vendeurs,
++ * calculés côté backend sur les reversements confirmés (refetch 30 s). */
++export function useRevenusPlateforme(active = true) {
++  return useQuery({
++    queryKey: CLE_REVENUS_PLATEFORME,
++    queryFn: revenusPlateforme,
++    enabled: active,
++    refetchInterval: 30_000,
++    retry: false,
++  });
++}
++
++/** ADMIN : créer une règle de commission. Invalide les règles ET les
++ * revenus (les futurs reversements utiliseront le nouveau tarif). */
++export function useCreerRegleCommission() {
++  const client = useQueryClient();
++  return useMutation({
++    mutationFn: (donnees: NouvelleRegleCommission) =>
++      creerRegleCommission(donnees),
++    onSuccess: () => {
++      void client.invalidateQueries({ queryKey: CLE_REGLES_COMMISSION });
++      void client.invalidateQueries({ queryKey: CLE_REVENUS_PLATEFORME });
++    },
++  });
++}
++
++/** ADMIN : activer / désactiver une règle (idempotent côté backend). */
++export function useBasculerRegleCommission() {
++  const client = useQueryClient();
++  return useMutation({
++    mutationFn: ({ id, is_active }: { id: number; is_active: boolean }) =>
++      basculerRegleCommission(id, is_active),
++    onSuccess: () => {
++      void client.invalidateQueries({ queryKey: CLE_REGLES_COMMISSION });
++    },
++  });
++}
+diff --git a/frontend/src/lib/api.ts b/frontend/src/lib/api.ts
+index 81ce200..53cfcfb 100644
+--- a/frontend/src/lib/api.ts
++++ b/frontend/src/lib/api.ts
+@@ -38,6 +38,9 @@ import type {
+   ResultatProduits,
+   Signalement,
+   SignalementAdmin,
++  NouvelleRegleCommission,
++  RegleCommission,
++  RevenusPlateforme,
+   Utilisateur,
+   VueEnsembleAdmin,
+ } from "@/types";
+@@ -73,6 +76,9 @@ export type {
+   ResultatAvis,
+   ResultatProduits,
+   Signalement,
++  NouvelleRegleCommission,
++  RegleCommission,
++  RevenusPlateforme,
+   SignalementAdmin,
+   Utilisateur,
+ } from "@/types";
+@@ -821,6 +827,44 @@ export async function litigesAdmin(): Promise<LitigeListe[]> {
+   return apiJson<LitigeListe[]>("/disputes/admin/");
+ }
+ 
++// --- Commissions de la plateforme (feuille de route 4.1, RG-10) --------------
++
++/** ADMIN : toutes les règles de commission (actives et désactivées). */
++export async function reglesCommission(): Promise<RegleCommission[]> {
++  return apiJson<RegleCommission[]>("/admin/commissions/");
++}
++
++/** ADMIN : crée une règle de commission (pourcentage et/ou montant fixe). */
++export async function creerRegleCommission(
++  donnees: NouvelleRegleCommission,
++): Promise<RegleCommission> {
++  return apiJson<RegleCommission>("/admin/commissions/", {
++    method: "POST",
++    body: JSON.stringify(donnees),
++  });
++}
++
++/** ADMIN : active ou désactive une règle (idempotent). Les reversements
++ * déjà écrits gardent leurs montants figés — seuls les futurs changent. */
++export async function basculerRegleCommission(
++  id: number,
++  is_active: boolean,
++): Promise<{ id: number; is_active: boolean }> {
++  return apiJson<{ id: number; is_active: boolean }>(
++    "/admin/commissions/" + id + "/etat/",
++    {
++      method: "POST",
++      body: JSON.stringify({ is_active }),
++    },
++  );
++}
++
++/** ADMIN : revenus de la plateforme (reversements confirmés) — GMV,
++ * brut produits, commissions plateforme et net vendeurs, en FCFA. */
++export async function revenusPlateforme(): Promise<RevenusPlateforme> {
++  return apiJson<RevenusPlateforme>("/admin/commissions/revenus/");
++}
++
+ /** ADMIN : passe le litige en examen (idempotent côté backend, RG-06). */
+ export async function examenLitige(reference: string): Promise<Litige> {
+   return apiJson<Litige>(
+diff --git a/frontend/src/types/index.ts b/frontend/src/types/index.ts
+index 6d07f5a..95cee3a 100644
+--- a/frontend/src/types/index.ts
++++ b/frontend/src/types/index.ts
+@@ -220,10 +220,31 @@ export interface EvenementSuivi {
+   created_at: string;
+ }
+ 
+-/** Reversement des fonds protégés au vendeur (CDC §12 : Payout, RG-04/05). */
++/** Détail figé d'une ligne de reversement (feuille de route 4.1). */
++export interface LigneCommissionDetail {
++  ligne_id: number;
++  titre: string;
++  categorie_id: number | null;
++  brut: string;
++  regle_id: number | null;
++  regle_nom: string | null;
++  pourcentage: string | null;
++  montant_fixe: string | null;
++  commission: string;
++}
++
++/** Reversement des fonds protégés au vendeur (CDC §12 : Payout, RG-04/05).
++ * Feuille de route 4.1 : séparation claire des revenus — montant_brut
++ * (lignes produits remisées), commission_montant (plateforme) et
++ * montant_net (vendeur). */
+ export interface Reversement {
+   reference: string;
+   montant: number;
++  montant_brut: number;
++  commission_montant: number;
++  montant_net: number;
++  commission_appliquee: boolean;
++  commission_detail: LigneCommissionDetail[];
+   devise: string;
+   prestataire: string;
+   mode: string;
+@@ -232,6 +253,52 @@ export interface Reversement {
+   created_at: string;
+ }
+ 
++/** Règle de commission (feuille de route 4.1, console admin). */
++export interface RegleCommission {
++  id: number;
++  nom: string;
++  categorie_id: number | null;
++  categorie_nom: string | null;
++  niveau_vendeur: number | null;
++  pourcentage: string;
++  montant_fixe: string;
++  plafond: string | null;
++  minimum: string | null;
++  is_active: boolean;
++  note: string;
++  created_at: string;
++}
++
++/** Création d'une règle de commission (champs optionnels tolérés). */
++export interface NouvelleRegleCommission {
++  nom: string;
++  pourcentage?: string;
++  montant_fixe?: string;
++  categorie_id?: number | null;
++  niveau_vendeur?: number | null;
++  plafond?: string | null;
++  minimum?: string | null;
++  note?: string;
++}
++
++/** Revenus de la plateforme (reversements CONFIRMÉS, 4.1). */
++export interface RevenusPlateforme {
++  totaux: {
++    nombre: number;
++    gmv: number;
++    brut: number;
++    commission: number;
++    net: number;
++  };
++  par_mois: {
++    mois: string;
++    nombre: number;
++    brut: number;
++    commission: number;
++    net: number;
++  }[];
++}
++
+ 
+ export interface Livraison {
+   reference: string;

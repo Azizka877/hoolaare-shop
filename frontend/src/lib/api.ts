@@ -38,6 +38,9 @@ import type {
   ResultatProduits,
   Signalement,
   SignalementAdmin,
+  NouvelleRegleCommission,
+  RegleCommission,
+  RevenusPlateforme,
   Utilisateur,
   VueEnsembleAdmin,
 } from "@/types";
@@ -73,6 +76,9 @@ export type {
   ResultatAvis,
   ResultatProduits,
   Signalement,
+  NouvelleRegleCommission,
+  RegleCommission,
+  RevenusPlateforme,
   SignalementAdmin,
   Utilisateur,
 } from "@/types";
@@ -819,6 +825,44 @@ export async function vueEnsembleAdmin(): Promise<VueEnsembleAdmin> {
 /** ADMIN : centre de résolution — tous les litiges (RG-10). */
 export async function litigesAdmin(): Promise<LitigeListe[]> {
   return apiJson<LitigeListe[]>("/disputes/admin/");
+}
+
+// --- Commissions de la plateforme (feuille de route 4.1, RG-10) --------------
+
+/** ADMIN : toutes les règles de commission (actives et désactivées). */
+export async function reglesCommission(): Promise<RegleCommission[]> {
+  return apiJson<RegleCommission[]>("/admin/commissions/");
+}
+
+/** ADMIN : crée une règle de commission (pourcentage et/ou montant fixe). */
+export async function creerRegleCommission(
+  donnees: NouvelleRegleCommission,
+): Promise<RegleCommission> {
+  return apiJson<RegleCommission>("/admin/commissions/", {
+    method: "POST",
+    body: JSON.stringify(donnees),
+  });
+}
+
+/** ADMIN : active ou désactive une règle (idempotent). Les reversements
+ * déjà écrits gardent leurs montants figés — seuls les futurs changent. */
+export async function basculerRegleCommission(
+  id: number,
+  is_active: boolean,
+): Promise<{ id: number; is_active: boolean }> {
+  return apiJson<{ id: number; is_active: boolean }>(
+    "/admin/commissions/" + id + "/etat/",
+    {
+      method: "POST",
+      body: JSON.stringify({ is_active }),
+    },
+  );
+}
+
+/** ADMIN : revenus de la plateforme (reversements confirmés) — GMV,
+ * brut produits, commissions plateforme et net vendeurs, en FCFA. */
+export async function revenusPlateforme(): Promise<RevenusPlateforme> {
+  return apiJson<RevenusPlateforme>("/admin/commissions/revenus/");
 }
 
 /** ADMIN : passe le litige en examen (idempotent côté backend, RG-06). */

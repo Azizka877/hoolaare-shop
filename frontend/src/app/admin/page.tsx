@@ -12,7 +12,14 @@
 import Link from "next/link";
 import { useState } from "react";
 import { BanniereErreur } from "@/components/auth/Champ";
-import { useLitigesAdmin, useVueEnsemble } from "@/hooks/useAdmin";
+import {
+  useBasculerRegleCommission,
+  useCreerRegleCommission,
+  useLitigesAdmin,
+  useReglesCommission,
+  useRevenusPlateforme,
+  useVueEnsemble,
+} from "@/hooks/useAdmin";
 import { useProfil } from "@/hooks/useAuth";
 import { formatDateFR, formatFCFA } from "@/lib/format";
 import type { LitigeListe } from "@/lib/api";
@@ -208,6 +215,9 @@ export default function PageAdmin() {
                 </Link>
               </div>
 
+              {/* Commissions — feuille de route 4.1 : séparation des revenus */}
+              <SectionCommissions />
+
               {/* Fonds — RG-08 : chaque montant vient d'UN statut distinct */}
               <div className="mt-4 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
                 <h2 className="text-base font-extrabold text-marine-900">
@@ -376,6 +386,286 @@ function CarteMontant({
         {formatFCFA(montant)}
       </p>
     </div>
+  );
+}
+
+/** Niveaux de vérification vendeur (CDC §14) — même libellés que le backend. */
+const NIVEAUX_VENDEUR = [
+  { valeur: "", libelle: "Tous niveaux" },
+  { valeur: "0", libelle: "0 — Sans vérification" },
+  { valeur: "1", libelle: "1 — Téléphone vérifié" },
+  { valeur: "2", libelle: "2 — Identité vérifiée" },
+  { valeur: "3", libelle: "3 — Boutique contrôlée" },
+];
+
+/** Feuille de route 4.1 : revenus de la plateforme (commissions) et
+ * gestion des règles de tarification. Aucune règle métier ici : tout
+ * vient de /admin/commissions/ — le backend est la seule source de
+ * vérité et recontrôle RG-10 à chaque appel. */
+function SectionCommissions() {
+  const revenusQ = useRevenusPlateforme();
+  const reglesQ = useReglesCommission();
+  const creationQ = useCreerRegleCommission();
+  const basculeQ = useBasculerRegleCommission();
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [form, setForm] = useState({
+    nom: "",
+    pourcentage: "",
+    montant_fixe: "",
+    niveau_vendeur: "",
+    plafond: "",
+    minimum: "",
+    note: "",
+  });
+
+  const revenus = revenusQ.data ?? null;
+  const regles = reglesQ.data ?? [];
+
+  const creer = () => {
+    setErreur(null);
+    creationQ.mutate(
+      {
+        nom: form.nom.trim(),
+        pourcentage: form.pourcentage.trim() || undefined,
+        montant_fixe: form.montant_fixe.trim() || undefined,
+        niveau_vendeur: form.niveau_vendeur === "" ? null : Number(form.niveau_vendeur),
+        plafond: form.plafond.trim() || null,
+        minimum: form.minimum.trim() || null,
+        note: form.note.trim() || undefined,
+      },
+      {
+        onSuccess: () =>
+          setForm({
+            nom: "",
+            pourcentage: "",
+            montant_fixe: "",
+            niveau_vendeur: "",
+            plafond: "",
+            minimum: "",
+            note: "",
+          }),
+        onError: (e) => setErreur(e.message),
+      },
+    );
+  };
+
+  const basculer = (id: number, is_active: boolean) => {
+    setErreur(null);
+    basculeQ.mutate(
+      { id, is_active },
+      { onError: (e) => setErreur(e.message) },
+    );
+  };
+
+  return (
+    <section className="mt-4 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-base font-extrabold text-marine-900">
+            Commissions de la plateforme
+          </h2>
+          <p className="mt-1 text-xs leading-relaxed text-texte-doux">
+            La commission est prélevée sur les lignes produits remisées (jamais
+            sur les frais de livraison), au moment du reversement. Brut −
+            commission = net vendeur : les revenus sont séparés dès
+            l&apos;écriture.
+          </p>
+        </div>
+        <span className="rounded-full bg-marine-50 px-3 py-1 text-xs font-bold text-marine-700">
+          {revenus ? revenus.totaux.nombre + " reversement(s) confirmé(s)" : "…"}
+        </span>
+      </div>
+
+      {erreur ? (
+        <div className="mt-4">
+          <BanniereErreur message={erreur} />
+        </div>
+      ) : null}
+      {revenusQ.isError || reglesQ.isError ? (
+        <div className="mt-4">
+          <BanniereErreur message="Impossible de charger les commissions (backend allumé ?)." />
+        </div>
+      ) : null}
+
+      {/* Revenus — séparés dès l'écriture (4.1) */}
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <CarteMontant
+          libelle="Commissions encaissées (revenu Hoolaare)"
+          montant={revenus?.totaux.commission ?? 0}
+        />
+        <CarteMontant
+          libelle="Net reversé aux vendeurs"
+          montant={revenus?.totaux.net ?? 0}
+        />
+        <CarteMontant libelle="Brut produits vendus" montant={revenus?.totaux.brut ?? 0} />
+        <CarteMontant libelle="GMV (total encaissé)" montant={revenus?.totaux.gmv ?? 0} />
+      </div>
+
+      {/* Série mensuelle compacte */}
+      {revenus && revenus.par_mois.length > 0 ? (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {revenus.par_mois.map((mois) => (
+            <span
+              key={mois.mois}
+              className="rounded-lg border border-bordure bg-marine-50/40 px-3 py-1.5 text-xs text-marine-700"
+            >
+              {mois.mois} ·{" "}
+              <span className="font-extrabold text-marine-900">
+                {formatFCFA(mois.commission)}
+              </span>{" "}
+              de commission
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      {/* Formulaire de création d'une règle */}
+      <details className="mt-5 rounded-2xl border border-bordure px-4 py-3">
+        <summary className="cursor-pointer text-xs font-extrabold text-marine-700">
+          Ajouter une règle de commission
+        </summary>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <input
+            value={form.nom}
+            onChange={(e) => setForm({ ...form, nom: e.target.value })}
+            placeholder="Nom (ex. Commission standard)"
+            className="rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
+            aria-label="Nom de la règle"
+          />
+          <input
+            value={form.pourcentage}
+            onChange={(e) =>
+              setForm({ ...form, pourcentage: e.target.value.replace(/[^\d.,]/g, "").replace(",", ".") })
+            }
+            inputMode="decimal"
+            placeholder="Pourcentage du brut (ex. 8)"
+            className="rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
+            aria-label="Pourcentage de commission"
+          />
+          <input
+            value={form.montant_fixe}
+            onChange={(e) =>
+              setForm({ ...form, montant_fixe: e.target.value.replace(/[^\d]/g, "") })
+            }
+            inputMode="numeric"
+            placeholder="Montant fixe par ligne (FCFA)"
+            className="rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
+            aria-label="Montant fixe par ligne"
+          />
+          <select
+            value={form.niveau_vendeur}
+            onChange={(e) => setForm({ ...form, niveau_vendeur: e.target.value })}
+            className="rounded-lg border border-bordure bg-white px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
+            aria-label="Niveau de vendeur visé"
+          >
+            {NIVEAUX_VENDEUR.map((niveau) => (
+              <option key={niveau.valeur} value={niveau.valeur}>
+                {niveau.libelle}
+              </option>
+            ))}
+          </select>
+          <input
+            value={form.plafond}
+            onChange={(e) => setForm({ ...form, plafond: e.target.value.replace(/[^\d]/g, "") })}
+            inputMode="numeric"
+            placeholder="Plafond par commande (FCFA)"
+            className="rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
+            aria-label="Plafond de commission par commande"
+          />
+          <input
+            value={form.minimum}
+            onChange={(e) => setForm({ ...form, minimum: e.target.value.replace(/[^\d]/g, "") })}
+            inputMode="numeric"
+            placeholder="Minimum par commande (FCFA)"
+            className="rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400"
+            aria-label="Minimum de commission par commande"
+          />
+          <input
+            value={form.note}
+            onChange={(e) => setForm({ ...form, note: e.target.value })}
+            placeholder="Note interne (optionnelle)"
+            className="rounded-lg border border-bordure px-3 py-2 text-sm text-marine-900 outline-none focus:border-sarcelle-400 sm:col-span-2"
+            aria-label="Note interne"
+          />
+          <button
+            type="button"
+            disabled={creationQ.isPending || !form.nom.trim()}
+            onClick={creer}
+            className="rounded-lg bg-marine-700 px-4 py-2 text-xs font-extrabold text-white shadow-md shadow-marine-900/20 transition hover:bg-marine-800 disabled:opacity-40"
+          >
+            {creationQ.isPending ? "Création…" : "Créer la règle"}
+          </button>
+        </div>
+      </details>
+
+      {/* Liste des règles */}
+      <div className="mt-5 space-y-2">
+        {reglesQ.isPending ? (
+          <div className="h-20 animate-pulse rounded-2xl bg-marine-50" aria-hidden="true" />
+        ) : regles.length === 0 ? (
+          <p className="rounded-2xl bg-marine-50/60 px-4 py-6 text-center text-xs leading-relaxed text-texte-doux">
+            Aucune règle — tant qu&apos;aucune règle n&apos;est active, les
+            vendeurs reçoivent 100 % du brut (comportement d&apos;avant le
+            lot 4.1).
+          </p>
+        ) : (
+          regles.map((regle) => (
+            <article
+              key={regle.id}
+              className={
+                "flex flex-wrap items-center justify-between gap-2 rounded-2xl border p-4 " +
+                (regle.is_active
+                  ? "border-bordure bg-white"
+                  : "border-bordure bg-marine-50/40 opacity-70")
+              }
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-extrabold text-marine-900">
+                  {regle.nom}
+                  {!regle.is_active ? " (désactivée)" : ""}
+                </p>
+                <p className="mt-0.5 text-xs text-texte-doux">
+                  {regle.pourcentage !== "0.00"
+                    ? regle.pourcentage.replace(".", ",") + " % du brut"
+                    : "sans pourcentage"}
+                  {regle.montant_fixe !== "0.00"
+                    ? " + " + formatFCFA(Number(regle.montant_fixe)) + " / ligne"
+                    : ""}
+                  {" · "}
+                  {regle.categorie_nom ?? "toutes catégories"} ·{" "}
+                  {regle.niveau_vendeur === null
+                    ? "tous niveaux"
+                    : "niveau " + regle.niveau_vendeur}
+                  {regle.plafond
+                    ? " · plafond " + formatFCFA(Number(regle.plafond))
+                    : ""}
+                  {regle.minimum
+                    ? " · minimum " + formatFCFA(Number(regle.minimum))
+                    : ""}
+                </p>
+                <p className="mt-0.5 text-[11px] text-texte-doux">
+                  créée le {formatDateFR(regle.created_at)}
+                  {regle.note ? " · " + regle.note : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={basculeQ.isPending}
+                onClick={() => basculer(regle.id, !regle.is_active)}
+                className={
+                  "rounded-lg px-4 py-2 text-xs font-extrabold transition disabled:opacity-40 " +
+                  (regle.is_active
+                    ? "border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+                    : "bg-sarcelle-600 text-white shadow-md shadow-sarcelle-600/25 hover:bg-sarcelle-700")
+                }
+              >
+                {regle.is_active ? "Désactiver" : "Réactiver"}
+              </button>
+            </article>
+          ))
+        )}
+      </div>
+    </section>
   );
 }
 

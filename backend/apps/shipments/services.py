@@ -26,6 +26,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from apps.commissions.services import calculer_commission_commande
 from apps.orders.models import Order
 
 from .models import (
@@ -561,9 +562,21 @@ def _demander_reversement(livraison, commande, *, acteur=None):
 
     reversement = getattr(livraison, "reversement", None)
     if reversement is None:
+        # Commission plateforme (feuille de route 4.1) : calculée ICI, au
+        # seul moment où les fonds sont libérés — sur les lignes produits
+        # remisées, selon la catégorie et le niveau du vendeur. Le total
+        # encaissé (`montant`, RG-01) est conservé tel quel ; le vendeur
+        # reçoit `montant_net`, la plateforme garde `commission_montant`.
+        # Aucune règle active → commission nulle, comportement identique
+        # au lot précédent (RG-06 : idempotent, historique inchangé).
+        calc = calculer_commission_commande(commande, vendeur=livraison.vendeur)
         reversement = Reversement(
             livraison=livraison,
             montant=commande.total,  # RG-01 : source de vérité backend
+            montant_brut=calc["montant_brut"],
+            commission_montant=calc["commission_montant"],
+            montant_net=calc["montant_net"],
+            commission_detail=calc["detail"],
             mode="simulation",
         )
         reversement.save()
@@ -575,6 +588,9 @@ def _demander_reversement(livraison, commande, *, acteur=None):
             EvenementReversement.Type.DEMANDE,
             empreinte="demande",
             montant=str(reversement.montant),
+            brut=str(reversement.montant_brut),
+            commission=str(reversement.commission_montant),
+            net=str(reversement.montant_net),
             commande=commande.reference,
         )
     elif reversement.statut == Reversement.Statut.CONFIRME:
@@ -614,6 +630,8 @@ def _demander_reversement(livraison, commande, *, acteur=None):
         empreinte="confirmation",
         statut_prestataire="completed",
         mode="simulation",
+        commission=str(reversement.commission_montant),
+        net=str(reversement.montant_net),
     )
     livraison.statut_reversement = Livraison.StatutReversement.CONFIRME
     livraison.save(update_fields=["statut_reversement", "updated_at"])

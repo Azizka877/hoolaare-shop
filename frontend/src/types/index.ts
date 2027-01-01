@@ -220,16 +220,83 @@ export interface EvenementSuivi {
   created_at: string;
 }
 
-/** Reversement des fonds protégés au vendeur (CDC §12 : Payout, RG-04/05). */
+/** Détail figé d'une ligne de reversement (feuille de route 4.1). */
+export interface LigneCommissionDetail {
+  ligne_id: number;
+  titre: string;
+  categorie_id: number | null;
+  brut: string;
+  regle_id: number | null;
+  regle_nom: string | null;
+  pourcentage: string | null;
+  montant_fixe: string | null;
+  commission: string;
+}
+
+/** Reversement des fonds protégés au vendeur (CDC §12 : Payout, RG-04/05).
+ * Feuille de route 4.1 : séparation claire des revenus — montant_brut
+ * (lignes produits remisées), commission_montant (plateforme) et
+ * montant_net (vendeur). */
 export interface Reversement {
   reference: string;
   montant: number;
+  montant_brut: number;
+  commission_montant: number;
+  montant_net: number;
+  commission_appliquee: boolean;
+  commission_detail: LigneCommissionDetail[];
   devise: string;
   prestataire: string;
   mode: string;
   statut: string;
   statut_affiche: string;
   created_at: string;
+}
+
+/** Règle de commission (feuille de route 4.1, console admin). */
+export interface RegleCommission {
+  id: number;
+  nom: string;
+  categorie_id: number | null;
+  categorie_nom: string | null;
+  niveau_vendeur: number | null;
+  pourcentage: string;
+  montant_fixe: string;
+  plafond: string | null;
+  minimum: string | null;
+  is_active: boolean;
+  note: string;
+  created_at: string;
+}
+
+/** Création d'une règle de commission (champs optionnels tolérés). */
+export interface NouvelleRegleCommission {
+  nom: string;
+  pourcentage?: string;
+  montant_fixe?: string;
+  categorie_id?: number | null;
+  niveau_vendeur?: number | null;
+  plafond?: string | null;
+  minimum?: string | null;
+  note?: string;
+}
+
+/** Revenus de la plateforme (reversements CONFIRMÉS, 4.1). */
+export interface RevenusPlateforme {
+  totaux: {
+    nombre: number;
+    gmv: number;
+    brut: number;
+    commission: number;
+    net: number;
+  };
+  par_mois: {
+    mois: string;
+    nombre: number;
+    brut: number;
+    commission: number;
+    net: number;
+  }[];
 }
 
 

@@ -67,15 +67,26 @@ class EvenementSuiviSerializer(serializers.ModelSerializer):
 
 
 class ReversementSerializer(serializers.ModelSerializer):
+    """Vue vendeur / admin d'un reversement (feuille de route 4.1) :
+    le vendeur voit le brut produits, la commission plateforme et son
+    net — séparation claire des revenus. Le détail par ligne est
+    sérialisé tel quel (liste JSON sérialisable, figée à la création)."""
+
     statut_affiche = serializers.CharField(
         source="get_statut_display", read_only=True
     )
+    commission_appliquee = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Reversement
         fields = (
             "reference",
             "montant",
+            "montant_brut",
+            "commission_montant",
+            "montant_net",
+            "commission_appliquee",
+            "commission_detail",
             "devise",
             "prestataire",
             "mode",

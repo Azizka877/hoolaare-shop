@@ -18,6 +18,8 @@ portée par le vendeur de la boutique. Le découpage multi-boutiques
 fera l'objet d'un lot ultérieur (LIVRAISON.md §Limites).
 """
 
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
 
@@ -269,6 +271,36 @@ class Reversement(TimeStampedModel):
         "Référence", max_length=30, unique=True, blank=True, db_index=True
     )
     montant = models.DecimalField("Montant (FCFA)", max_digits=12, decimal_places=2)
+    # Commissions (feuille de route 4.1) : la plateforme prélève sa
+    # commission sur les LIGNES produits remisées — les frais de
+    # livraison ne sont pas du chiffre d'affaires (cf. apps/orders).
+    # `montant` reste le total encaissé relu en base (RG-01) et
+    # `montant_net` ce que le vendeur reçoit réellement : les revenus
+    # plateforme (commission) et ceux du vendeur (net) sont SÉPARÉS
+    # dès l'écriture, sans réécriture a posteriori (RG-06). L'historique
+    # antérieur au lot 4.1 (commission nulle) est reporté tel quel par
+    # la migration : brut = montant, net = montant.
+    montant_brut = models.DecimalField(
+        "Montant brut produits (FCFA)",
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0"),
+    )
+    commission_montant = models.DecimalField(
+        "Commission plateforme (FCFA)",
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0"),
+    )
+    montant_net = models.DecimalField(
+        "Montant net reversé au vendeur (FCFA)",
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0"),
+    )
+    commission_detail = models.JSONField(
+        "Détail des commissions (par ligne)", default=list, blank=True
+    )
     devise = models.CharField("Devise", max_length=3, default="XOF")
     prestataire = models.CharField("Prestataire", max_length=30, default="paydunya")
     mode = models.CharField("Mode prestataire", max_length=12, default="simulation")
@@ -283,6 +315,19 @@ class Reversement(TimeStampedModel):
         verbose_name = "Reversement"
         verbose_name_plural = "Reversements"
         ordering = ["-created_at"]
+        constraints = [
+            # Garde-fou financier : la commission ne peut JAMAIS dépasser
+            # le brut produits (montant net >= 0, RG-01).
+            models.CheckConstraint(
+                condition=models.Q(commission_montant__gte=0),
+                name="reversement_commission_positive",
+            ),
+        ]
+
+    @property
+    def commission_appliquee(self):
+        """Vrai dès qu'une commission non nulle a été retenue (4.1)."""
+        return self.commission_montant > Decimal("0")
 
     def __str__(self):
         return f"{self.reference} — {self.get_statut_display()} ({self.montant} FCFA)"

@@ -291,3 +291,220 @@ class DesactiverZoneAdminView(APIView):
         zone.is_active = False
         zone.save(update_fields=["is_active", "updated_at"])
         return Response({"id": zone.pk, "is_active": zone.is_active})
+
+
+# --- Commissions de la plateforme (feuille de route 4.1) ---------------------
+# RG-10 : chaque route recontrôle le rôle admin. Aucun état métier n'est
+# modifié ici (les règles de tarification ne sont pas des états RG-08) —
+# le CALCUL reste dans apps.commissions.services et l'ÉCRITURE dans
+# apps.shipments.Reversement : une seule implémentation, pas de
+# duplication du modèle financier.
+
+
+def _regle_json(regle):
+    """Représentation JSON d'une règle de commission (liste admin)."""
+    return {
+        "id": regle.pk,
+        "nom": regle.nom,
+        "categorie_id": regle.categorie_id,
+        "categorie_nom": regle.categorie.nom if regle.categorie else None,
+        "niveau_vendeur": regle.niveau_vendeur,
+        "pourcentage": str(regle.pourcentage),
+        "montant_fixe": str(regle.montant_fixe),
+        "plafond": str(regle.plafond) if regle.plafond is not None else None,
+        "minimum": str(regle.minimum) if regle.minimum is not None else None,
+        "is_active": regle.is_active,
+        "note": regle.note,
+        "created_at": regle.created_at,
+    }
+
+
+class CommissionsAdminView(APIView):
+    """GET /api/v1/admin/commissions/ — liste des règles de commission
+    (dont les désactivées, pour l'historique des tarifs).
+    POST — crée une règle : {nom, pourcentage?, montant_fixe?,
+    categorie_id?, niveau_vendeur?, plafond?, minimum?, note?}.
+    La validation sert du model.full_clean (bornes 0-100, >= 0)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from apps.commissions.models import Commission
+
+        if not _est_admin(request.user):
+            return Response(
+                {"detail": "Réservé aux administrateurs (RG-10)."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        regles = Commission.objects.select_related("categorie").order_by(
+            "-created_at"
+        )
+        return Response([_regle_json(r) for r in regles])
+
+    def post(self, request):
+        from django.core.exceptions import ValidationError
+
+        from apps.commissions.models import Commission
+        from apps.core.validation import nettoyer_texte
+
+        if not _est_admin(request.user):
+            return Response(
+                {"detail": "Réservé aux administrateurs (RG-10)."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        nom = nettoyer_texte(request.data.get("nom", ""), longueur_max=120)
+        if not nom:
+            return Response(
+                {"detail": "Le nom de la règle est requis."}, status=400
+            )
+
+        def _decimal(champ, defaut=None):
+            brut = request.data.get(champ, None)
+            if brut in (None, ""):
+                return defaut
+            try:
+                return Decimal(str(brut)).quantize(Decimal("0.01"))
+            except Exception:
+                return None
+
+        pourcentage = _decimal("pourcentage", Decimal("0"))
+        montant_fixe = _decimal("montant_fixe", Decimal("0"))
+        plafond = _decimal("plafond")
+        minimum = _decimal("minimum")
+        if pourcentage is None or montant_fixe is None:
+            return Response(
+                {"detail": "Pourcentage ou montant fixe invalide."}, status=400
+            )
+        niveau = request.data.get("niveau_vendeur", None)
+        if niveau in (None, ""):
+            niveau = None
+        else:
+            try:
+                niveau = int(niveau)
+                if not 0 <= niveau <= 3:
+                    raise ValueError
+            except (TypeError, ValueError):
+                return Response(
+                    {"detail": "Niveau de vendeur : entier de 0 à 3."}, status=400
+                )
+        categorie_id = request.data.get("categorie_id", None)
+        categorie = None
+        if categorie_id not in (None, ""):
+            from apps.catalog.models import Category
+
+            categorie = Category.objects.filter(pk=categorie_id).first()
+            if categorie is None:
+                return Response({"detail": "Catégorie inconnue."}, status=400)
+        regle = Commission(
+            nom=nom,
+            categorie=categorie,
+            niveau_vendeur=niveau,
+            pourcentage=pourcentage,
+            montant_fixe=montant_fixe,
+            plafond=plafond,
+            minimum=minimum,
+            note=nettoyer_texte(request.data.get("note", ""), longueur_max=300),
+        )
+        try:
+            regle.full_clean()
+        except ValidationError as erreur:
+            detail = "; ".join(
+                f"{champ} : {' '.join(msgs)}" for champ, msgs in erreur.message_dict.items()
+            )
+            return Response({"detail": detail}, status=400)
+        regle.save()
+        return Response(_regle_json(regle), status=status.HTTP_201_CREATED)
+
+
+class CommissionEtatAdminView(APIView):
+    """POST /api/v1/admin/commissions/<id>/etat/ — active ou désactive
+    une règle (body {is_active: bool}, idempotent). Une règle
+    désactivée n'est plus retenue pour les NOUVEAUX reversements — les
+    reversements déjà écrits gardent leurs montants figés (RG-03/06)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, regle_id):
+        from apps.commissions.models import Commission
+
+        if not _est_admin(request.user):
+            return Response(
+                {"detail": "Réservé aux administrateurs (RG-10)."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        regle = Commission.objects.filter(pk=regle_id).first()
+        if regle is None:
+            return Response({"detail": "Règle inconnue."}, status=404)
+        regle.is_active = bool(request.data.get("is_active", not regle.is_active))
+        regle.save(update_fields=["is_active", "updated_at"])
+        return Response({"id": regle.pk, "is_active": regle.is_active})
+
+
+class RevenusAdminView(APIView):
+    """GET /api/v1/admin/commissions/revenus/ — revenus de la plateforme.
+
+    Base : les reversements CONFIRMÉS uniquement (fonds réellement
+    libérés). Séparation claire des revenus (4.1) :
+      - gmv : total encaissé (commande.total, frais de livraison inclus) ;
+      - brut : lignes produits remisées (base commissionnable) ;
+      - commission : revenu plateforme ;
+      - net : revenu vendeur.
+    Série mensuelle sur les 12 derniers mois (TruncMonth, SQL pur)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from django.db.models.functions import TruncMonth
+
+        from apps.shipments.models import Reversement
+
+        if not _est_admin(request.user):
+            return Response(
+                {"detail": "Réservé aux administrateurs (RG-10)."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        confirmes = Reversement.objects.filter(
+            statut=Reversement.Statut.CONFIRME
+        )
+        totaux = confirmes.aggregate(
+            nombre=Count("id"),
+            gmv=Sum("montant"),
+            brut=Sum("montant_brut"),
+            commission=Sum("commission_montant"),
+            net=Sum("montant_net"),
+        )
+        par_mois = (
+            confirmes.annotate(mois=TruncMonth("created_at"))
+            .values("mois")
+            .annotate(
+                nombre=Count("id"),
+                commission=Sum("commission_montant"),
+                net=Sum("montant_net"),
+                brut=Sum("montant_brut"),
+            )
+            .order_by("mois")[:12]
+        )
+        def _f(valeur):
+            return float(valeur) if valeur is not None else 0.0
+
+        return Response(
+            {
+                "totaux": {
+                    "nombre": totaux["nombre"] or 0,
+                    "gmv": _f(totaux["gmv"]),
+                    "brut": _f(totaux["brut"]),
+                    "commission": _f(totaux["commission"]),
+                    "net": _f(totaux["net"]),
+                },
+                "par_mois": [
+                    {
+                        "mois": ligne["mois"].strftime("%Y-%m"),
+                        "nombre": ligne["nombre"],
+                        "brut": _f(ligne["brut"]),
+                        "commission": _f(ligne["commission"]),
+                        "net": _f(ligne["net"]),
+                    }
+                    for ligne in par_mois
+                ],
+            }
+        )

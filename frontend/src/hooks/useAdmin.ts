@@ -12,13 +12,18 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  basculerRegleCommission,
+  creerRegleCommission,
   examenLitige,
   fileSignalements,
   litigesAdmin,
+  reglesCommission,
+  revenusPlateforme,
   trancherLitige,
   trancherSignalement,
   vueEnsembleAdmin,
   type Litige,
+  type NouvelleRegleCommission,
 } from "@/lib/api";
 import {
   CLE_LITIGE,
@@ -129,6 +134,61 @@ export function useTrancherSignalement() {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: CLE_SIGNALEMENTS_ADMIN });
       void client.invalidateQueries({ queryKey: CLE_VUE_ENSEMBLE });
+    },
+  });
+}
+
+// --- Commissions de la plateforme (feuille de route 4.1, RG-10) -------------
+
+export const CLE_REGLES_COMMISSION = ["admin", "commissions"] as const;
+export const CLE_REVENUS_PLATEFORME = ["admin", "commissions", "revenus"] as const;
+
+/** ADMIN : règles de commission (refetch 60 s — tarification, pas de
+ * file de travail vivante). */
+export function useReglesCommission(active = true) {
+  return useQuery({
+    queryKey: CLE_REGLES_COMMISSION,
+    queryFn: reglesCommission,
+    enabled: active,
+    refetchInterval: 60_000,
+    retry: false,
+  });
+}
+
+/** ADMIN : revenus de la plateforme — commissions et net vendeurs,
+ * calculés côté backend sur les reversements confirmés (refetch 30 s). */
+export function useRevenusPlateforme(active = true) {
+  return useQuery({
+    queryKey: CLE_REVENUS_PLATEFORME,
+    queryFn: revenusPlateforme,
+    enabled: active,
+    refetchInterval: 30_000,
+    retry: false,
+  });
+}
+
+/** ADMIN : créer une règle de commission. Invalide les règles ET les
+ * revenus (les futurs reversements utiliseront le nouveau tarif). */
+export function useCreerRegleCommission() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (donnees: NouvelleRegleCommission) =>
+      creerRegleCommission(donnees),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: CLE_REGLES_COMMISSION });
+      void client.invalidateQueries({ queryKey: CLE_REVENUS_PLATEFORME });
+    },
+  });
+}
+
+/** ADMIN : activer / désactiver une règle (idempotent côté backend). */
+export function useBasculerRegleCommission() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, is_active }: { id: number; is_active: boolean }) =>
+      basculerRegleCommission(id, is_active),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: CLE_REGLES_COMMISSION });
     },
   });
 }

@@ -22,4 +22,20 @@ urlpatterns = [
         views.DesactiverZoneAdminView.as_view(),
         name="admin-zone-desactiver",
     ),
+    # Commissions (4.1) : règles de tarification + revenus plateforme
+    path(
+        "commissions/revenus/",
+        views.RevenusAdminView.as_view(),
+        name="admin-commissions-revenus",
+    ),
+    path(
+        "commissions/",
+        views.CommissionsAdminView.as_view(),
+        name="admin-commissions",
+    ),
+    path(
+        "commissions/<int:regle_id>/etat/",
+        views.CommissionEtatAdminView.as_view(),
+        name="admin-commission-etat",
+    ),
 ]
