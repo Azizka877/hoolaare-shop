@@ -12,6 +12,9 @@ export interface Utilisateur {
   role: string;
   is_phone_verified: boolean;
   date_joined: string;
+  /** Feuille de route 3.3 : false = compte créé par achat sans compte
+   * (OTP) — le front propose de définir un mot de passe après l'achat. */
+  a_mot_de_passe?: boolean;
 }
 
 export interface MediaProduit {
@@ -146,6 +149,24 @@ export interface Panier {
   total: number;
   nb_articles: number;
   detail?: string;
+}
+
+// --- Feuille de route 3.3 : achat sans compte avec OTP SMS -------------
+
+/** Une ligne envoyée au backend : identifiants + quantité SEULEMENT —
+ * le prix et le stock sont relus du produit au moment T (RG-01). */
+export interface ArticleCommandeInvite {
+  produit_id: number;
+  variante_id?: number | null;
+  quantite: number;
+}
+
+export interface ResultatFinalisation {
+  access: string;
+  refresh: string;
+  utilisateur: Utilisateur;
+  a_mot_de_passe: boolean;
+  commande: Commande;
 }
 
 

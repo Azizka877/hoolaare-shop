@@ -3,15 +3,16 @@
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BanniereErreur, BanniereSucces } from "@/components/auth/Champ";
-import { useProfil } from "@/hooks/useAuth";
+import { CLE_PROFIL, useProfil } from "@/hooks/useAuth";
 import {
   CLE_COMMANDE_REF,
   useCommandeParReference,
   useInitierPaiement,
   usePaiement,
 } from "@/hooks/usePaiement";
+import { definirMotDePasse } from "@/lib/api";
 import { formatFCFA } from "@/lib/format";
 import type { CanalPaiement } from "@/lib/api";
 import Image from "next/image";
@@ -104,6 +105,7 @@ function ContenuPaiement() {
 
   const commande = commandeQ.data ?? null;
   const connecte = profilQ.data !== null;
+  const profil = profilQ.data;
 
   // Retour depuis PayDunya : on relaie la confirmation au serveur
   // (polling ; le backend relit la facture avant chaque réponse, RG-02).
@@ -503,6 +505,74 @@ function ContenuPaiement() {
           Livraison : {commande.adresse} · {commande.telephone}
         </p>
       </div>
+
+      {/* Feuille de route 3.3 : compte créé par l'achat sans compte —
+          après l'achat, on propose de définir un mot de passe (GV-5). */}
+      {profil?.a_mot_de_passe === false ? <EncartMotDePasse /> : null}
     </div>
+  );
+}
+
+/** Le compte du numéro devient un compte complet : un mot de passe à
+ * définir une seule fois, le reste est déjà là (historique, points). */
+function EncartMotDePasse() {
+  const clientQ = useQueryClient();
+  const [mot, setMot] = useState("");
+  const [erreur, setErreur] = useState("");
+  const [succes, setSucces] = useState("");
+  const definirQ = useMutation({
+    mutationFn: definirMotDePasse,
+    onSuccess: (detail) => {
+      setSucces(detail);
+      setErreur("");
+      void clientQ.invalidateQueries({ queryKey: CLE_PROFIL });
+    },
+    onError: (err) =>
+      setErreur(err instanceof Error ? err.message : "Impossible de définir le mot de passe."),
+  });
+
+  if (succes) {
+    return (
+      <div className="mt-8 rounded-3xl border border-sarcelle-300 bg-sarcelle-50 p-6">
+        <BanniereSucces message={succes} />
+      </div>
+    );
+  }
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!mot.trim()) return;
+        definirQ.mutate(mot);
+      }}
+      className="mt-8 rounded-3xl border border-sarcelle-300 bg-sarcelle-50 p-6"
+    >
+      <h2 className="text-lg font-extrabold text-marine-900">
+        Crée ton mot de passe — et ton compte est complet
+      </h2>
+      <p className="mt-1 text-sm leading-relaxed text-texte-doux">
+        Tu as commandé avec ton numéro : un compte te suit déjà (historique,
+        points de fidélité). Choisis un mot de passe pour te connecter
+        ensuite avec, sans re-demande de code.
+      </p>
+      {erreur ? <div className="mt-3"><BanniereErreur message={erreur} /></div> : null}
+      <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+        <input
+          type="password"
+          value={mot}
+          onChange={(e) => setMot(e.target.value)}
+          placeholder="8 caractères minimum"
+          autoComplete="new-password"
+          className="min-w-0 flex-1 rounded-xl border border-bordure bg-white px-4 py-2.5 text-sm text-marine-900 transition placeholder:text-texte-doux/60 focus:border-sarcelle-600 focus:outline-none focus:ring-4 focus:ring-sarcelle-600/15"
+        />
+        <button
+          type="submit"
+          disabled={definirQ.isPending || !mot.trim()}
+          className="shrink-0 rounded-xl bg-sarcelle-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-md shadow-sarcelle-600/25 transition hover:bg-sarcelle-700 disabled:opacity-60"
+        >
+          {definirQ.isPending ? "…" : "Définir mon mot de passe"}
+        </button>
+      </div>
+    </form>
   );
 }

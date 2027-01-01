@@ -48,6 +48,8 @@ import type {
   NouvelleRegleCommission,
   RegleCommission,
   RevenusPlateforme,
+  ArticleCommandeInvite,
+  ResultatFinalisation,
   Utilisateur,
   VueEnsembleAdmin,
 } from "@/types";
@@ -55,7 +57,9 @@ import type {
 
 export type {
   AbonnementItem,
+  ArticleCommandeInvite,
   ApercuCoupon,
+  ResultatFinalisation,
   AvisItem,
   Boutique,
   BoutiqueSuivie,
@@ -258,6 +262,47 @@ export async function verifierOtp(
 
 export function deconnexion(): void {
   effacerTokens();
+}
+
+// --- Feuille de route 3.3 : achat sans compte avec OTP SMS --------------
+
+/** Étape 1 : numéro + articles → code OTP envoyé par SMS. La réponse
+ * ne révèle jamais si le numéro est connu (code_dev seulement en dev). */
+export async function demanderCodeAchat(donnees: {
+  telephone: string;
+  articles: ArticleCommandeInvite[];
+}): Promise<{ detail: string; telephone: string; code_dev?: string }> {
+  return apiJson<{ detail: string; telephone: string; code_dev?: string }>(
+    "/guest/achat/demander-code/",
+    { method: "POST", body: JSON.stringify(donnees) },
+  );
+}
+
+/** Étape 2 : le code vérifié émet la session JWT et la commande —
+ * le front range les tokens comme une connexion normale. */
+export async function finaliserAchatInvite(donnees: {
+  telephone: string;
+  code: string;
+  articles: ArticleCommandeInvite[];
+  adresse: string;
+  telephone_contact: string;
+  note?: string;
+  zone_id?: number | null;
+  point_retrait_id?: number | null;
+}): Promise<ResultatFinalisation> {
+  return apiJson<ResultatFinalisation>("/guest/achat/verifier-code/", {
+    method: "POST",
+    body: JSON.stringify(donnees),
+  });
+}
+
+/** Après l'achat : le compte OTP devient un compte complet. */
+export async function definirMotDePasse(password: string): Promise<string> {
+  const donnees = await apiJson<{ detail: string }>("/guest/mot-de-passe/", {
+    method: "POST",
+    body: JSON.stringify({ password }),
+  });
+  return donnees.detail;
 }
 
 // --- Catalogue (lot 4) ----------------------------------------------------

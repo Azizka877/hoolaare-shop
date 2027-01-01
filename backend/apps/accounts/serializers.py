@@ -32,10 +32,29 @@ class InscriptionSerializer(serializers.Serializer):
 
 
 class UtilisateurSerializer(serializers.ModelSerializer):
+    # Feuille de route 3.3 : le front propose « définir un mot de passe »
+    # aux comptes créés par l'achat sans compte (OTP) — la réponse du
+    # /auth/me/ porte donc l'information (False = compte sans mot de passe).
+    a_mot_de_passe = serializers.SerializerMethodField()
+
     class Meta:
         model = User
-        fields = ("id", "username", "first_name", "last_name", "email", "phone", "role", "is_phone_verified", "date_joined")
+        fields = (
+            "id",
+            "username",
+            "first_name",
+            "last_name",
+            "email",
+            "phone",
+            "role",
+            "is_phone_verified",
+            "date_joined",
+            "a_mot_de_passe",
+        )
         read_only_fields = fields
+
+    def get_a_mot_de_passe(self, obj):
+        return bool(obj.has_usable_password())
 
 
 class MonProfilSerializer(serializers.ModelSerializer):

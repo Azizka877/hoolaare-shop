@@ -17,6 +17,13 @@ import {
   usePasserCommande,
   useRetirerArticlePanier,
 } from "@/hooks/usePanier";
+import {
+  ArticleInvite,
+  changerQuantiteInvite,
+  supprimerInvite,
+  totalIndicatifInvite,
+  usePanierInvite,
+} from "@/lib/panierInvite";
 import { listerZones, urlMedia, verifierCoupon } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import type { ApercuCoupon } from "@/types";
@@ -27,6 +34,9 @@ export default function PagePanier() {
   const router = useRouter();
   const profilQ = useProfil();
   const panierQ = usePanier();
+  // Feuille de route 3.3 : le visiteur voit SON panier local (achat
+  // sans compte) — connecté, le panier serveur reprend la main.
+  const panierInvite = usePanierInvite();
   const quantiteQ = useChangerQuantitePanier();
   const retraitQ = useRetirerArticlePanier();
   const commandeQ = usePasserCommande();
@@ -148,31 +158,10 @@ export default function PagePanier() {
         </div>
       ) : null}
 
-      {/* Visiteur : invitation à se connecter */}
+      {/* Visiteur : panier d'invité (feuille de route 3.3) — commander
+          sans compte avec son numéro + OTP, ou se connecter. */}
       {!connecte ? (
-        <div className="mt-8 rounded-3xl border border-bordure bg-white p-10 text-center shadow-xl shadow-marine-900/5">
-          <h2 className="text-lg font-extrabold text-marine-900">
-            Connecte-toi pour voir ton panier
-          </h2>
-          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-texte-doux">
-            Le panier est rattaché à ton compte : tu le retrouves sur tous tes
-            appareils, et ton stock est réservé à la commande.
-          </p>
-          <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <Link
-              href="/connexion"
-              className="rounded-xl bg-sarcelle-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-sarcelle-600/25 transition hover:bg-sarcelle-700"
-            >
-              Se connecter
-            </Link>
-            <Link
-              href="/"
-              className="rounded-xl border border-bordure bg-white px-5 py-2.5 text-sm font-bold text-marine-700 transition hover:bg-marine-50"
-            >
-              Continuer mes achats
-            </Link>
-          </div>
-        </div>
+        <BlocPanierInvite articlesInvites={panierInvite} />
       ) : articles.length === 0 ? (
         /* Panier vide */
         <div className="mt-8 rounded-3xl border border-bordure bg-white p-10 text-center shadow-xl shadow-marine-900/5">
@@ -557,6 +546,181 @@ export default function PagePanier() {
           </form>
         </div>
       )}
+    </div>
+  );
+}
+
+
+/** Feuille de route 3.3 — le panier d'invité du visiteur : ses articles
+ * en local, total INDICATIF (le serveur revalide RG-01), et deux portes
+ * de sortie : commander sans compte (numéro + OTP) ou se connecter. */
+function BlocPanierInvite({ articlesInvites }: { articlesInvites: ArticleInvite[] }) {
+  const [occupe, setOccupe] = useState(false);
+  const total = totalIndicatifInvite(articlesInvites);
+  const nbArticles = articlesInvites.reduce((n, a) => n + a.quantite, 0);
+
+  function bouger(article: ArticleInvite, nouvelle: number) {
+    setOccupe(true);
+    changerQuantiteInvite(article.produit_id, article.variante_id, nouvelle);
+    setOccupe(false);
+  }
+
+  if (articlesInvites.length === 0) {
+    return (
+      <div className="mt-8 rounded-3xl border border-bordure bg-white p-10 text-center shadow-xl shadow-marine-900/5">
+        <h2 className="text-lg font-extrabold text-marine-900">
+          Ton panier est vide
+        </h2>
+        <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-texte-doux">
+          Ici, tu commandes sans créer de compte : ton numéro suffit, un
+          code par SMS valide ta commande. Connecte-toi si tu préfères un
+          compte complet.
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <Link
+            href="/"
+            className="rounded-xl bg-sarcelle-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-sarcelle-600/25 transition hover:bg-sarcelle-700"
+          >
+            Découvrir le catalogue
+          </Link>
+          <Link
+            href="/connexion"
+            className="rounded-xl border border-bordure bg-white px-5 py-2.5 text-sm font-bold text-marine-700 transition hover:bg-marine-50"
+          >
+            Se connecter
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[7fr_5fr]">
+      <ul className="space-y-4">
+        {articlesInvites.map((article) => (
+          <li
+            key={article.produit_id + ":" + (article.variante_id ?? 0)}
+            className="flex gap-4 rounded-2xl border border-bordure bg-white p-4 shadow-sm"
+          >
+            <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-marine-50">
+              {article.image ? (
+                <Image
+                  src={urlMedia(article.image) ?? ""}
+                  alt={article.titre}
+                  className="h-full w-full object-cover"
+                  width={96}
+                  height={96}
+                />
+              ) : (
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.5}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-7 w-7 text-marine-300"
+                  aria-hidden="true"
+                >
+                  <path d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 21h16.5A1.5 1.5 0 0021.75 19.5V4.5A1.5 1.5 0 0020.25 3H3.75A1.5 1.5 0 002.25 4.5v15A1.5 1.5 0 003.75 21z" />
+                </svg>
+              )}
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <Link
+                    href={"/produit/" + article.produit_id}
+                    className="line-clamp-2 text-sm font-bold text-marine-900 hover:text-sarcelle-700"
+                  >
+                    {article.titre}
+                  </Link>
+                  <p className="mt-0.5 text-xs text-texte-doux">
+                    {article.boutique ? article.boutique + " · " : ""}
+                    {formatFCFA(article.prix)} l&apos;unité
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    supprimerInvite(article.produit_id, article.variante_id)
+                  }
+                  disabled={occupe}
+                  className="shrink-0 rounded-lg px-2 py-1 text-xs font-bold text-red-700 transition hover:bg-red-50 disabled:opacity-50"
+                  aria-label={"Retirer " + article.titre + " du panier"}
+                >
+                  Retirer
+                </button>
+              </div>
+              <div className="mt-auto flex items-center justify-between pt-2">
+                <div className="flex items-center rounded-lg border border-bordure">
+                  <button
+                    type="button"
+                    onClick={() => bouger(article, article.quantite - 1)}
+                    disabled={occupe || article.quantite <= 1}
+                    className="h-8 w-8 rounded-l-lg font-bold text-marine-700 transition hover:bg-marine-50 disabled:opacity-40"
+                    aria-label="Diminuer la quantité"
+                  >
+                    −
+                  </button>
+                  <span className="w-8 text-center text-sm font-extrabold text-marine-900">
+                    {article.quantite}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => bouger(article, article.quantite + 1)}
+                    disabled={occupe || article.quantite >= 99}
+                    className="h-8 w-8 rounded-r-lg font-bold text-marine-700 transition hover:bg-marine-50 disabled:opacity-40"
+                    aria-label="Augmenter la quantité"
+                  >
+                    +
+                  </button>
+                </div>
+                <span className="text-sm font-extrabold text-marine-800">
+                  {formatFCFA(article.prix * article.quantite)}
+                </span>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <div className="h-fit space-y-4 rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5">
+        <p className="text-xs font-extrabold uppercase tracking-widest text-sarcelle-600">
+          Achat sans compte
+        </p>
+        <h2 className="text-lg font-extrabold text-marine-900">
+          Commander avec ton numéro
+        </h2>
+        <div className="space-y-1.5 rounded-xl bg-marine-50 px-4 py-3 text-sm">
+          <div className="flex justify-between">
+            <span className="text-texte-doux">Articles</span>
+            <span className="font-bold text-marine-900">{nbArticles}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-texte-doux">Total indicatif</span>
+            <span className="font-extrabold text-marine-900">
+              {formatFCFA(total)}
+            </span>
+          </div>
+          <p className="pt-1 text-[11px] leading-snug text-texte-doux">
+            Prix, stock et frais de livraison sont recalculés par le
+            serveur à la validation.
+          </p>
+        </div>
+        <Link
+          href="/commande-invite"
+          className="block w-full rounded-xl bg-marine-700 px-5 py-3 text-center text-sm font-extrabold text-white shadow-lg shadow-marine-900/20 transition hover:bg-marine-800"
+        >
+          Commander sans compte (code SMS)
+        </Link>
+        <Link
+          href="/connexion"
+          className="block w-full text-center text-xs font-bold text-texte-doux underline hover:text-marine-700"
+        >
+          Se connecter à mon compte
+        </Link>
+      </div>
     </div>
   );
 }

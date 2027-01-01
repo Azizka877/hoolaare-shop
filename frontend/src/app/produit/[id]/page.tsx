@@ -16,6 +16,7 @@ import SectionAvis from "@/components/produits/SectionAvis";
 import { apiJson, ErreurApi, urlMedia } from "@/lib/api";
 import { formatFCFA } from "@/lib/format";
 import { messageErreur, useAjouterAuPanier } from "@/hooks/usePanier";
+import { ajouterInvite } from "@/lib/panierInvite";
 import { obtenirAccess } from "@/lib/api";
 import type { Produit } from "@/types";
 import Image from "next/image";
@@ -91,16 +92,33 @@ function ContenuFiche() {
     if (!produit) return;
     if (aVariantes && varianteChoisie === null) return;
     setAchatDirect(acheterMaintenant);
+    // Feuille de route 3.3 : le visiteur commande sans compte — son
+    // panier vit dans localStorage et la validation passe par /commande-invite.
+    if (!obtenirAccess()) {
+      ajouterInvite({
+        produit_id: produit.id,
+        variante_id: varianteChoisie ?? undefined,
+        quantite: quantite,
+        titre: produit.title,
+        prix: Number(produit.prix_promo ?? produit.price),
+        image: produit.medias?.find((m) => m.media_type === "image")?.file ?? null,
+        boutique: produit.boutique,
+      });
+      setAjouteInvite(true);
+      if (acheterMaintenant) router.push("/commande-invite");
+      return;
+    }
     ajoutQ.mutate(
       { produitId: produit.id, quantite: quantite, varianteId: varianteChoisie ?? undefined },
       {
         onSuccess: () => {
-          
           if (acheterMaintenant) router.push("/panier");
         },
       },
     );
   }
+
+  const [ajouteInvite, setAjouteInvite] = useState(false);
 
   const medias = produit?.medias ?? [];
  
@@ -710,6 +728,17 @@ function ContenuFiche() {
                       className="mt-2 inline-block text-sm font-bold text-sarcelle-700 underline"
                     >
                       Voir mon panier
+                    </Link>
+                  </div>
+                ) : null}
+                {ajouteInvite && !achatDirect ? (
+                  <div className="mt-3">
+                    <BanniereSucces message="Ajouté — commande sans compte, ton numéro suffit." />
+                    <Link
+                      href="/commande-invite"
+                      className="mt-2 inline-block text-sm font-bold text-sarcelle-700 underline"
+                    >
+                      Commander sans compte
                     </Link>
                   </div>
                 ) : null}

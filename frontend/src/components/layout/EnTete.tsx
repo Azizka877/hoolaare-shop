@@ -7,6 +7,7 @@ import { useState } from "react";
 import PopoverNotifications from "@/components/layout/PopoverNotifications";
 import { useAuth } from "@/hooks/useAuth";
 import { usePanier } from "@/hooks/usePanier";
+import { usePanierInvite } from "@/lib/panierInvite";
 import { useConversations } from "@/hooks/useChat";
 import type { RoleUtilisateur } from "@/types";
 
@@ -53,7 +54,14 @@ const CLASSES_LIEN = (actif: boolean) =>
 export default function EnTete() {
   const { utilisateur, statut, seDeconnecter } = useAuth();
   const panierQ = usePanier();
-  const nbArticles = panierQ.data?.nb_articles ?? 0;
+  // Feuille de route 3.3 : le badge affiche le panier serveur du compte
+  // connecté ET le panier d'invité du visiteur (les deux coexistent :
+  // un visiteur qui se connecte garde son local jusqu'à sa commande).
+  // usePanierInvite est un useSyncExternalStore : le badge réagit tout
+  // de suite à un ajout local (même mécanisme que le panier serveur).
+  const articlesInvites = usePanierInvite();
+  const nbInvites = articlesInvites.reduce((n, a) => n + a.quantite, 0);
+  const nbArticles = (panierQ.data?.nb_articles ?? 0) + nbInvites;
   const [menuOuvert, setMenuOuvert] = useState(false);
   const chemin = usePathname();
   const router = useRouter();

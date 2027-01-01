@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     "apps.barga",  # Niveau 3 : négociation de prix
     "apps.commissions",  # Niveau 4 : commissions de la plateforme
     "apps.gamification",  # Niveau 3.7 : points, paliers, parrainage, badges
+    "apps.guest",  # Niveau 3.3 : achat sans compte avec OTP SMS
 ]
 
 MIDDLEWARE = [
