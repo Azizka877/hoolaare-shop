@@ -20,7 +20,7 @@ nulle part, crédités deux fois, ou des badges mensongers) :
 Lancement : python manage.py test apps.gamification --settings=config.settings.test
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from django.test import TestCase
@@ -414,19 +414,31 @@ class BadgesVendeurTests(TestCase):
     def test_badge_reponse_rapide_apres_trois_reponses_courtes(self):
         from apps.chat.models import Message
 
-        # 3 conversations : chaque demande est suivie d'une réponse en 1 s.
+        # 3 conversations : chaque demande est suivie d'une réponse 30 s
+        # après. Les created_at sont posés EXPLICITEMENT via update()
+        # (update contourne auto_now_add) : ordonner 6 messages créés à
+        # la milliseconde via l'horloge casse sur des machines à
+        # granularité grossière (Windows) — vu le 2027-01-01 avec
+        # nb_reponses 2 != 3.
+        base = timezone.now() - timedelta(hours=1)
         for i in range(3):
-            Message.objects.create(
+            demande = Message.objects.create(
                 produit=self.produit,
                 sender=self.acheteur,
                 receiver=self.vendeur,
                 content=f"Bonjour, dispo ? ({i})",
             )
-            Message.objects.create(
+            reponse = Message.objects.create(
                 produit=self.produit,
                 sender=self.vendeur,
                 receiver=self.acheteur,
                 content=f"Oui, dispo ! ({i})",
+            )
+            Message.objects.filter(pk=demande.pk).update(
+                created_at=base + timedelta(seconds=90 * i)
+            )
+            Message.objects.filter(pk=reponse.pk).update(
+                created_at=base + timedelta(seconds=90 * i + 30)
             )
         temps = temps_reponse_vendeur(self.vendeur)
         self.assertEqual(temps["nb_reponses"], 3)
@@ -460,13 +472,18 @@ class BadgesVendeurTests(TestCase):
 
     def test_top_vendeur_du_mois_journal_livraisons(self):
         # Une livraison confirmée PUIS datée au 15 du mois précédent
-        # (robuste quelle que soit la date d'exécution du test).
+        # (robuste quelle que soit la date d'exécution du test). Le
+        # datetime est rendu AWARE : une date naïve passée au champ
+        # déclenchait un RuntimeWarning Django à chaque exécution.
         self._vendre()
         livraison = self._vendre().livraison
         fin_mois_passe = timezone.localdate().replace(day=1) - timedelta(days=1)
+        quinze_mois_passe = timezone.make_aware(
+            datetime.combine(fin_mois_passe.replace(day=15), datetime.min.time())
+        )
         EvenementSuivi.objects.filter(
             livraison=livraison, type=EvenementSuivi.Type.LIVREE
-        ).update(created_at=fin_mois_passe.replace(day=15))
+        ).update(created_at=quinze_mois_passe)
         top = top_vendeurs_mois()
         self.assertEqual(top["gagnant_id"], self.vendeur.pk)
         self.assertEqual(top["classement"][0]["ventes"], 1)

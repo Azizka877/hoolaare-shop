@@ -103,7 +103,7 @@ class MonParrainageView(APIView):
 class LierParrainageView(APIView):
     """POST /api/v1/gamification/parrainage/lier/ — {code_ami} saisi par
     l'utilisateur connecté. Une seule fois (RG-03) : un compte déjà
-    lié (parrain OU filleul) refuse ; le code ami est-nettoyé et
+    lié (parrain OU filleul) refuse ; le code ami est nettoyé et
     normalisé en MAJUSCULES."""
 
     permission_classes = [IsAuthenticated]

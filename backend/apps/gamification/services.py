@@ -361,7 +361,11 @@ def temps_reponse_vendeur(vendeur, jours=30):
     for demande in demandes:
         cle = (demande.produit_id, demande.sender_id)
         for reponse in index_reponses.get(cle, []):
-            if reponse.created_at > demande.created_at:
+            # >= et non > : une réponse à la même seconde compte aussi
+            # (chats rapides) — la comparaison stricte perdait la paire
+            # quand deux messages partagent le même created_at
+            # (granularité d'horloge grossière, ex. Windows).
+            if reponse.created_at >= demande.created_at:
                 delais.append((reponse.created_at - demande.created_at).total_seconds())
                 break
     if not delais:
