@@ -1,0 +1,378 @@
+diff --git a/frontend/src/app/cgu/page.tsx b/frontend/src/app/cgu/page.tsx
+new file mode 100644
+index 0000000..603b64c
+--- /dev/null
++++ b/frontend/src/app/cgu/page.tsx
+@@ -0,0 +1,158 @@
++// Page publique « Conditions générales d'utilisation » — Meta demande
++// souvent cette page en complément de la politique de confidentialité
++// pour l'application WhatsApp Business (3.2). Rendu SERVEUR, textes
++// dans des constantes (règle react/no-unescaped-entities).
++
++import type { Metadata } from "next";
++
++export const metadata: Metadata = {
++  title: "Conditions générales — Hoolaare Shop",
++  description:
++    "Les conditions d'utilisation de Hoolaare Shop : comptes, paiement " +
++    "protégé, livraisons, litiges, commissions de la plateforme et " +
++    "règles de la communauté.",
++};
++
++const MIS_A_JOUR = "2 janvier 2027";
++
++const SECTIONS: { titre: string; paragraphes: string[] }[] = [
++  {
++    titre: "1. Objet",
++    paragraphes: [
++      "Hoolaare Shop est une place de marché en ligne qui met en " +
++        "relation des acheteurs et des vendeurs au Sénégal. Nous ne " +
++        "sommes ni l'auteur ni le vendeur des produits : nous fournissons " +
++        "la plateforme, le paiement protégé et l'arbitrage des litiges.",
++    ],
++  },
++  {
++    titre: "2. Ton compte",
++    paragraphes: [
++      "Tu es responsable de ton compte, de ton mot de passe et des " +
++        "activités qui s'y déroulent. Un compte par personne, avec des " +
++        "informations exactes. Nous pouvons suspendre un compte en cas " +
++        "de fraude, de multi-comptes ou de manquement grave à ces " +
++        "conditions.",
++    ],
++  },
++  {
++    titre: "3. Le paiement protégé (escrow)",
++    paragraphes: [
++      "L'acheteur paie via le prestataire partenaire ; les fonds restent " +
++        "bloqués. Le vendeur est payé après la validation de l'acheteur, " +
++        "ou après la fenêtre d'inspection sans litige ouvert. En cas de " +
++        "litige, les fonds restent bloqués jusqu'à la décision motivée " +
++        "d'un arbitre de la plateforme.",
++    ],
++  },
++  {
++    titre: "4. Les vendeurs",
++    paragraphes: [
++      "Le vendeur décrit ses produits honnêtement (photos et vidéos " +
++        "réelles), tient son stock à jour, prépare la commande avec " +
++        "preuve et la remise contre code OTP. La vérification en trois " +
++        "niveaux (téléphone, identité, boutique) est nécessaire pour " +
++        "certains avantages ; un faux document entraîne la suspension " +
++        "définitive.",
++    ],
++  },
++  {
++    titre: "5. Les acheteurs",
++    paragraphes: [
++      "L'acheteur inspecte le colis à la livraison et pendant la " +
++        "fenêtre d'inspection (48 h par défaut) : conforme → il " +
++        "confirme ; problème → il ouvre un litige avec photos. Abuser du " +
++        "litige (commandes répétées contestées de mauvaise foi) peut " +
++        "entraîner la suspension.",
++    ],
++  },
++  {
++    titre: "6. Commissions de la plateforme",
++    paragraphes: [
++      "Pour financer le service, Hoolaare Shop retient une commission " +
++        "sur chaque vente au moment du reversement : 5 % du montant des " +
++        "produits (frais de livraison exclus), avec un minimum de 300 " +
++        "FCFA et un plafond de 25 000 FCFA par commande. Les vendeurs " +
++        "vérifiés au niveau 3 (téléphone, identité et boutique " +
++        "contrôlée) bénéficient d'un taux réduit à 3 %. Le détail " +
++        "figure sur chaque reversement dans l'espace vendeur.",
++    ],
++  },
++  {
++    titre: "7. Litiges et arbitrage",
++    paragraphes: [
++      "Les litiges sont tranchés par la plateforme sur preuves des deux " +
++        "parties, avec une décision motivée et opposable. Les issues " +
++        "possibles : reversement au vendeur ou remboursement de " +
++        "l'acheteur (avec retour du colis). La décision tient compte des " +
++        "délais et des preuves fournies par chacun.",
++    ],
++  },
++  {
++    titre: "8. Usages interdits",
++    paragraphes: [
++      "Produits interdits par la loi sénégalaise, contrefaçons, " +
++        "annonces trompeuses, revente de données, harcèlement, tentatives " +
++        "de contourner le paiement protégé (demander un paiement direct " +
++        "hors plateforme annule toute protection), ou manipulation des " +
++        "avis et évaluations. Les signalements de la communauté sont " +
++        "examinés par la modération.",
++    ],
++  },
++  {
++    titre: "9. Responsabilité",
++    paragraphes: [
++      "Hoolaare Shop met tout en œuvre pour la disponibilité du service, " +
++        "sans garantie d'accessibilité ininterrompue. Notre " +
++        "responsabilité est limitée aux montants des transactions " +
++        "concernées, sauf faute grave. Le contenu des fiches produits " +
++        "relève de la responsabilité de leurs vendeurs.",
++    ],
++  },
++  {
++    titre: "10. Droit applicable",
++    paragraphes: [
++      "Ces conditions sont régies par le droit sénégalais. Contact : " +
++        "hoolaare.shop@gmail.com.",
++    ],
++  },
++];
++
++export default function PageCGU() {
++  return (
++    <div className="mx-auto w-full max-w-3xl px-4 py-10">
++      <p className="text-xs font-extrabold uppercase tracking-widest text-sarcelle-600">
++        Règles du jeu
++      </p>
++      <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-marine-900 sm:text-3xl">
++        Conditions générales d&apos;utilisation
++      </h1>
++      <p className="mt-2 text-sm text-texte-doux">
++        Dernière mise à jour : {MIS_A_JOUR} · Hoolaare Shop, Dakar, Sénégal
++      </p>
++
++      <div className="mt-8 space-y-5">
++        {SECTIONS.map((section) => (
++          <section
++            key={section.titre}
++            className="rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5"
++          >
++            <h2 className="text-base font-extrabold text-marine-900">
++              {section.titre}
++            </h2>
++            <div className="mt-3 space-y-3">
++              {section.paragraphes.map((paragraphe, indice) => (
++                <p
++                  key={indice}
++                  className="text-sm leading-relaxed text-texte-doux"
++                >
++                  {paragraphe}
++                </p>
++              ))}
++            </div>
++          </section>
++        ))}
++      </div>
++    </div>
++  );
++}
+diff --git a/frontend/src/app/politique-confidentialite/page.tsx b/frontend/src/app/politique-confidentialite/page.tsx
+new file mode 100644
+index 0000000..e2a08e5
+--- /dev/null
++++ b/frontend/src/app/politique-confidentialite/page.tsx
+@@ -0,0 +1,173 @@
++// Page publique « Politique de confidentialité » — requise par Meta pour
++// l'application WhatsApp Business (3.2) et par la loi sénégalaise sur la
++// protection des données personnelles (n° 2008-12 du 25 février 2008).
++// Rendu SERVEUR : aucune donnée personnelle n'est collectée sur cette
++// page. Textes dans des constantes (règle react/no-unescaped-entities).
++
++import type { Metadata } from "next";
++
++export const metadata: Metadata = {
++  title: "Politique de confidentialité — Hoolaare Shop",
++  description:
++    "Comment Hoolaare Shop collecte, utilise et protège tes données " +
++    "personnelles : compte, commandes, paiements, notifications et tes " +
++    "droits (accès, rectification, suppression).",
++};
++
++const MIS_A_JOUR = "2 janvier 2027";
++
++const SECTIONS: { titre: string; paragraphes: string[] }[] = [
++  {
++    titre: "1. Qui sommes-nous",
++    paragraphes: [
++      "Hoolaare Shop est une place de marché en ligne qui met en relation " +
++        "des acheteurs et des vendeurs au Sénégal. Nous sommes responsable " +
++        "du traitement des données décrit dans cette politique. " +
++        "Pour toute question : hoolaare.shop@gmail.com.",
++    ],
++  },
++  {
++    titre: "2. Quelles données collectons-nous",
++    paragraphes: [
++      "Ton compte : nom d'utilisateur, numéro de téléphone, adresse " +
++        "e-mail (facultative) et un mot de passe qui n'est JAMAIS stocké " +
++        "en clair (il est haché de façon irréversible).",
++      "Tes commandes et livraisons : adresse de livraison, téléphone de " +
++        "contact, notes, produits commandés et leur suivi (expédition, " +
++        "remise par code OTP, inspection).",
++      "Tes paiements : ils passent par notre prestataire agréé (PayDunya) " +
++        "sous forme de paiement protégé. Nous ne voyons et ne stockons " +
++        "JAMAIS tes codes secrets, ton solde ni tes données bancaires — " +
++        "seule la référence et le statut du paiement sont conservés.",
++      "Tes échanges : messages du chat produits, offres de négociation " +
++        "(barga), avis vérifiés, signalements et litiges (avec preuves " +
++        "photos/vidéos que TU choisis de déposer).",
++      "Tes préférences : favoris, boutiques suivies, points de fidélité " +
++        "et parrainage.",
++      "Ton téléphone vérifié (optionnel) : si tu le vérifies par code " +
++        "OTP, il permet de te notifier des mises à jour de tes commandes, " +
++        "notamment par SMS ou WhatsApp.",
++      "Sur ton appareil : un jeton de session conservé dans le " +
++        "stockage local de ton navigateur pour te garder connecté — " +
++        "aucun traceur publicitaire n'est déposé.",
++    ],
++  },
++  {
++    titre: "3. Pourquoi traitons-nous ces données",
++    paragraphes: [
++      "Fournir le service : créer ton compte, gérer ton panier, tes " +
++        "commandes, les livraisons et le paiement protégé.",
++      "Sécurité et confiance : vérifier les téléphones, sécuriser les " +
++        "remises par code OTP, organiser les litiges, détecter les " +
++        "comportements frauduleux (limitation de tentatives, journal des " +
++        "actions sensibles).",
++      "Te tenir informé : notifications in-app et, si tu as vérifié ton " +
++        "numéro, messages de suivi de commande (expédition, livraison, " +
++        "litige, décision) — jamais de publicité non sollicitée.",
++      "Nos obligations : comptabilité des reversements et commissions, " +
++        "réponse aux réclamations et aux autorités compétentes.",
++    ],
++  },
++  {
++    titre: "4. Avec qui partageons-nous ces données",
++    paragraphes: [
++      "Les vendeurs des produits que tu commandes : ils voient ton nom " +
++        "d'utilisateur, l'adresse de livraison et le téléphone de contact " +
++        "de LA commande concernée — rien d'autre.",
++      "Nos prestataires techniques : l'hébergeur du site et de l'API, " +
++        "l'hébergeur de la base de données et le stockage des médias " +
++        "(photos, vidéos). Ils agissent sur nos instructions uniquement.",
++      "Le prestataire de paiement (PayDunya) : pour encaisser et " +
++        "reverser les fonds sous paiement protégé ; il traite tes " +
++        "paiements sous ses propres conditions.",
++      "WhatsApp (Meta Platforms Ireland Ltd) : UNIQUEMENT si ton numéro " +
++        "est vérifié — pour t'envoyer les mises à jour de TES commandes, " +
++        "via des messages de suivi. Tu peux désactiver ce canal en nous " +
++        "écrivant.",
++      "Aucune vente de données. Aucun partage publicitaire.",
++    ],
++  },
++  {
++    titre: "5. Combien de temps conservons-nous les données",
++    paragraphes: [
++      "Le temps de ton compte, et jusqu'à 10 ans pour les documents " +
++        "financiers (commandes, paiements, reversements, litiges) pour " +
++        "répondre aux obligations légales. Les données de commandes " +
++        "servent aussi à prouver les transactions en cas de litige ou de " +
++        "réclamation tardive.",
++    ],
++  },
++  {
++    titre: "6. Tes droits",
++    paragraphes: [
++      "Tu peux à tout moment : accéder à tes données, les rectifier " +
++        "depuis ton profil, demander leur suppression ou te désabonner " +
++        "des notifications par téléphone. Écris-nous à " +
++        "hoolaare.shop@gmail.com depuis le numéro ou l'adresse de ton " +
++        "compte : nous répondons dans un délai raisonnable.",
++      "Conformément à la loi sénégalaise n° 2008-12 du 25 février 2008 " +
++        "sur la protection des données à caractère personnel, tu peux " +
++        "aussi saisir la Commission de protection des Données " +
++        "Personnelles (CDP) du Sénégal.",
++    ],
++  },
++  {
++    titre: "7. Sécurité",
++    paragraphes: [
++      "Communications chiffrées (HTTPS), mots de passe hachés, jetons de " +
++        "session à durée limitée, vérification des téléphones par code " +
++        "OTP à usage unique, limitation des tentatives (anti-force " +
++        "brute), journalisation des actions sensibles et rôles " +
++        "d'administration restreints. Aucun système n'est parfait : en " +
++        "cas d'incident affectant tes données, nous t'en informerions et " +
++        "le déclarerions aux autorités compétentes.",
++    ],
++  },
++  {
++    titre: "8. Évolutions de cette politique",
++    paragraphes: [
++      "Cette politique peut évoluer avec le service ; la date de " +
++        "dernière mise à jour figure en haut de la page et les " +
++        "changements importants te seraient notifiés dans l'application.",
++    ],
++  },
++];
++
++export default function PagePolitiqueConfidentialite() {
++  return (
++    <div className="mx-auto w-full max-w-3xl px-4 py-10">
++      <p className="text-xs font-extrabold uppercase tracking-widest text-sarcelle-600">
++        Transparence
++      </p>
++      <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-marine-900 sm:text-3xl">
++        Politique de confidentialité
++      </h1>
++      <p className="mt-2 text-sm text-texte-doux">
++        Dernière mise à jour : {MIS_A_JOUR} · Hoolaare Shop, Dakar, Sénégal
++      </p>
++
++      <div className="mt-8 space-y-5">
++        {SECTIONS.map((section) => (
++          <section
++            key={section.titre}
++            className="rounded-3xl border border-bordure bg-white p-6 shadow-xl shadow-marine-900/5"
++          >
++            <h2 className="text-base font-extrabold text-marine-900">
++              {section.titre}
++            </h2>
++            <div className="mt-3 space-y-3">
++              {section.paragraphes.map((paragraphe, indice) => (
++                <p
++                  key={indice}
++                  className="text-sm leading-relaxed text-texte-doux"
++                >
++                  {paragraphe}
++                </p>
++              ))}
++            </div>
++          </section>
++        ))}
++      </div>
++    </div>
++  );
++}
+diff --git a/frontend/src/components/layout/PiedDePage.tsx b/frontend/src/components/layout/PiedDePage.tsx
+index 90f1684..793c311 100644
+--- a/frontend/src/components/layout/PiedDePage.tsx
++++ b/frontend/src/components/layout/PiedDePage.tsx
+@@ -20,6 +20,13 @@ const LIENS_NAVIGATION = [
+   { href: "/vendeur", libelle: "Espace vendeur" },
+ ];
+ 
++// Pages légales — Meta (application WhatsApp Business, 3.2) et
++// transparence vis-à-vis des utilisateurs.
++const LIENS_LEGAUX = [
++  { href: "/politique-confidentialite", libelle: "Confidentialité" },
++  { href: "/cgu", libelle: "Conditions générales" },
++];
++
+ export default function PiedDePage() {
+   return (
+     <footer className="bg-marine-900 text-white/80">
+@@ -68,6 +75,16 @@ export default function PiedDePage() {
+                 </Link>
+               </li>
+             ))}
++            {LIENS_LEGAUX.map((lien) => (
++              <li key={lien.href}>
++                <Link
++                  href={lien.href}
++                  className="transition hover:text-sarcelle-300"
++                >
++                  {lien.libelle}
++                </Link>
++              </li>
++            ))}
+           </ul>
+         </div>
+ 

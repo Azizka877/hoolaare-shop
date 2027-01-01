@@ -20,6 +20,13 @@ const LIENS_NAVIGATION = [
   { href: "/vendeur", libelle: "Espace vendeur" },
 ];
 
+// Pages légales — Meta (application WhatsApp Business, 3.2) et
+// transparence vis-à-vis des utilisateurs.
+const LIENS_LEGAUX = [
+  { href: "/politique-confidentialite", libelle: "Confidentialité" },
+  { href: "/cgu", libelle: "Conditions générales" },
+];
+
 export default function PiedDePage() {
   return (
     <footer className="bg-marine-900 text-white/80">
@@ -59,6 +66,16 @@ export default function PiedDePage() {
           </p>
           <ul className="mt-3 space-y-2 text-sm">
             {LIENS_NAVIGATION.map((lien) => (
+              <li key={lien.href}>
+                <Link
+                  href={lien.href}
+                  className="transition hover:text-sarcelle-300"
+                >
+                  {lien.libelle}
+                </Link>
+              </li>
+            ))}
+            {LIENS_LEGAUX.map((lien) => (
               <li key={lien.href}>
                 <Link
                   href={lien.href}
