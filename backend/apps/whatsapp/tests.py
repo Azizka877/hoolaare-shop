@@ -67,7 +67,9 @@ class EnvoiTemplateTests(TestCase):
 
                 self.assertFalse(
                     envoyer_message_template(
-                        "+221 77 111 22 33", "maj_commande", ["a", "b"]
+                        "+221 77 111 22 33",
+                        "maj_commande",
+                        [("titre", "a"), ("detail", "b")],
                     )
                 )
                 urlopen.assert_not_called()
@@ -84,7 +86,9 @@ class EnvoiTemplateTests(TestCase):
 
                 self.assertTrue(
                     envoyer_message_template(
-                        "+221 77 111 22 33", "maj_commande", ["Paiement", "ok"]
+                        "+221 77 111 22 33",
+                        "maj_commande",
+                        [("titre", "Paiement"), ("detail", "ok")],
                     )
                 )
                 requete = urlopen.call_args.args[0]
@@ -93,9 +97,22 @@ class EnvoiTemplateTests(TestCase):
                 corps = json.loads(requete.data.decode("utf-8"))
                 self.assertEqual(corps["to"], "221771112233")
                 self.assertEqual(corps["type"], "template")
+                # Variables nommées (éditeur Meta) : chaque valeur porte
+                # le nom de la variable du template.
                 self.assertEqual(
                     corps["template"]["components"][0]["parameters"],
-                    [{"type": "text", "text": "Paiement"}, {"type": "text", "text": "ok"}],
+                    [
+                        {
+                            "type": "text",
+                            "parameter_name": "titre",
+                            "text": "Paiement",
+                        },
+                        {
+                            "type": "text",
+                            "parameter_name": "detail",
+                            "text": "ok",
+                        },
+                    ],
                 )
                 self.assertEqual(
                     requete.headers["Authorization"],
@@ -111,7 +128,9 @@ class EnvoiTemplateTests(TestCase):
                 from apps.whatsapp.services import envoyer_message_template
 
                 self.assertFalse(  # W-2 : jamais d'exception
-                    envoyer_message_template("771112233", "maj_commande", ["a"])
+                    envoyer_message_template(
+                        "771112233", "maj_commande", [("titre", "a")]
+                    )
                 )
 
     def test_statut_http_erreur_renvoie_faux(self):
@@ -125,7 +144,9 @@ class EnvoiTemplateTests(TestCase):
                 from apps.whatsapp.services import envoyer_message_template
 
                 self.assertFalse(
-                    envoyer_message_template("771112233", "maj_commande", ["a"])
+                    envoyer_message_template(
+                        "771112233", "maj_commande", [("titre", "a")]
+                    )
                 )
 
 

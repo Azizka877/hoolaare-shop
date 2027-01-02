@@ -18,7 +18,10 @@ W-3  MESSAGES TEMPLATES uniquement : Meta n'autorise une entreprise à
      INITIER une conversation que via un template approuvé (les
      réponses libres sont réservées à la fenêtre de service de 24 h).
      Deux templates à créer dans le tableau de bord Meta (texte exact
-     dans WHATSAPP.md) : maj_commande, litige ;
+     dans docs/WHATSAPP.md) : maj_commande, litige — l'éditeur Meta
+     n'accepte plus que des variables NOMMÉES ({{titre}}, {{detail}}),
+     jamais en tête ni en fin de modèle ; l'envoi porte donc un
+     parameter_name par valeur (doc Meta « named parameters ») ;
 W-4  DESTINATAIRE : uniquement un utilisateur dont le téléphone est
      RENSEIGNÉ et VÉRIFIÉ (is_phone_verified) — pas de message sur un
      numéro non confirmé (anti-spam / anti-usurpation). Les comptes
@@ -47,14 +50,15 @@ def _numero_whatsapp(brut):
 
 
 def _parametres(type_notification, titre, corps):
-    """Les paramètres du template pour ce type — ou None si ce type ne
-    part pas sur WhatsApp (W-3 : la liste est volontairement courte,
-    chaque message initiateur est facturé par Meta)."""
-    if type_notification == "maj_commande":
-        # corps contient déjà référence + statut, formaté par l'émetteur.
-        return [titre[:60], (corps or "")[:600]]
-    if type_notification == "nouveau_litige":
-        return [titre[:60], (corps or "")[:600]]
+    """Les paramètres NOMMÉS du template pour ce type — ou None si ce
+    type ne part pas sur WhatsApp (W-3 : la liste est volontairement
+    courte, chaque message initiateur est facturé par Meta).
+
+    Retour : [(nom_de_variable, valeur), ...] — les noms correspondent
+    aux variables du template Meta ({{titre}}, {{detail}}) ; le corps
+    contient déjà référence + statut, formaté par l'émetteur."""
+    if type_notification in ("maj_commande", "nouveau_litige"):
+        return [("titre", titre[:60]), ("detail", (corps or "")[:600])]
     return None
 
 
@@ -87,8 +91,17 @@ def envoyer_message_template(numero, slug, parametres):
                     "components": [
                         {
                             "type": "body",
+                            # Variables nommées : chaque valeur porte le
+                            # nom de la variable du template Meta
+                            # ({{titre}}, {{detail}}) — le positionnel
+                            # pur n'est plus accepté par l'éditeur.
                             "parameters": [
-                                {"type": "text", "text": str(p)} for p in parametres
+                                {
+                                    "type": "text",
+                                    "parameter_name": nom,
+                                    "text": str(valeur),
+                                }
+                                for nom, valeur in parametres
                             ],
                         }
                     ],
